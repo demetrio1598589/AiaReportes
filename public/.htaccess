@@ -1,0 +1,7 @@
+# Front controller routing for pretty URLs
+RewriteEngine On
+
+# If the requested resource doesn't exist as a file or directory, route to index.php
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [L,QSA]

@@ -1,0 +1,108 @@
+﻿.app-footer {
+    background: #030083;
+    color: #d0d7e6;
+    padding: 14px 0 10px;
+    font-family: Arial, sans-serif;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    margin-top: 10px;
+}
+
+.footer-inner {
+    width: min(96%, 1700px);
+    margin: 0 auto;
+    padding: 18px 14px 8px;
+}
+
+.footer-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(180px, 1fr));
+    gap: 16px;
+    align-items: start;
+    margin-bottom: 18px;
+}
+
+.footer-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.footer-logo-img {
+    width: 150px;
+    height: auto;
+    border-radius: 10px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+}
+
+.footer-logo p,
+.footer-slogan p,
+.footer-social h4 {
+    margin: 0;
+    color: #f8fbff;
+}
+
+.footer-social h4,
+.footer-slogan h4 {
+    font-size: 1rem;
+    margin-bottom: 6px;
+    color: #cee0ff;
+}
+
+.social-icons {
+    display: flex;
+    gap: 10px;
+}
+
+.social-link {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    text-decoration: none;
+    font-size: 1.1rem;
+    border: 1px solid rgba(255,255,255,0.25);
+    transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+    color: #fff;
+    background: rgba(255,255,255,0.06);
+}
+
+.social-link:hover,
+.social-link:focus {
+    transform: scale(1.25);
+    box-shadow: 0 5px 18px rgba(0,0,0,0.35);
+    background: rgba(255,255,255,0.18);
+}
+
+.social-link.subiendo {
+    transform: scale(1.45);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+}
+
+.footer-bottom {
+    text-align: center;
+    border-top: 1px solid rgba(255,255,255,0.12);
+    padding-top: 10px;
+}
+
+.footer-bottom p {
+    margin: 0;
+    font-size: 0.87rem;
+    color: #b2bfd5;
+}
+
+@media (max-width: 860px) {
+    .footer-grid {
+        grid-template-columns: 1fr;
+        text-align: center;
+    }
+
+    .footer-item {
+        align-items: center;
+    }
+
+    .footer-logo-img {
+        width: 56px;
+    }
+}

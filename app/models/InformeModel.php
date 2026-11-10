@@ -1,0 +1,669 @@
+<?php
+namespace App\Models;
+
+use Config\Database;
+use PDO;
+
+class InformeModel
+{
+    private $conn;
+    private $table = 'informes';
+
+    public function __construct(?PDO $db = null)
+    {
+        date_default_timezone_set('America/Lima');
+        $this->conn = $db ?: (new Database())->getConnection();
+    }
+
+    public function obtenerInformePorFecha($usuario_id, $fecha)
+    {
+        $sql = "SELECT * FROM informes 
+                WHERE id_usuario = :id 
+                AND fecha_informe = :fecha 
+                AND tipo_informe = 'Diario'
+                LIMIT 1";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id' => $usuario_id, 'fecha' => $fecha]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function crearInforme($usuario_id, $asistencia_id, $proyecto_id, $fecha = null)
+    {
+        $fecha = $fecha ?: date('Y-m-d');
+        $sql = "INSERT INTO informes 
+            (id_usuario, id_asistencia, id_proyecto, fecha_informe, estado_informe)
+            VALUES (:usuario, :asistencia, :proyecto, :fecha, 'Borrador')";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            'usuario' => $usuario_id,
+            'asistencia' => $asistencia_id,
+            'proyecto' => $proyecto_id,
+            'fecha' => $fecha
+        ]);
+
+        return $this->conn->lastInsertId();
+    }
+
+    public function actualizarInforme($id, $datos)
+    {
+        $sql = "UPDATE informes 
+                SET titulo_informe = :titulo,
+                    estado_informe = :estado
+                WHERE id_informe = :id";
+
+        return $this->conn->prepare($sql)->execute([
+            'titulo' => $datos['titulo'],
+            'estado' => $datos['estado'],
+            'id' => $id
+        ]);
+    }
+
+    // --- DETALLES DE INFORME ---
+
+    public function obtenerDetalles($informe_id)
+    {
+        $sql = "SELECT * FROM informe_detalles WHERE id_informe = :id ORDER BY orden ASC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id' => $informe_id]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function guardarDetalle($id_informe, $titulo, $descripcion, $orden)
+    {
+        $sql = "INSERT INTO informe_detalles (id_informe, titulo_actividad, descripcion_actividad, orden)
+                VALUES (:informe, :titulo, :descripcion, :orden)";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            'informe' => $id_informe,
+            'titulo' => $titulo,
+            'descripcion' => $descripcion,
+            'orden' => $orden
+        ]);
+        return $this->conn->lastInsertId();
+    }
+
+    public function actualizarDetalle($id_detalle, $titulo, $descripcion, $orden)
+    {
+        $sql = "UPDATE informe_detalles 
+                SET titulo_actividad = :titulo, descripcion_actividad = :descripcion, orden = :orden 
+                WHERE id_detalle = :id";
+        return $this->conn->prepare($sql)->execute([
+            'titulo' => $titulo,
+            'descripcion' => $descripcion,
+            'orden' => $orden,
+            'id' => $id_detalle
+        ]);
+    }
+
+    public function eliminarDetallesNoPresentes($id_informe, $ids_presentes)
+    {
+        // 1. Identificar qué detalles se van a borrar
+        if (empty($ids_presentes)) {
+            $sqlIdentificar = "SELECT id_detalle FROM informe_detalles WHERE id_informe = ?";
+            $stmt = $this->conn->prepare($sqlIdentificar);
+            $stmt->execute([$id_informe]);
+        } else {
+            $in = str_repeat('?,', count($ids_presentes) - 1) . '?';
+            $sqlIdentificar = "SELECT id_detalle FROM informe_detalles WHERE id_informe = ? AND id_detalle NOT IN ($in)";
+            $params = array_merge([$id_informe], $ids_presentes);
+            $stmt = $this->conn->prepare($sqlIdentificar);
+            $stmt->execute($params);
+        }
+
+        $detallesABorrar = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // 2. Por cada detalle a borrar, eliminar sus fotos físicamente
+        foreach ($detallesABorrar as $det) {
+            $fotos = $this->obtenerFotosPorDetalle($det['id_detalle']);
+            foreach ($fotos as $foto) {
+                $this->eliminarFoto($foto['id_foto']); // Este método ya borra el archivo físico
+            }
+        }
+
+        // 3. Ahora sí, borrar los detalles de la BD
+        if (empty($ids_presentes)) {
+            $sql = "DELETE FROM informe_detalles WHERE id_informe = ?";
+            return $this->conn->prepare($sql)->execute([$id_informe]);
+        } else {
+            $sql = "DELETE FROM informe_detalles WHERE id_informe = ? AND id_detalle NOT IN ($in)";
+            return $this->conn->prepare($sql)->execute($params);
+        }
+    }
+
+    // --- FOTOS DE INFORME ---
+
+    public function guardarFoto($id_detalle, $ruta, $comentario)
+    {
+        $sql = "INSERT INTO informe_fotos 
+                (id_detalle, ruta_archivo, comentario) 
+                VALUES (?, ?, ?)";
+        return $this->conn->prepare($sql)->execute([$id_detalle, $ruta, $comentario]);
+    }
+
+    public function eliminarFoto($id_foto)
+    {
+        // Primero obtener la ruta del archivo
+        $sql = "SELECT ruta_archivo FROM informe_fotos WHERE id_foto = ?";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$id_foto]);
+        $foto = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        // Eliminar el archivo físico si existe
+        if ($foto && !empty($foto['ruta_archivo'])) {
+            $ruta_completa = __DIR__ . "/../../Public/Uploads/informes/" . $foto['ruta_archivo'];
+            if (file_exists($ruta_completa)) {
+                unlink($ruta_completa);
+            }
+        }
+
+        // Eliminar el registro de la base de datos
+        $sql = "DELETE FROM informe_fotos WHERE id_foto = ?";
+        return $this->conn->prepare($sql)->execute([$id_foto]);
+    }
+
+    public function actualizarComentarioFoto($id_foto, $comentario)
+    {
+        $sql = "UPDATE informe_fotos SET comentario = ? WHERE id_foto = ?";
+        return $this->conn->prepare($sql)->execute([$comentario, $id_foto]);
+    }
+
+    public function obtenerFotosPorDetalle($id_detalle)
+    {
+        $sql = "SELECT * FROM informe_fotos WHERE id_detalle = ?";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$id_detalle]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function obtenerInformesSemana($usuario_id)
+    {
+        $sql = "SELECT id_informe, fecha_informe, estado_informe 
+                FROM informes 
+                WHERE id_usuario = :id 
+                AND (tipo_informe = 'Diario' OR tipo_informe IS NULL)
+                AND YEARWEEK(fecha_informe, 1) = YEARWEEK(CURDATE(), 1)
+                ORDER BY fecha_informe ASC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id' => $usuario_id]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function crearInformeRetroactivo($usuario_id, $asistencia_id, $proyecto_id, $fecha)
+    {
+        $sql = "INSERT INTO informes 
+            (id_usuario, id_asistencia, id_proyecto, fecha_informe, estado_informe)
+            VALUES (:usuario, :asistencia, :proyecto, :fecha, 'Borrador')";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            'usuario' => $usuario_id,
+            'asistencia' => $asistencia_id,
+            'proyecto' => $proyecto_id,
+            'fecha' => $fecha
+        ]);
+
+        return $this->conn->lastInsertId();
+    }
+
+
+    public function obtenerAsistenciasEInformes($usuario_id)
+    {
+        // Obtenemos todas las asistencias y sus informes asociados (si existen)
+        $sql = "SELECT a.id_asistencia, a.fecha, a.id_proyecto, i.id_informe, i.estado_informe, i.titulo_informe 
+                FROM asistencias a
+                LEFT JOIN informes i ON a.id_asistencia = i.id_asistencia
+                WHERE a.id_usuario = :id
+                ORDER BY a.fecha DESC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id' => $usuario_id]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function crearJustificacion($informe_id, $usuario_id, $motivo, $ruta_archivo = null)
+    {
+        $sql = "INSERT INTO justificaciones_informes (id_informe, id_usuario, motivo, evidencia_ruta) 
+                VALUES (:informe, :usuario, :motivo, :ruta)";
+        $stmt = $this->conn->prepare($sql);
+        return $stmt->execute([
+            'informe' => $informe_id,
+            'usuario' => $usuario_id,
+            'motivo' => $motivo,
+            'ruta' => $ruta_archivo
+        ]);
+    }
+
+    public function obtenerDetallesSemana($usuario_id)
+    {
+        // Busca informes diarios del lunes al domingo de la semana actual
+        $sql = "SELECT i.fecha_informe, id.titulo_actividad, id.descripcion_actividad 
+                FROM informes i
+                JOIN informe_detalles id ON i.id_informe = id.id_informe
+                WHERE i.id_usuario = :id 
+                AND i.tipo_informe = 'Diario'
+                AND YEARWEEK(i.fecha_informe, 1) = YEARWEEK(CURDATE(), 1)
+                ORDER BY i.fecha_informe ASC, id.orden ASC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id' => $usuario_id]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function obtenerTextoInforme($id_informe)
+    {
+        $sql = "SELECT * FROM informe_textos WHERE id_informe = ?";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$id_informe]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function guardarTextoInforme($id_informe, $data)
+    {
+        $sql = "INSERT INTO informe_textos (id_informe, introduccion, conclusiones, recomendaciones) 
+                VALUES (:id, :intro, :concl, :recom)
+                ON DUPLICATE KEY UPDATE 
+                introduccion = :intro, conclusiones = :concl, recomendaciones = :recom";
+        return $this->conn->prepare($sql)->execute([
+            'id' => $id_informe,
+            'intro' => $data['introduccion'],
+            'concl' => $data['conclusiones'],
+            'recom' => $data['recomendaciones']
+        ]);
+    }
+    // --- ESTADOS Y VALIDACION DE INFORMES ---
+
+    public function obtenerInformesPorEstado($estados, $proyecto_id = null, $search = null, $limit = 20, $offset = 0)
+    {
+        $in = is_array($estados) ? implode("','", $estados) : $estados;
+        $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto
+                FROM informes i
+                JOIN usuarios u ON i.id_usuario = u.id_usuario
+                JOIN proyectos p ON i.id_proyecto = p.id_proyecto
+                WHERE i.estado_informe IN ('$in')";
+
+        $params = [];
+        if ($proyecto_id) {
+            $sql .= " AND i.id_proyecto = :proyecto_id";
+            $params['proyecto_id'] = $proyecto_id;
+        }
+
+        if ($search) {
+            $sql .= " AND (u.nombres LIKE :search OR u.apellidos LIKE :search OR u.dni LIKE :search)";
+            $params['search'] = "%$search%";
+        }
+
+        $sql .= " ORDER BY i.fecha_informe DESC LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function contarInformesPorEstado($estados, $proyecto_id = null, $search = null)
+    {
+        $in = is_array($estados) ? implode("','", $estados) : $estados;
+        $sql = "SELECT COUNT(*)
+                FROM informes i
+                JOIN usuarios u ON i.id_usuario = u.id_usuario
+                WHERE i.estado_informe IN ('$in')";
+
+        $params = [];
+        if ($proyecto_id) {
+            $sql .= " AND i.id_proyecto = :proyecto_id";
+            $params['proyecto_id'] = $proyecto_id;
+        }
+
+        if ($search) {
+            $sql .= " AND (u.nombres LIKE :search OR u.apellidos LIKE :search OR u.dni LIKE :search)";
+            $params['search'] = "%$search%";
+        }
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchColumn();
+    }
+
+    public function cambiarEstadoInforme($id_informe, $estado)
+    {
+        $sql = "UPDATE informes SET estado_informe = :estado WHERE id_informe = :id";
+        return $this->conn->prepare($sql)->execute(['estado' => $estado, 'id' => $id_informe]);
+    }
+
+    // --- CORRECCIONES ---
+
+    public function obtenerDiariosFaltantesOCorrecion($usuario_id)
+    {
+        $sql = "
+            SELECT a.fecha as fecha_target, 'Faltante' as motivo, a.id_proyecto, a.id_asistencia, NULL as id_informe, 'Falta Crear' as estado, 'Diario' as tipo
+            FROM asistencias a
+            LEFT JOIN informes i ON a.fecha = i.fecha_informe AND i.id_usuario = a.id_usuario AND i.tipo_informe = 'Diario'
+            WHERE a.id_usuario = :id AND i.id_informe IS NULL
+
+            UNION
+
+            SELECT i.fecha_informe as fecha_target, 'En Corrección' as motivo, i.id_proyecto, i.id_asistencia, i.id_informe, i.estado_informe as estado, 'Diario' as tipo
+            FROM informes i
+            WHERE i.id_usuario = :id AND i.tipo_informe = 'Diario' AND i.estado_informe = 'En Correccion'
+            
+            UNION
+
+            SELECT i_diario.fecha_informe as fecha_target, 'Semanal Rechazado' as motivo, i_diario.id_proyecto, i_diario.id_asistencia, i_diario.id_informe, i_diario.estado_informe as estado, 'Diario' as tipo
+            FROM informes i_sem
+            JOIN informes i_diario ON i_diario.id_usuario = i_sem.id_usuario 
+                  AND i_diario.tipo_informe = 'Diario' 
+                  AND YEARWEEK(i_diario.fecha_informe, 1) = YEARWEEK(i_sem.fecha_informe, 1)
+            WHERE i_sem.id_usuario = :id AND i_sem.tipo_informe = 'Semanal' AND i_sem.estado_informe = 'En Correccion'
+
+            ORDER BY fecha_target DESC
+        ";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id' => $usuario_id]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function obtenerSemanalesFaltantesOCorrecion($usuario_id)
+    {
+        $sql = "
+            SELECT i.fecha_informe as fecha_target, 'En Corrección' as motivo, i.id_informe, i.estado_informe as estado, 'Semanal' as tipo
+            FROM informes i
+            WHERE i.id_usuario = :id AND i.tipo_informe = 'Semanal' AND i.estado_informe = 'En Correccion'
+            ORDER BY fecha_target DESC
+        ";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id' => $usuario_id]);
+        $enCorreccion = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $sqlFaltantes = "
+            SELECT DISTINCT DATE_ADD(i_dia.fecha_informe, INTERVAL (6 - WEEKDAY(i_dia.fecha_informe)) DAY) as fecha_target, 
+                   'Faltante' as motivo, NULL as id_informe, 'Falta Crear' as estado, 'Semanal' as tipo
+            FROM informes i_dia
+            LEFT JOIN informes i_sem ON i_sem.id_usuario = i_dia.id_usuario 
+                  AND i_sem.tipo_informe = 'Semanal' 
+                  AND YEARWEEK(i_sem.fecha_informe, 1) = YEARWEEK(i_dia.fecha_informe, 1)
+            WHERE i_dia.id_usuario = :id 
+                  AND i_dia.tipo_informe = 'Diario'
+                  AND i_sem.id_informe IS NULL
+                  AND YEARWEEK(i_dia.fecha_informe, 1) < YEARWEEK(CURDATE(), 1)
+            ORDER BY fecha_target DESC
+        ";
+        $stmt2 = $this->conn->prepare($sqlFaltantes);
+        $stmt2->execute(['id' => $usuario_id]);
+        $faltantes = $stmt2->fetchAll(PDO::FETCH_ASSOC);
+
+        $resultado = array_merge($enCorreccion, $faltantes);
+        usort($resultado, function ($a, $b) {
+            return strtotime($b['fecha_target']) - strtotime($a['fecha_target']);
+        });
+        return $resultado;
+    }
+
+    public function obtenerHistorial($filtros = [], $limit = 20, $offset = 0)
+    {
+        $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto
+                FROM informes i
+                JOIN usuarios u ON i.id_usuario = u.id_usuario
+                JOIN proyectos p ON i.id_proyecto = p.id_proyecto
+                WHERE i.tipo_informe IN ('Semanal', 'Mensual')";
+
+        $params = [];
+
+        if (!empty($filtros['id_usuario'])) {
+            $sql .= " AND i.id_usuario = :id_usuario";
+            $params['id_usuario'] = $filtros['id_usuario'];
+        }
+
+        if (!empty($filtros['search'])) {
+            $sql .= " AND (u.nombres LIKE :search OR u.apellidos LIKE :search OR u.dni LIKE :search)";
+            $params['search'] = "%" . $filtros['search'] . "%";
+        }
+
+        if (!empty($filtros['tipo_informe'])) {
+            $sql .= " AND i.tipo_informe = :tipo_informe";
+            $params['tipo_informe'] = $filtros['tipo_informe'];
+        }
+
+        if (!empty($filtros['fecha_desde'])) {
+            $sql .= " AND i.fecha_informe >= :fecha_desde";
+            $params['fecha_desde'] = $filtros['fecha_desde'];
+        }
+
+        if (!empty($filtros['fecha_hasta'])) {
+            $sql .= " AND i.fecha_informe <= :fecha_hasta";
+            $params['fecha_hasta'] = $filtros['fecha_hasta'];
+        }
+
+        $sql .= " ORDER BY i.fecha_informe DESC LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function contarHistorial($filtros = [])
+    {
+        $sql = "SELECT COUNT(*)
+                FROM informes i
+                JOIN usuarios u ON i.id_usuario = u.id_usuario
+                WHERE i.tipo_informe IN ('Semanal', 'Mensual')";
+
+        $params = [];
+
+        if (!empty($filtros['id_usuario'])) {
+            $sql .= " AND i.id_usuario = :id_usuario";
+            $params['id_usuario'] = $filtros['id_usuario'];
+        }
+
+        if (!empty($filtros['search'])) {
+            $sql .= " AND (u.nombres LIKE :search OR u.apellidos LIKE :search OR u.dni LIKE :search)";
+            $params['search'] = "%" . $filtros['search'] . "%";
+        }
+
+        if (!empty($filtros['tipo_informe'])) {
+            $sql .= " AND i.tipo_informe = :tipo_informe";
+            $params['tipo_informe'] = $filtros['tipo_informe'];
+        }
+
+        if (!empty($filtros['fecha_desde'])) {
+            $sql .= " AND i.fecha_informe >= :fecha_desde";
+            $params['fecha_desde'] = $filtros['fecha_desde'];
+        }
+
+        if (!empty($filtros['fecha_hasta'])) {
+            $sql .= " AND i.fecha_informe <= :fecha_hasta";
+            $params['fecha_hasta'] = $filtros['fecha_hasta'];
+        }
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function obtenerSemanalPorRango($usuario_id, $lunes, $domingo)
+    {
+        $sql = "SELECT i.*, p.nombre_proyecto FROM informes i
+                LEFT JOIN proyectos p ON i.id_proyecto = p.id_proyecto
+                WHERE i.id_usuario = ? AND i.tipo_informe = 'Semanal' 
+                AND i.fecha_informe BETWEEN ? AND ? LIMIT 1";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$usuario_id, $lunes, $domingo]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function obtenerTextosSemanal($id_informe)
+    {
+        $stmt = $this->conn->prepare("SELECT * FROM informe_textos WHERE id_informe = ?");
+        $stmt->execute([$id_informe]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function gestionarTextosSemanal($id_informe, $data)
+    {
+        $stmt = $this->conn->prepare("SELECT id_texto FROM informe_textos WHERE id_informe = ?");
+        $stmt->execute([$id_informe]);
+        $texto = $stmt->fetch();
+
+        $params = [
+            'intro' => $data['introduccion'] ?? '',
+            'concl' => $data['conclusiones'] ?? '',
+            'recom' => $data['recomendaciones'] ?? null,
+            'lecc' => $data['lecciones_aprendidas'] ?? null,
+            'obj_gen' => $data['objetivos_generales_resumen'] ?? null,
+            'obj_esp' => $data['objetivos_especificos_resumen'] ?? null,
+            'id_inf' => $id_informe
+        ];
+
+        if ($texto) {
+            $sql = "UPDATE informe_textos SET introduccion = :intro, conclusiones = :concl, 
+                    recomendaciones = :recom, lecciones_aprendidas = :lecc, 
+                    objetivos_generales = :obj_gen, objetivos_especificos = :obj_esp
+                    WHERE id_informe = :id_inf";
+            $this->conn->prepare($sql)->execute($params);
+            return $texto['id_texto'];
+        } else {
+            $sql = "INSERT INTO informe_textos (id_informe, introduccion, conclusiones, recomendaciones, 
+                    lecciones_aprendidas, objetivos_generales, objetivos_especificos) 
+                    VALUES (:id_inf, :intro, :concl, :recom, :lecc, :obj_gen, :obj_esp)";
+            $this->conn->prepare($sql)->execute($params);
+            return $this->conn->lastInsertId();
+        }
+    }
+
+    public function obtenerObjetivosSemanal($id_texto)
+    {
+        $stmt = $this->conn->prepare("SELECT * FROM informe_objetivos WHERE id_texto = ? ORDER BY id_objetivo ASC");
+        $stmt->execute([$id_texto]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function gestionarObjetivosSemanal($id_texto, $objetivos)
+    {
+        $this->conn->prepare("DELETE FROM informe_objetivos WHERE id_texto = ?")->execute([$id_texto]);
+
+        if (!empty($objetivos)) {
+            $sql = "INSERT INTO informe_objetivos (id_texto, descripcion_objetivo, tipo_objetivo) VALUES (?, ?, ?)";
+            $stmt = $this->conn->prepare($sql);
+            foreach ($objetivos as $obj) {
+                if (!empty($obj['desc'])) {
+                    $stmt->execute([$id_texto, $obj['desc'], $obj['tipo']]);
+                }
+            }
+        }
+    }
+
+    public function obtenerActividadesSemanales($usuario_id, $lunes, $domingo)
+    {
+        $sql = "SELECT id.id_detalle, i.fecha_informe, i.titulo_informe, id.titulo_actividad, id.descripcion_actividad,
+                (SELECT GROUP_CONCAT(ruta_archivo) FROM informe_fotos WHERE id_detalle = id.id_detalle) as fotos
+                FROM informes i
+                JOIN informe_detalles id ON i.id_informe = id.id_informe
+                WHERE i.id_usuario = ? AND i.tipo_informe = 'Diario'
+                AND i.fecha_informe BETWEEN ? AND ?
+                ORDER BY i.fecha_informe ASC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$usuario_id, $lunes, $domingo]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function getConnection()
+    {
+        return $this->conn;
+    }
+
+    public function obtenerInformesParaJustificar($usuario_id)
+    {
+        // 1. Diarios de los últimos 8 días
+        $sqlDiarios = "
+            SELECT 
+                a.id_asistencia, a.fecha, a.id_proyecto, 
+                i.id_informe, i.estado_informe, i.titulo_informe, 'Diario' as tipo_display
+            FROM asistencias a
+            LEFT JOIN informes i ON a.id_asistencia = i.id_asistencia
+            LEFT JOIN justificaciones_informes j ON i.id_informe = j.id_informe
+            WHERE a.id_usuario = :id 
+            AND a.fecha >= DATE_SUB(CURDATE(), INTERVAL 8 DAY)
+            AND (j.id_justificacion IS NULL OR j.estado_aprobacion = 'Rechazado')
+            ORDER BY a.fecha DESC
+        ";
+
+        $stmt1 = $this->conn->prepare($sqlDiarios);
+        $stmt1->execute(['id' => $usuario_id]);
+        $diarios = $stmt1->fetchAll(PDO::FETCH_ASSOC);
+
+        // 2. Último semanal
+        $sqlSemanal = "
+            SELECT 
+                NULL as id_asistencia, i.fecha_informe as fecha, i.id_proyecto, 
+                i.id_informe, i.estado_informe, i.titulo_informe, 'Semanal' as tipo_display
+            FROM informes i
+            LEFT JOIN justificaciones_informes j ON i.id_informe = j.id_informe
+            WHERE i.id_usuario = :id 
+            AND i.tipo_informe = 'Semanal'
+            AND (j.id_justificacion IS NULL OR j.estado_aprobacion = 'Rechazado')
+            ORDER BY i.fecha_informe DESC
+            LIMIT 1
+        ";
+
+        $stmt2 = $this->conn->prepare($sqlSemanal);
+        $stmt2->execute(['id' => $usuario_id]);
+        $semanal = $stmt2->fetchAll(PDO::FETCH_ASSOC);
+
+        return array_merge($diarios, $semanal);
+    }
+
+    public function obtenerJustificacionesPendientes()
+    {
+        $sql = "
+            SELECT 
+                ji.*, 
+                u.nombres, u.apellidos, u.dni,
+                i.fecha_informe, i.tipo_informe, i.id_asistencia,
+                p.nombre_proyecto
+            FROM justificaciones_informes ji
+            JOIN usuarios u ON ji.id_usuario = u.id_usuario
+            JOIN informes i ON ji.id_informe = i.id_informe
+            JOIN proyectos p ON i.id_proyecto = p.id_proyecto
+            WHERE ji.estado_aprobacion = 'Pendiente'
+            ORDER BY ji.fecha_solicitud ASC
+        ";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function evaluarJustificacionInforme($id_justificacion, $estado, $id_revisor, $comentario = '')
+    {
+        $this->conn->beginTransaction();
+        try {
+            $sql = "UPDATE justificaciones_informes 
+                    SET estado_aprobacion = :estado, 
+                        revisado_por = :revisor, 
+                        comentario_admin = :comentario
+                    WHERE id_justificacion = :id";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute([
+                'estado' => $estado,
+                'revisor' => $id_revisor,
+                'comentario' => $comentario,
+                'id' => $id_justificacion
+            ]);
+
+            if ($estado === 'Aprobado') {
+                $sqlGetInf = "SELECT id_informe FROM justificaciones_informes WHERE id_justificacion = ?";
+                $stmtInf = $this->conn->prepare($sqlGetInf);
+                $stmtInf->execute([$id_justificacion]);
+                $res = $stmtInf->fetch(PDO::FETCH_ASSOC);
+                
+                if ($res) {
+                    $this->cambiarEstadoInforme($res['id_informe'], 'En Correccion');
+                }
+            }
+
+            $this->conn->commit();
+            return true;
+        } catch (\Exception $e) {
+            $this->conn->rollBack();
+            return false;
+        }
+    }
+}

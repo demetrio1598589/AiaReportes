@@ -1,0 +1,177 @@
+<?php
+require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+
+use App\Middleware\AuthMiddleware;
+
+// Verificar sesión y rol
+AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Administrador_Oficina']);
+
+$usuario = $_SESSION['user'] ?? null;
+$proyectos = $proyectos ?? [];
+
+// Obtenemos el ID si estamos en modo edición
+$edit_id = $_GET['id'] ?? '';
+
+// Mensajes de sesión
+$message = $_SESSION['message'] ?? null;
+$message_type = $_SESSION['message_type'] ?? null;
+unset($_SESSION['message'], $_SESSION['message_type']);
+
+// Determinar path para recursos (CSS, JS, Imágenes)
+$assetsPath = (defined('BASE_PATH') ? BASE_PATH : '') . '/Public';
+$appPath = (defined('BASE_PATH') ? BASE_PATH : '');
+?>
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Proyectos - Sistema de Asistencia</title>
+    <!-- Leaflet API (Alternativa gratuita a Google Maps) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/proyectos.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/proyectos.js"></script>
+</head>
+
+<body>
+    <?php require __DIR__ . '/../layout/header.php'; ?>
+
+    <div class="container">
+        <?php require __DIR__ . '/../layout/menu.php'; ?>
+
+        <main class="content">
+            <div class="title">
+                <h2>Gestión de Proyectos</h2>
+                <p>Administre los proyectos y sus ubicaciones geográficas</p>
+            </div>
+
+            <?php if ($message): ?>
+                <div class="alert alert-<?= $message_type ?>">
+                    <?= htmlspecialchars($message) ?>
+                </div>
+            <?php endif; ?>
+
+            <div style="margin-bottom: 20px;">
+                <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudProyectos" class="btn-secondary"
+                    style="text-decoration: none;">
+                    ⬅️ Volver a Lista
+                </a>
+            </div>
+
+            <!-- Formulario de Proyecto -->
+            <div class="form-container">
+                <h3 id="form-title">Nuevo Proyecto</h3>
+
+                <script>
+                    window.BASE_PATH = "<?= BASE_PATH ?>index.php?uri=adminEmpresa";
+                </script>
+
+                <form id="proyecto-form"
+                    action="<?= BASE_PATH ?>index.php?uri=adminEmpresa/proyectos/save" method="POST"
+                    onsubmit="return validateForm()">
+                    <input type="hidden" id="proyecto_id" name="id_proyecto" value="<?= htmlspecialchars($edit_id) ?>">
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="nombre_proyecto">Nombre del Proyecto *</label>
+                            <input type="text" id="nombre_proyecto" name="nombre_proyecto" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="tipo_lugar">Tipo de Lugar *</label>
+                            <select id="tipo_lugar" name="tipo_lugar" required>
+                                <option value="Oficina">Oficina</option>
+                                <option value="Obra">Obra</option>
+                                <option value="Almacén">Almacén</option>
+                                <option value="Planta">Planta</option>
+                                <option value="Sucursal">Sucursal</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="estado_proyecto">Estado *</label>
+                            <select id="estado_proyecto" name="estado_proyecto" required>
+                                <option value="Activo">Activo</option>
+                                <option value="Inactivo">Inactivo</option>
+                                <option value="Completado">Completado</option>
+                                <option value="En Pausa">En Pausa</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="radio_permitido_metros">Radio Permitido (metros) *</label>
+                            <input type="number" id="radio_permitido_metros" name="radio_permitido_metros" value="50"
+                                step="10" required onchange="updateRadiusCircle()">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="fecha_inicio">Fecha de Inicio</label>
+                            <input type="date" id="fecha_inicio" name="fecha_inicio">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="fecha_fin_estimada">Fecha Fin Estimada</label>
+                            <input type="date" id="fecha_fin_estimada" name="fecha_fin_estimada">
+                        </div>
+                    </div>
+
+                    <!-- Búsqueda de dirección -->
+                    <div class="form-group">
+                        <label for="search_address">Buscar Dirección</label>
+                        <div class="search-container">
+                            <input type="text" id="search_address" placeholder="Ej: Plaza de Armas, Puno">
+                            <button type="button" onclick="searchAddress()" class="btn-secondary">Buscar</button>
+                        </div>
+                    </div>
+
+                    <!-- Mapa -->
+                    <div class="form-group">
+                        <label>Ubicación en el Mapa *</label>
+                        <div id="map" class="map-container"></div>
+                        <small>Arrastre el marcador o haga clic en el mapa para seleccionar la ubicación</small>
+                    </div>
+
+                    <!-- Coordenadas -->
+                    <div class="form-group">
+                        <label for="ubicacion_nombre">Dirección *</label>
+                        <input type="text" id="ubicacion_nombre" name="ubicacion_nombre" required readonly>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="latitud_centro">Latitud *</label>
+                            <input type="text" id="latitud_centro" name="latitud_centro" readonly required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="longitud_centro">Longitud *</label>
+                            <input type="text" id="longitud_centro" name="longitud_centro" readonly required>
+                        </div>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn-primary">Guardar Proyecto</button>
+                        <button type="button" onclick="clearForm()" class="btn-secondary">Limpiar Formulario</button>
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <?php require __DIR__ . '/../layout/footer.php'; ?>
+</body>
+
+</html>

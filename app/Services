@@ -1,0 +1,17 @@
+<?php
+namespace App\Services;
+class GeoService {
+
+    public static function validar($lat,$lon){
+        if(empty($lat) || empty($lon)){
+            return false;
+        }
+
+        if(!is_numeric($lat) || !is_numeric($lon)){
+            return false;
+        }
+
+        return true;
+    }
+}
+?>

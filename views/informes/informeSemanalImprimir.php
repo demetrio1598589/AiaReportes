@@ -1,0 +1,481 @@
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (!class_exists('App\Controller\InformeController')) {
+    require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+    require_once __DIR__ . '/../../autoload.php';
+}
+
+use App\Middleware\AuthMiddleware;
+use App\Controller\InformeController;
+
+AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
+
+$usuario_sesion = $_SESSION['user'];
+$controller = new InformeController();
+
+$fecha_req = $_GET['fecha'] ?? null;
+$id_usuario_ver = $_GET['id_usuario'] ?? $usuario_sesion['id_usuario'];
+
+// Buscar datos del usuario para el encabezado con todos los JOINS necesarios
+$db = (new \Config\Database())->getConnection();
+$stmtU = $db->prepare("SELECT u.*, r.nombre_rol, 
+    (SELECT nombre_cargo FROM cargos c JOIN usuarios_cargos uc ON c.id_cargo = uc.id_cargo WHERE uc.id_usuario = u.id_usuario LIMIT 1) as cargo,
+    (SELECT ae.nombre_area FROM areas_empresa ae JOIN usuarios_areas ua ON ae.id_area = ua.id_area WHERE ua.id_usuario = u.id_usuario AND ua.es_principal = 1 LIMIT 1) as area_nombre 
+    FROM usuarios u JOIN roles r ON u.id_rol = r.id_rol WHERE u.id_usuario = ?");
+$stmtU->execute([$id_usuario_ver]);
+$usuario = $stmtU->fetch(\PDO::FETCH_ASSOC);
+
+// Si por alguna razón no se encontró el usuario (id inválido), usar datos de sesión como fallback
+if (!$usuario) {
+    $usuario = $usuario_sesion;
+}
+
+$data = $controller->gestionarInformeSemanal($id_usuario_ver, $fecha_req);
+
+$informe = $data['informe'];
+$textos = $data['textos'];
+
+// CONFIGURACIÓN DE TEXTOS EDITABLES
+$nombreProyectoPersonalizado = "AIA INGENIEROS S.A.C.";
+$areaDepartamentoPersonalizada = "OPERACIONES";
+
+// Corrección de índices de usuario según AuthController
+$nombreCompleto = strtoupper(($usuario['nombres'] ?? '') . ' ' . ($usuario['apellidos'] ?? ''));
+$esPracticante = (($usuario['nombre_rol'] ?? '') === 'Practicante');
+
+// Formatear fechas
+$fechaInicio = date('d/m/Y', strtotime($data['rango']['inicio']));
+$fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
+
+$diasNombres = [
+    'Monday' => 'LUNES',
+    'Tuesday' => 'MARTES',
+    'Wednesday' => 'MIÉRCOLES',
+    'Thursday' => 'JUEVES',
+    'Friday' => 'VIERNES',
+    'Saturday' => 'SÁBADO',
+    'Sunday' => 'DOMINGO'
+];
+?>
+
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Imprimir Informe Semanal - AIA Ingenieros</title>
+    <style>
+        /* ESTILOS GENERALES */
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f0f0f0;
+        }
+
+        .page {
+            width: 210mm;
+            /* Reducimos ligeramente para evitar que el navegador crea que no cabe */
+            min-height: 290mm;
+            padding: 15mm 20mm;
+            margin: 10mm auto;
+            background: white;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        .page:not(:last-of-type) {
+            page-break-after: always;
+        }
+
+        /* Eliminar salto de página en el último elemento para evitar página en blanco */
+        .page:last-of-type {
+            page-break-after: auto !important;
+            margin-bottom: 0;
+        }
+
+        @media print {
+
+            /* Reset total para eliminar páginas en blanco al inicio */
+            html,
+            body {
+                background: none;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .page {
+                margin: 0 !important;
+                box-shadow: none;
+                width: 100%;
+                /* Importante: evitar que la página crezca más del papel */
+                min-height: 100vh;
+            }
+
+            .no-print,
+            .no-print-zone,
+            .floating-buttons {
+                display: none !important;
+            }
+
+            @page {
+                size: auto;
+                /* Ponemos margen 0 para eliminar el link/url del pie de página */
+                margin: 0;
+            }
+        }
+
+        /* Carátula */
+        .cover-page {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            text-align: center;
+            height: 240mm;
+            /* Bajamos de 250mm a 240mm */
+        }
+
+        .logo-empresa {
+            width: 350px;
+            margin-top: 50px;
+        }
+
+        .titulo-principal {
+            font-size: 28pt;
+            font-weight: bold;
+            margin-top: 50px;
+            text-transform: uppercase;
+            border-bottom: 2px solid #000;
+        }
+
+        .subtitulo {
+            font-size: 18pt;
+            margin-top: 20px;
+            color: #444;
+        }
+
+        .info-presentacion {
+            margin-top: auto;
+            margin-bottom: 50px;
+            font-size: 14pt;
+            line-height: 2;
+        }
+
+        .info-presentacion strong {
+            display: block;
+            font-size: 16pt;
+        }
+
+        /* Contenido */
+        h2 {
+            color: #030083;
+            border-bottom: 1px solid #030083;
+            padding-bottom: 5px;
+            text-transform: uppercase;
+            font-size: 14pt;
+            margin-top: 25px;
+        }
+
+        .section-content {
+            margin-bottom: 30px;
+            text-align: justify;
+            line-height: 1.6;
+        }
+
+        .dia-item {
+            border: 1px solid #ccc;
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 5px;
+            page-break-inside: avoid;
+        }
+
+        .dia-header {
+            font-weight: bold;
+            background: #f8f9fa;
+            padding: 8px;
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid #ddd;
+            text-transform: uppercase;
+        }
+
+        .actividad-box {
+            margin-top: 10px;
+            padding-left: 10px;
+            border-left: 4px solid #ff8c00;
+            margin-bottom: 10px;
+        }
+
+        .foto-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .foto-print {
+            width: 100%;
+            height: 150px;
+            object-fit: cover;
+            border: 1px solid #ddd;
+        }
+
+        .signature-area {
+            margin-top: 100px;
+            display: flex;
+            justify-content: center;
+            page-break-inside: avoid;
+        }
+
+        .signature-container {
+            position: relative;
+            width: 300px;
+            text-align: center;
+        }
+
+        .signature-image-wrapper {
+            height: 100px;
+            /* Espacio reservado para la firma */
+            display: flex;
+            align-items: flex-end;
+            /* La firma "descansa" sobre la línea */
+            justify-content: center;
+            margin-bottom: 5px;
+        }
+
+        .signature-image-wrapper img {
+            max-width: 300px;
+            max-height: 100px;
+            object-fit: contain;
+            /* Filtro opcional para asegurar que se vea bien en blanco y negro si es escaneada */
+            mix-blend-mode: multiply;
+        }
+
+        .signature-line {
+            border-top: 1px solid #000;
+            padding-top: 10px;
+            font-weight: bold;
+            line-height: 1.4;
+            font-size: 11pt;
+        }
+
+        .no-print-zone {
+            background: #fff3e6;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #fc7f00;
+        }
+
+        .btn-pdf {
+            background-color: #fc7f00;
+            color: white;
+            border: none;
+            padding: 10px 25px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            text-decoration: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="no-print-zone">
+        <button onclick="window.print();" class="btn-pdf">
+            GUARDAR COMO PDF / IMPRIMIR
+        </button>
+        <p style="margin-top: 10px; font-size: 12px; color: #666;">
+            <b>Nota:</b> Para un acabado profesional, desactive "Encabezados y pies de página" en las opciones de
+            impresión del navegador.
+        </p>
+    </div>
+
+    <div class="page">
+        <div class="cover-page">
+            <div>
+                <div class="titulo-principal">
+                    INFORME DE <?= $esPracticante ? 'PRÁCTICAS PRE-PROFESIONALES' : 'TRABAJO SEMANAL' ?>
+                </div>
+                <img src="<?= rtrim(defined('BASE_PATH') ? BASE_PATH : '/', '/') ?>/Public/img/logo.png" alt="AIA Ingenieros"
+                    class="logo-empresa">
+                <div class="subtitulo">
+                    <?= htmlspecialchars($informe['nombre_proyecto'] ?? $nombreProyectoPersonalizado) ?>
+                </div>
+            </div>
+
+            <div class="info-presentacion">
+                <span>Área / Departamento:</span>
+                <strong>
+                    <?= strtoupper($usuario['area_nombre'] ?? $usuario['cargo'] ?? $areaDepartamentoPersonalizada) ?>
+                </strong>
+                <span>Presentado por:</span>
+                <strong><?= $nombreCompleto ?></strong>
+                <br>
+                <span>Periodo: <?= $fechaInicio ?> al <?= $fechaFin ?></span>
+            </div>
+
+            <div style="font-size: 14pt; font-weight: bold; margin-bottom: 20px;">
+                PUNO - PERÚ <br>
+                <?= date('Y') ?>
+            </div>
+        </div>
+    </div>
+
+    <?php
+    $roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    $s_idx = 0;
+
+    $objetivos = $data['objetivos'] ?? [];
+    $obj_gen = array_filter($objetivos, function ($o) {
+        return $o['tipo_objetivo'] === 'General';
+    });
+    $obj_esp = array_filter($objetivos, function ($o) {
+        return $o['tipo_objetivo'] === 'Especifico';
+    });
+    ?>
+
+    <div class="page">
+        <h2>TÍTULO DEL INFORME</h2>
+        <div class="section-content" style="font-weight: bold; font-size: 1.2em;">
+            <?= !empty($informe['titulo_informe']) ? htmlspecialchars($informe['titulo_informe']) : 'INFORME SIN TÍTULO' ?>
+        </div>
+
+        <h2><?= $roman[$s_idx++] ?>. Introducción</h2>
+        <div class="section-content">
+            <?= nl2br(htmlspecialchars($textos['introduccion'] ?? 'Sin introducción.')) ?>
+        </div>
+
+        <?php if (!empty($textos['objetivos_generales']) || !empty($obj_gen)): ?>
+            <h2><?= $roman[$s_idx++] ?>. Objetivos Generales</h2>
+            <div class="section-content">
+                <?php if (!empty($textos['objetivos_generales'])): ?>
+                    <p><?= nl2br(htmlspecialchars($textos['objetivos_generales'])) ?></p>
+                <?php endif; ?>
+
+                <?php if (!empty($obj_gen)): ?>
+                    <ul style="list-style-type: none; padding-left: 0;">
+                        <?php foreach ($obj_gen as $og): ?>
+                            <li style="margin-bottom: 5px;">- <?= htmlspecialchars($og['descripcion_objetivo']) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if (!empty($textos['objetivos_especificos']) || !empty($obj_esp)): ?>
+            <h2><?= $roman[$s_idx++] ?>. Objetivos Específicos</h2>
+            <div class="section-content">
+                <?php if (!empty($textos['objetivos_especificos'])): ?>
+                    <p><?= nl2br(htmlspecialchars($textos['objetivos_especificos'])) ?></p>
+                <?php endif; ?>
+
+                <?php if (!empty($obj_esp)): ?>
+                    <ul style="list-style-type: none; padding-left: 0;">
+                        <?php foreach ($obj_esp as $oe): ?>
+                            <li style="margin-bottom: 5px;">- <?= htmlspecialchars($oe['descripcion_objetivo']) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+
+        <h2><?= $roman[$s_idx++] ?>. Actividades Diarias Realizadas</h2>
+        <?php if (empty($data['actividades'])): ?>
+            <p>No se registraron actividades en este periodo.</p>
+        <?php else:
+            $actividadesPorDia = [];
+            foreach ($data['actividades'] as $act) {
+                $actividadesPorDia[$act['fecha_informe']][] = $act;
+            }
+
+            foreach ($actividadesPorDia as $fecha => $items):
+                $nombreDiaSql = date('l', strtotime($fecha));
+                $nombreDiaEs = $diasNombres[$nombreDiaSql] ?? $nombreDiaSql;
+                $fechaFormateada = date('d/m/Y', strtotime($fecha));
+                ?>
+                <div class="dia-item">
+                    <div class="dia-header">
+                        <span><?= $nombreDiaEs ?> - <?= $fechaFormateada ?></span>
+                        <span><?= htmlspecialchars($items[0]['titulo_informe'] ?? 'INFORME DIARIO') ?></span>
+                    </div>
+                    <?php $countAct = 1;
+                    foreach ($items as $it): ?>
+                        <div class="actividad-box">
+                            <strong><?= $countAct++ ?>. <?= htmlspecialchars($it['titulo_actividad']) ?>:</strong>
+                            <p style="margin: 5px 0;"><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
+
+                            <?php if (!empty($it['fotos'])): 
+                                $fotos_raw = explode(',', $it['fotos']);
+                                $fotos_validas = [];
+                                foreach($fotos_raw as $f) {
+                                    $f = trim($f);
+                                    if(!empty($f)) $fotos_validas[] = $f;
+                                }
+                                $fotos_mostrar = array_slice($fotos_validas, 0, 2);
+                                $num_fotos = count($fotos_mostrar);
+                                ?>
+                                <div class="foto-grid" <?= $num_fotos === 1 ? 'style="grid-template-columns: 1fr;"' : '' ?>>
+                                    <?php foreach ($fotos_mostrar as $f): ?>
+                                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>Public/Uploads/informes/<?= $f ?>"
+                                            class="foto-print" <?= $num_fotos === 1 ? 'style="height: 300px;"' : '' ?>>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endforeach;
+        endif; ?>
+    </div>
+
+    <div class="page">
+        <h2><?= $roman[$s_idx++] ?>. Conclusiones</h2>
+        <div class="section-content">
+            <?= nl2br(htmlspecialchars($textos['conclusiones'] ?? 'Sin conclusiones.')) ?>
+        </div>
+
+        <?php if (!empty($textos['recomendaciones'])): ?>
+            <h2><?= $roman[$s_idx++] ?>. Recomendaciones</h2>
+            <div class="section-content">
+                <?= nl2br(htmlspecialchars($textos['recomendaciones'])) ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if (!empty($textos['lecciones_aprendidas'])): ?>
+            <h2><?= $roman[$s_idx++] ?>. Lecciones Aprendidas</h2>
+            <div class="section-content">
+                <?= nl2br(htmlspecialchars($textos['lecciones_aprendidas'])) ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="signature-area">
+            <div class="signature-container">
+                <div class="signature-image-wrapper">
+                    <?php if (!empty($usuario['firma_digital'])): ?>
+                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>Public/Uploads/firmas/<?= $usuario['firma_digital'] ?>"
+                            alt="Firma Digital">
+                    <?php else: ?>
+                        &nbsp;
+                    <?php endif; ?>
+                </div>
+
+                <div class="signature-line">
+                    <?= $nombreCompleto ?><br>
+                    DNI: <?= htmlspecialchars($usuario['dni'] ?? '_________') ?><br>
+                    <span style="font-weight: normal; font-size: 10pt;">Responsable del Informe</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</body>
+
+</html>

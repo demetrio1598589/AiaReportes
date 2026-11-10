@@ -1,0 +1,226 @@
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../autoload.php';
+
+use App\Middleware\AuthMiddleware;
+use App\Controller\InformeController;
+
+AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
+$usuario_id = $_SESSION['user']['id_usuario'];
+$informe_id = $_GET['id'] ?? null;
+
+$controller = new InformeController();
+$data = $controller->verInforme($informe_id, $usuario_id);
+
+if (!$data) {
+    die("Informe no encontrado o permisos insuficientes.");
+}
+?>
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Ver Informe Diario</title>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <style>
+        .actividad-bloque {
+            border: 1px solid #ccc;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            background-color: #f9f9f9;
+        }
+
+        .actividad-header {
+            margin-bottom: 10px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 10px;
+        }
+
+        .fotos-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .foto-item {
+            position: relative;
+            border: 1px solid #ddd;
+            padding: 5px;
+            background: #fff;
+            cursor: pointer;
+            height: 120px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .foto-item img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: cover;
+        }
+
+        .semana-btn {
+            background: #3b82f6;
+            color: #fff;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 4px;
+            text-decoration: none;
+            display: inline-block;
+            margin-top: 20px;
+        }
+
+        .semana-btn:hover {
+            background: #2563eb;
+        }
+
+        /* Actividad Responsive Layout */
+        .actividad-body {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+
+        @media (min-width: 768px) {
+            .actividad-body {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        /* Lightbox */
+        .lightbox-modal {
+            display: none;
+            position: fixed;
+            z-index: 9999;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            justify-content: center;
+            align-items: center;
+        }
+
+        .lightbox-content {
+            max-width: 90%;
+            max-height: 90%;
+            object-fit: contain;
+        }
+
+        .lightbox-close {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            color: white;
+            font-size: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+        }
+    </style>
+</head>
+
+<body>
+    <?php require __DIR__ . '/../layout/header.php'; ?>
+    <div class="container">
+        <?php require __DIR__ . '/../layout/menu.php'; ?>
+        <main class="content">
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario"
+                style="color: #3b82f6; text-decoration: none;">&larr; Volver al Informe de Hoy</a>
+
+            <h2 style="margin-top:20px;">Informe Diario - <?= htmlspecialchars($data['fecha_informe']) ?></h2>
+            <p>Estado: <strong><?= strtoupper($data['estado_informe']) ?></strong></p>
+
+            <?php if (!empty($data['titulo_informe'])): ?>
+                <div class="form-group">
+                    <label>Título del informe:</label>
+                    <input type="text" value="<?= htmlspecialchars($data['titulo_informe']) ?>" disabled>
+                </div>
+            <?php endif; ?>
+
+            <hr style="margin:20px 0;">
+            <h3>Actividades Realizadas</h3>
+            <div id="actividades-container">
+                <?php
+                $detalles = $data['detalles'] ?? [];
+                if (empty($detalles)):
+                    ?>
+                    <p>No se registraron actividades en este informe.</p>
+                    <?php
+                else:
+                    foreach ($detalles as $idx => $det):
+                        ?>
+                        <div class="actividad-bloque">
+                            <div class="actividad-header">
+                                <h4 style="margin:0;">Actividad <?= $idx + 1 ?></h4>
+                            </div>
+                            <div class="actividad-body">
+                                <div class="form-group">
+                                    <label>Título de la actividad:</label>
+                                    <input type="text" value="<?= htmlspecialchars($det['titulo_actividad'] ?? '') ?>" disabled>
+                                </div>
+                                <div class="form-group">
+                                    <label>Descripción de la actividad:</label>
+                                    <textarea disabled
+                                        rows="4"><?= htmlspecialchars($det['descripcion_actividad'] ?? '') ?></textarea>
+                                </div>
+                            </div>
+
+                            <?php if (!empty($det['fotos'])): ?>
+                                <h5 style="margin-top:10px; margin-bottom:5px;">Fotos de la actividad:</h5>
+                                <div class="fotos-grid">
+                                    <?php foreach ($det['fotos'] as $foto): ?>
+                                        <div class="foto-item"
+                                            onclick="abrirLightbox('<?= defined('BASE_PATH') ? BASE_PATH : '' ?>Public/Uploads/informes/<?= $foto['ruta_archivo'] ?>')">
+                                            <img
+                                                src="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>Public/Uploads/informes/<?= $foto['ruta_archivo'] ?>">
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php else: ?>
+                                <p style="font-size:0.9em; color:#666;">Sin fotos adjuntas.</p>
+                            <?php endif; ?>
+                        </div>
+                        <?php
+                    endforeach;
+                endif;
+                ?>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Lightbox Modal -->
+    <div id="lightbox" class="lightbox-modal" onclick="cerrarLightbox()">
+        <span class="lightbox-close">&times;</span>
+        <img class="lightbox-content" id="img-lightbox">
+    </div>
+
+    <?php require __DIR__ . '/../layout/footer.php'; ?>
+
+    <script>
+        function abrirLightbox(src) {
+            document.getElementById('img-lightbox').src = src;
+            document.getElementById('lightbox').style.display = 'flex';
+        }
+
+        function cerrarLightbox() {
+            document.getElementById('lightbox').style.display = 'none';
+        }
+    </script>
+</body>
+
+</html>

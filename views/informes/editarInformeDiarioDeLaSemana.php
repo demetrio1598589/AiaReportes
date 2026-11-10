@@ -1,0 +1,919 @@
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../autoload.php';
+
+use App\Middleware\AuthMiddleware;
+use App\Controller\InformeController;
+
+AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
+$usuario = $_SESSION['user'];
+$id_usuario = $_SESSION['user']['id_usuario'];
+$controller = new InformeController();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $controller->guardar($_POST, $_FILES);
+}
+
+$informe_id = $_GET['id'] ?? null;
+$data = $controller->verInforme($informe_id, $id_usuario);
+
+if (!$data) {
+    die("Informe no encontrado o permisos insuficientes.");
+}
+
+$debeMarcarAsistencia = false;
+$esEditable = true; // Siempre editable si accede a esta vista
+
+// Recuperar informes de la semana
+$datos_diario = $controller->gestionarInformeDiario($id_usuario, $data['fecha_informe']);
+$informes_semana = $datos_diario['informes_semana'] ?? [];
+
+$db = (new \Config\Database())->getConnection();
+$checkSede = $db->prepare("SELECT 1 FROM asignaciones_proyecto WHERE id_usuario = ? AND id_proyecto = 1 LIMIT 1");
+$checkSede->execute([$id_usuario]);
+$es_sede_central = $checkSede->fetchColumn() ? true : false;
+?>
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Informe Diario</title>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <style>
+        /* Estilos específicos para informe diario dentro de .content */
+        .content .actividad-bloque {
+            border: 1px solid #e5e7eb;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            background-color: #fff;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .content .actividad-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .content .actividad-header h4 {
+            margin: 0;
+            color: #374151;
+        }
+
+        .content .btn-crear {
+            background: #fc7f00;
+            color: #fff;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+
+        .content .btn-crear:hover {
+            background: #e67300;
+        }
+
+        .content .btn-eliminar-act {
+            background: #ef4444;
+            color: #fff;
+            border: none;
+            padding: 4px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .content .btn-eliminar-act:hover {
+            background: #dc2626;
+        }
+
+        /* Campos de actividad */
+        .content .actividad-campo {
+            margin-bottom: 20px;
+        }
+
+        .content .actividad-campo label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #374151;
+        }
+
+        .content .actividad-campo input,
+        .content .actividad-campo textarea {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        .content .actividad-campo input:focus,
+        .content .actividad-campo textarea:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        .content .actividad-campo textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+
+        /* Grid de actividades responsive */
+        .content .actividades-wrapper {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        @media (min-width: 900px) {
+            .content .actividades-wrapper:has(.actividad-bloque:nth-child(2)) {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        /* Fotos grid */
+        .content .fotos-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 12px;
+            margin: 15px 0;
+        }
+
+        .content .foto-item {
+            position: relative;
+            background: #f9fafb;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            border: 1px solid #e5e7eb;
+            transition: transform 0.2s;
+            aspect-ratio: 4 / 3;
+        }
+
+        .content .foto-item:hover {
+            transform: scale(1.02);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .content .foto-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .content .btn-eliminar-foto {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            background: rgba(239, 68, 68, 0.9);
+            color: white;
+            padding: 4px 8px;
+            border: none;
+            cursor: pointer;
+            font-size: 12px;
+            border-radius: 4px;
+            z-index: 10;
+        }
+
+        .content .btn-eliminar-foto:hover {
+            background: #dc2626;
+        }
+
+        .content .upload-section {
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        .content .upload-section label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .content .upload-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .content .upload-section input[type="file"] {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            background: #f9fafb;
+        }
+
+        /* Botón para cámara web de laptop */
+        .content .btn-webcam {
+            background: #4f46e5;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .content .btn-webcam:hover {
+            background: #4338ca;
+        }
+
+        .content .semana-btn {
+            background: #3b82f6;
+            color: #fff;
+            padding: 6px 12px;
+            border: none;
+            border-radius: 6px;
+            text-decoration: none;
+            margin-right: 8px;
+            margin-bottom: 8px;
+            display: inline-block;
+            font-size: 13px;
+        }
+
+        .content .semana-btn:hover {
+            background: #2563eb;
+        }
+
+        .content .btn-save,
+        .content .btn-send {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+
+        .content .btn-save {
+            background: #6b7280;
+            color: white;
+        }
+
+        .content .btn-save:hover {
+            background: #4b5563;
+        }
+
+        .content .btn-send {
+            background: #fc7f00;
+            color: white;
+        }
+
+        .content .btn-send:hover {
+            background: #e67300;
+        }
+
+        .content .alert-info {
+            background: #e0f2fe;
+            color: #0369a1;
+            border: 1px solid #bae6fd;
+            padding: 12px;
+            border-radius: 6px;
+        }
+
+        /* Modales */
+        .lightbox-modal,
+        .webcam-modal {
+            display: none;
+            position: fixed;
+            z-index: 9999;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.95);
+            justify-content: center;
+            align-items: center;
+        }
+
+        .lightbox-content {
+            max-width: 90%;
+            max-height: 90%;
+            object-fit: contain;
+        }
+
+        .lightbox-close {
+            position: absolute;
+            top: 20px;
+            right: 40px;
+            color: white;
+            font-size: 40px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .lightbox-close:hover {
+            color: #9ca3af;
+        }
+
+        /* Estilos específicos modal webcam */
+        .webcam-content {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            max-width: 95%;
+        }
+
+        #webcam-video {
+            width: 100%;
+            max-width: 500px;
+            background: #000;
+            border-radius: 4px;
+            margin-bottom: 15px;
+        }
+
+        /* Checkbox personalizado */
+        .content .form-group label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+
+        #container-titulo {
+            margin-bottom: 20px;
+        }
+
+        #container-titulo input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 16px;
+        }
+
+        .comprimiendo-text {
+            color: #2563eb;
+            font-size: 0.9em;
+            font-weight: normal;
+            margin-left: 10px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+
+        /* Botón Asistencia */
+        .content .btn-attendance {
+            background: #10b981;
+            color: #fff;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: bold;
+            font-size: 16px;
+            margin-bottom: 10px;
+            transition: background 0.3s;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .content .btn-attendance:hover {
+            background: #059669;
+        }
+
+        .top-navigation-reports {
+            background: #f9fafb;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            border: 1px solid #e5e7eb;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+
+        .top-navigation-reports h3 {
+            margin-top: 0;
+            font-size: 1.1rem;
+            color: #374151;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+    </style>
+</head>
+
+<body>
+    <?php require __DIR__ . '/../layout/header.php'; ?>
+    <div class="container">
+        <?php require __DIR__ . '/../layout/menu.php'; ?>
+        <main class="content">
+            <?php if ($debeMarcarAsistencia): ?>
+                <div class="top-navigation-reports" style="margin-bottom: 20px;">
+                    <div style="margin-bottom: 0;">
+                        <a href="<?= BASE_PATH ?>index.php?uri=asistencia/marcarAsistencia"
+                            class="btn-attendance">
+                            <span>⏱️</span> Ir a marcar asistencia
+                        </a>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <h2>Editar Informe Diario - <?= htmlspecialchars($data['fecha_informe'] ?? date('d/m/Y')) ?></h2>
+            <p>Estado: <strong><?= strtoupper($data['estado_informe'] ?? 'BORRADOR') ?></strong> <span style="background: #fbbf24; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; margin-left: 10px;">Modo Edición Especial</span></p>
+
+            <?php if ($debeMarcarAsistencia): ?>
+                <div class="alert alert-info"
+                    style="margin: 20px 0; background: #fff7ed; border-color: #fdba74; color: #9a3412; display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 1.5rem;">⚠️</span>
+                    <div>
+                        <strong>Atención:</strong> Debe marcar su asistencia de hoy para poder generar el informe.
+                        <br>
+                        <small>Si desea ver informes de otros días, selecciónelos en la lista superior.</small>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <form action="" method="POST" enctype="multipart/form-data" id="form-informe">
+                <input type="hidden" name="informe_id" value="<?= htmlspecialchars($data['id_informe'] ?? '') ?>">
+                <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
+
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <label style="display:inline-flex; align-items:center; cursor:pointer; font-weight:bold;">
+                        <input type="checkbox" id="toggle-titulo" onchange="toggleTitulo()"
+                            <?= !empty($data['titulo_informe']) ? 'checked' : '' ?> <?= !$esEditable ? 'disabled' : '' ?>
+                            style="margin-right:8px;">
+                        Quiero poner título al informe (Opcional)
+                    </label>
+                </div>
+                <div class="form-group" id="container-titulo"
+                    style="<?= !empty($data['titulo_informe']) ? 'display:block;' : 'display:none;' ?>">
+                    <input type="text" name="titulo" placeholder="Escriba el título del informe..."
+                        value="<?= htmlspecialchars($data['titulo_informe'] ?? '') ?>" <?= !$esEditable ? 'disabled' : '' ?>>
+                </div>
+
+                <hr style="margin:20px 0;">
+                <h3>Actividades Realizadas</h3>
+                <div class="actividades-wrapper" id="actividades-container">
+                    <?php
+                    $detalles = $data['detalles'] ?? [];
+                    if (empty($detalles) && $esEditable):
+                        ?>
+                        <div class="actividad-bloque" data-idx="0">
+                            <div class="actividad-header">
+                                <h4>Actividad 1</h4>
+                                <button type="button" class="btn-eliminar-act"
+                                    onclick="eliminarActividad(this)">Quitar</button>
+                            </div>
+                            <input type="hidden" name="detalles[0][id_detalle]" value="new">
+                            <div class="actividad-campo">
+                                <label>Título de la actividad</label>
+                                <input type="text" name="detalles[0][titulo]" placeholder="Ej: Excavación de zanjas">
+                            </div>
+                            <div class="actividad-campo">
+                                <label>Descripción de la actividad</label>
+                                <textarea name="detalles[0][descripcion]"
+                                    placeholder="Describa detalladamente las actividades realizadas..." rows="4"></textarea>
+                            </div>
+                            <div class="upload-section">
+                                <label>📸 Añadir Fotos <span class="indicator"></span></label>
+                                <div class="upload-controls">
+                                    <input type="file" id="input_foto_0" name="fotos_0[]" multiple accept="image/*"
+                                        capture="environment">
+                                    <button type="button" class="btn-webcam" onclick="abrirWebcam('input_foto_0')">💻 Usar
+                                        Webcam</button>
+                                </div>
+                                <small style="color: #6b7280; display:block; margin-top:5px;">La compresión aplica tanto
+                                    para la cámara del celular como para la laptop.</small>
+                            </div>
+                        </div>
+                        <?php
+                    else:
+                        foreach ($detalles as $idx => $det):
+                            ?>
+                            <div class="actividad-bloque" data-idx="<?= $idx ?>">
+                                <div class="actividad-header">
+                                    <h4>Actividad <?= $idx + 1 ?></h4>
+                                    <?php if ($esEditable): ?>
+                                        <button type="button" class="btn-eliminar-act"
+                                            onclick="eliminarActividad(this)">Quitar</button>
+                                    <?php endif; ?>
+                                </div>
+                                <input type="hidden" name="detalles[<?= $idx ?>][id_detalle]" value="<?= $det['id_detalle'] ?>">
+                                <div class="actividad-campo">
+                                    <label>Título de la actividad</label>
+                                    <input type="text" name="detalles[<?= $idx ?>][titulo]"
+                                        value="<?= htmlspecialchars($det['titulo_actividad'] ?? '') ?>" <?= !$esEditable ? 'disabled' : '' ?>>
+                                </div>
+                                <div class="actividad-campo">
+                                    <label>Descripción de la actividad</label>
+                                    <textarea name="detalles[<?= $idx ?>][descripcion]" <?= !$esEditable ? 'disabled' : '' ?>
+                                        rows="4"><?= htmlspecialchars($det['descripcion_actividad'] ?? '') ?></textarea>
+                                </div>
+
+                                <?php if (!empty($det['fotos'])): ?>
+                                    <div class="actividad-campo">
+                                        <label>📸 Fotos (<?= count($det['fotos']) ?>)</label>
+                                        <div class="fotos-grid">
+                                            <?php foreach ($det['fotos'] as $foto):
+                                                $ruta_foto = (defined('BASE_PATH') ? BASE_PATH : '') . 'Public/Uploads/informes/' . $foto['ruta_archivo'];
+                                                ?>
+                                                <div class="foto-item" onclick="abrirLightbox('<?= $ruta_foto ?>')">
+                                                    <img src="<?= $ruta_foto ?>" alt="Foto" loading="lazy">
+                                                    <?php if ($esEditable): ?>
+                                                        <button type="submit" formnovalidate name="eliminar_foto"
+                                                            value="<?= $foto['id_foto'] ?>" class="btn-eliminar-foto"
+                                                            onclick="event.stopPropagation(); return confirm('¿Eliminar esta foto?')">✕</button>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if ($esEditable): ?>
+                                    <div class="upload-section">
+                                        <label>📸 Añadir más fotos <span class="indicator"></span></label>
+                                        <div class="upload-controls">
+                                            <input type="file" id="input_foto_<?= $idx ?>" name="fotos_<?= $idx ?>[]" multiple
+                                                accept="image/*" capture="environment">
+                                            <button type="button" class="btn-webcam"
+                                                onclick="abrirWebcam('input_foto_<?= $idx ?>')">💻 Usar Webcam</button>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <?php
+                        endforeach;
+                    endif;
+                    ?>
+                </div>
+
+                <?php if ($esEditable): ?>
+                    <button type="button" class="btn-crear" onclick="agregarActividad()">+ Añadir Otra Actividad</button>
+                    <hr style="margin:20px 0;">
+
+                    <div class="actions">
+                        <button type="submit" name="accion" value="borrador" class="btn-save">Guardar Borrador</button>
+                        <button type="submit" name="accion" value="enviar" class="btn-send"
+                            onclick="return confirm('¿Desea enviar el informe? Ya no podrá editarlo.')">Presentar
+                            Informe</button>
+                    </div>
+                <?php else: ?>
+                    <div class="alert alert-info" style="margin-top:20px;">El informe ya ha sido enviado o aprobado y no
+                        puede ser modificado.</div>
+                <?php endif; ?>
+            </form>
+
+            <div class="top-navigation-reports" style="margin-top: 30px;">
+                <h3><span class="icon">📅</span> Informes de la semana</h3>
+                <div class="weekly-reports-list">
+                    <?php if (!empty($informes_semana)): ?>
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                            <?php foreach ($informes_semana as $infSem): ?>
+                                <div style="display: inline-flex; margin-bottom: 8px;">
+                                    <a href="<?= BASE_PATH ?>index.php?uri=informes/verInformeDiario&id=<?= $infSem['id_informe'] ?>"
+                                        class="semana-btn" title="Estado: <?= $infSem['estado_informe'] ?>" style="margin-bottom: 0; <?php if($es_sede_central) echo 'border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0;'; ?>">
+                                        Día <?= date('d/m', strtotime($infSem['fecha_informe'])) ?> -
+                                        <?= htmlspecialchars($infSem['estado_informe']) ?>
+                                    </a>
+                                    <?php if ($es_sede_central): ?>
+                                        <a href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= $infSem['id_informe'] ?>"
+                                            class="semana-btn" style="background: #fbbf24; color: #000; margin-bottom: 0; margin-left: 1px; border-top-left-radius: 0; border-bottom-left-radius: 0;" 
+                                            title="Editar Informe">
+                                            ✏️
+                                        </a>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php else: ?>
+                        <p style="color:#9ca3af; font-size:0.9em; font-style: italic;">No hay otros informes registrados
+                            esta semana.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="webcam-modal" class="webcam-modal">
+        <div class="webcam-content">
+            <h3 style="margin-top:0; color:#374151;">Cámara de Equipo</h3>
+            <video id="webcam-video" autoplay playsinline></video>
+            <div style="display: flex; gap: 10px; justify-content: center;">
+                <button type="button" onclick="capturarDeWebcam()" class="btn-send">📸 Tomar y Añadir Foto</button>
+                <button type="button" onclick="cerrarWebcam()" class="btn-save">Cancelar</button>
+            </div>
+            <p id="webcam-status" style="margin-top: 10px; font-size: 13px; color: #6b7280;"></p>
+        </div>
+    </div>
+
+    <div id="lightbox" class="lightbox-modal" onclick="cerrarLightbox()">
+        <span class="lightbox-close">&times;</span>
+        <img class="lightbox-content" id="img-lightbox">
+    </div>
+
+    <?php require __DIR__ . '/../layout/footer.php'; ?>
+
+    <script>
+        function toggleTitulo() {
+            const chk = document.getElementById('toggle-titulo');
+            const container = document.getElementById('container-titulo');
+            if (chk.checked) {
+                container.style.display = 'block';
+            } else {
+                container.style.display = 'none';
+                const input = container.querySelector("input");
+                if (input) input.value = "";
+            }
+        }
+
+        let counter = document.querySelectorAll('.actividad-bloque').length;
+
+        function agregarActividad() {
+            const container = document.getElementById('actividades-container');
+            const idx = counter++;
+
+            const div = document.createElement('div');
+            div.className = 'actividad-bloque';
+            div.setAttribute('data-idx', idx);
+
+            div.innerHTML = `
+                <div class="actividad-header">
+                    <h4>Nueva Actividad</h4>
+                    <button type="button" class="btn-eliminar-act" onclick="eliminarActividad(this)">Quitar</button>
+                </div>
+                <input type="hidden" name="detalles[${idx}][id_detalle]" value="new">
+                <div class="actividad-campo">
+                    <label>Título de la actividad:</label>
+                    <input type="text" name="detalles[${idx}][titulo]" placeholder="Ej: Excavación de zanjas">
+                </div>
+                <div class="actividad-campo">
+                    <label>Descripción de la actividad:</label>
+                    <textarea name="detalles[${idx}][descripcion]" placeholder="Describa detalladamente las actividades realizadas..." rows="4"></textarea>
+                </div>
+                <div class="upload-section">
+                    <label>📸 Añadir Fotos <span class="indicator"></span></label>
+                    <div class="upload-controls">
+                        <input type="file" id="input_foto_${idx}" name="fotos_${idx}[]" multiple accept="image/*" capture="environment">
+                        <button type="button" class="btn-webcam" onclick="abrirWebcam('input_foto_${idx}')">💻 Usar Webcam</button>
+                    </div>
+                </div>
+            `;
+            container.appendChild(div);
+        }
+
+        function eliminarActividad(btn) {
+            if (confirm('¿Seguro que desea quitar esta actividad? Los datos y fotos se eliminaran permanentemente al GUARDAR el informe.')) {
+                const bloque = btn.closest('.actividad-bloque');
+                bloque.remove();
+                document.querySelector('.actions').scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+
+        // Funciones del Lightbox
+        function abrirLightbox(src) {
+            const modal = document.getElementById('lightbox');
+            const img = document.getElementById('img-lightbox');
+            img.src = src;
+            modal.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+        }
+
+        function cerrarLightbox() {
+            const modal = document.getElementById('lightbox');
+            modal.style.display = 'none';
+            document.body.style.overflow = 'auto';
+        }
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                cerrarLightbox();
+                cerrarWebcam();
+            }
+        });
+
+        // ------------------------------------------------------------------
+        // SCRIPT DE COMPRESIÓN DE IMÁGENES (FRONTEND)
+        // ------------------------------------------------------------------
+
+        // Función centralizada de compresión para usarla en ambos métodos
+        function compressImage(file, maxWidth, maxHeight, quality) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = event => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > maxWidth || height > maxHeight) {
+                            if (width > height) {
+                                height = Math.round((height *= maxWidth / width));
+                                width = maxWidth;
+                            } else {
+                                width = Math.round((width *= maxHeight / height));
+                                height = maxHeight;
+                            }
+                        }
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+
+                        ctx.fillStyle = '#FFFFFF';
+                        ctx.fillRect(0, 0, width, height);
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        canvas.toBlob(blob => {
+                            if (!blob) {
+                                reject(new Error('Fallo al crear el blob de la imagen.'));
+                                return;
+                            }
+                            resolve(blob);
+                        }, 'image/jpeg', quality);
+                    };
+                    img.onerror = error => reject(error);
+                };
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        // Evento para cuando se sube una foto usando el explorador de archivos o celular
+        document.addEventListener('change', async function (e) {
+            if (e.target.type === 'file' && e.target.accept.includes('image')) {
+                const files = e.target.files;
+                if (!files || files.length === 0) return;
+
+                const dataTransfer = new DataTransfer();
+                const MAX_WIDTH = 1280;
+                const MAX_HEIGHT = 1280;
+                const QUALITY = 0.8;
+
+                const labelElement = e.target.closest('.upload-section').querySelector('.indicator');
+                if (labelElement) {
+                    labelElement.innerHTML = '<span class="comprimiendo-text">(Comprimiendo, espere...)</span>';
+                }
+
+                const submitBtns = document.querySelectorAll('.btn-save, .btn-send');
+                submitBtns.forEach(btn => btn.disabled = true);
+
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    if (!file.type.startsWith('image/')) {
+                        dataTransfer.items.add(file);
+                        continue;
+                    }
+
+                    try {
+                        const compressedBlob = await compressImage(file, MAX_WIDTH, MAX_HEIGHT, QUALITY);
+                        const newFileName = file.name.replace(/\.[^/.]+$/, "") + ".jpg";
+                        const compressedFile = new File([compressedBlob], newFileName, {
+                            type: 'image/jpeg',
+                            lastModified: Date.now()
+                        });
+                        dataTransfer.items.add(compressedFile);
+                    } catch (error) {
+                        console.error("Error al comprimir:", error);
+                        dataTransfer.items.add(file);
+                    }
+                }
+
+                e.target.files = dataTransfer.files;
+
+                if (labelElement) {
+                    labelElement.innerHTML = '';
+                }
+                submitBtns.forEach(btn => btn.disabled = false);
+            }
+        });
+
+        // ------------------------------------------------------------------
+        // SCRIPT PARA MANEJO DE WEBCAM EN LAPTOP/PC
+        // ------------------------------------------------------------------
+        let webcamStream = null;
+        let activeInputId = null;
+
+        async function abrirWebcam(inputId) {
+            activeInputId = inputId;
+            const modal = document.getElementById('webcam-modal');
+            const video = document.getElementById('webcam-video');
+            const statusText = document.getElementById('webcam-status');
+
+            statusText.textContent = "Solicitando permisos de cámara...";
+            modal.style.display = 'flex';
+
+            try {
+                webcamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+                video.srcObject = webcamStream;
+                statusText.textContent = "Cámara activa. Listo para capturar.";
+            } catch (err) {
+                console.error("Error accediendo a la cámara: ", err);
+                statusText.textContent = "No se pudo acceder a la cámara. Verifique permisos del navegador.";
+            }
+        }
+
+        function cerrarWebcam() {
+            const modal = document.getElementById('webcam-modal');
+            modal.style.display = 'none';
+            if (webcamStream) {
+                webcamStream.getTracks().forEach(track => track.stop());
+                webcamStream = null;
+            }
+            activeInputId = null;
+        }
+
+        async function capturarDeWebcam() {
+            if (!activeInputId || !webcamStream) return;
+
+            const video = document.getElementById('webcam-video');
+            const targetInput = document.getElementById(activeInputId);
+            const statusText = document.getElementById('webcam-status');
+
+            statusText.textContent = "Capturando y comprimiendo...";
+
+            // 1. Dibujar el fotograma del video en un canvas temporal
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            // 2. Convertir el canvas a Blob
+            canvas.toBlob(async (blob) => {
+                if (!blob) {
+                    statusText.textContent = "Error al capturar la imagen.";
+                    return;
+                }
+
+                // 3. Crear un archivo simulado y pasarlo por nuestra función compresora
+                const tempFileName = `webcam_${Date.now()}.jpg`;
+                const rawFile = new File([blob], tempFileName, { type: 'image/jpeg' });
+
+                try {
+                    const compressedBlob = await compressImage(rawFile, 1280, 1280, 0.8);
+                    const finalFile = new File([compressedBlob], tempFileName, {
+                        type: 'image/jpeg',
+                        lastModified: Date.now()
+                    });
+
+                    // 4. Agregar el nuevo archivo al <input type="file"> SIN borrar los que ya estaban
+                    const dataTransfer = new DataTransfer();
+
+                    // Añadir archivos existentes
+                    if (targetInput.files) {
+                        for (let i = 0; i < targetInput.files.length; i++) {
+                            dataTransfer.items.add(targetInput.files[i]);
+                        }
+                    }
+                    // Añadir el nuevo archivo capturado
+                    dataTransfer.items.add(finalFile);
+
+                    // Actualizar el input
+                    targetInput.files = dataTransfer.files;
+
+                    // Alerta visual de éxito al usuario
+                    alert(`¡Foto tomada con éxito! Hay ${targetInput.files.length} archivo(s) adjunto(s) en esta actividad.`);
+                    cerrarWebcam();
+
+                } catch (error) {
+                    console.error("Error comprimiendo foto de webcam:", error);
+                    statusText.textContent = "Error al procesar la imagen.";
+                }
+            }, 'image/jpeg', 1.0);
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,292 @@
+<?php
+/**
+ * Web Routes - Define todas las rutas de la aplicación
+ * Punto de entrada: /index.php (raíz)
+ */
+
+use App\Controller\AuthController;
+use App\Middleware\AuthMiddleware;
+
+// Ruta Raíz: mostrar el formulario de login
+if ($uri === '' || $uri === '/') {
+    if (isset($_SESSION['user']) && isset($_SESSION['user_role'])) {
+        header('Location: ' . BASE_PATH . 'dashboard');
+        exit();
+    }
+    require_once './Views/auth/login.php';
+    exit();
+}
+
+// Ruta de Login GET (muestra el formulario igual que la raíz)
+if ($uri === '/login' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    if (isset($_SESSION['user']) && isset($_SESSION['user_role'])) {
+        header('Location: ' . BASE_PATH . 'dashboard');
+        exit();
+    }
+    require_once './Views/auth/login.php';
+    exit();
+}
+
+// Ruta de Login POST
+if ($uri === '/login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    (new AuthController())->login();
+    exit();
+}
+
+// Ruta de Logout
+if ($uri === '/logout') {
+    (new AuthController())->logout();
+    exit();
+}
+
+// Rutas de Asistencia
+if (strpos($uri, '/asistencia') === 0) {
+    AuthMiddleware::check();
+    $asistencia_route = ltrim(str_replace('/asistencia', '', $uri), '/');
+    if (empty($asistencia_route)) {
+        $asistencia_route = 'gestionAsistencias';
+    }
+
+    // Interceptar llamadas API de asistencia
+    if ($asistencia_route === 'registrar') {
+        $asistenciaCtrl = new \App\Controller\AsistenciaController();
+        $asistenciaCtrl->registrarAsistencia();
+        exit();
+    }
+    if ($asistencia_route === 'guardarJustificacion') {
+        $asistenciaCtrl = new \App\Controller\AsistenciaController();
+        $asistenciaCtrl->guardarJustificacion();
+        exit();
+    }
+    if ($asistencia_route === 'procesarEvaluacion') {
+        $asistenciaCtrl = new \App\Controller\AsistenciaController();
+        $asistenciaCtrl->procesarEvaluacion();
+        exit();
+    }
+    if ($asistencia_route === 'asignarHorario') {
+        $asistenciaCtrl = new \App\Controller\AsistenciaController();
+        $asistenciaCtrl->asignarHorario();
+        exit();
+    }
+    if ($asistencia_route === 'asignarProyecto') {
+        $asistenciaCtrl = new \App\Controller\AsistenciaController();
+        $asistenciaCtrl->asignarProyecto();
+        exit();
+    }
+    if ($asistencia_route === 'asignarTodo') {
+        $asistenciaCtrl = new \App\Controller\AsistenciaController();
+        $asistenciaCtrl->asignarTodo();
+        exit();
+    }
+    if ($asistencia_route === 'guardarRegistroGrupal') {
+        $asistenciaCtrl = new \App\Controller\AsistenciaController();
+        $asistenciaCtrl->guardarRegistroGrupal();
+        exit();
+    }
+
+    if (file_exists("./Views/asistencia/{$asistencia_route}.php")) {
+        require_once "./Views/asistencia/{$asistencia_route}.php";
+    } else {
+        header('HTTP/1.0 404 Not Found');
+        require_once('./Views/layout/404.php');
+    }
+    exit();
+}
+
+// Rutas de Informes
+if (strpos($uri, '/informes') === 0) {
+    AuthMiddleware::check();
+    $informes_route = ltrim(str_replace('/informes', '', $uri), '/');
+    if (empty($informes_route)) {
+        $informes_route = 'gestionInformes';
+    }
+
+    if (file_exists("./Views/informes/{$informes_route}.php")) {
+        require_once "./Views/informes/{$informes_route}.php";
+    } else {
+        header('HTTP/1.0 404 Not Found');
+        require_once('./Views/layout/404.php');
+    }
+    exit();
+}
+
+// Rutas de Proyectos
+if (strpos($uri, '/proyectos') === 0) {
+    header('Location: ' . (defined('BASE_PATH') ? BASE_PATH : '') . '/adminEmpresa/crudProyectos');
+    exit();
+}
+
+// Ruta Usuarios (solo admin)
+if (strpos($uri, '/adminUsuarios') === 0) {
+    AuthMiddleware::check();
+    AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
+
+    $admin_route = ltrim(str_replace('/adminUsuarios', '', $uri), '/');
+    if (empty($admin_route)) {
+        $admin_route = 'gestionUsuarios';
+    }
+
+    if ($admin_route === 'crudProyectos') {
+        header("Location: " . $base_path . "/proyectos");
+        exit();
+    }
+
+    // Interceptar peticiones AJAX del controlador de usuarios
+    if ($admin_route === 'procesar') {
+        (new \App\Controller\UsuarioController())->procesarPeticion();
+        exit();
+    }
+
+    if (file_exists("./Views/adminUsuarios/{$admin_route}.php")) {
+        require_once "./Views/adminUsuarios/{$admin_route}.php";
+    } else {
+        header('HTTP/1.0 404 Not Found');
+        require_once('./Views/layout/404.php');
+    }
+    exit();
+}
+
+// Ruta Admin Empresa (Estructura, Proyectos, Roles)
+if (strpos($uri, '/adminEmpresa') === 0) {
+    AuthMiddleware::check();
+
+    $empresa_route = ltrim(str_replace('/adminEmpresa', '', $uri), '/');
+    if (empty($empresa_route)) {
+        $empresa_route = 'gestionEmpresa';
+    }
+
+    // Interceptar peticiones AJAX de roles
+    if ($empresa_route === 'roles/procesar') {
+        (new \App\Controller\RolController())->index(); // El constructor ya maneja el procesarPeticionAJAX si es POST
+        exit();
+    }
+
+    // Rutas que requieren permisos de Jefe de Proyectos o Supervisor
+    $rutas_proyectos = ['crudProyectos', 'agregarProyecto', 'saveProyecto', 'deleteProyecto'];
+    if (in_array($empresa_route, $rutas_proyectos) || strpos($empresa_route, 'proyectos/') === 0) {
+        AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
+
+        $proyectoCtrl = new \App\Controller\ProyectoController();
+        if ($empresa_route === 'crudProyectos') {
+            $proyectoCtrl->index();
+            exit();
+        }
+
+        // Manejo de acciones del controlador
+        if (strpos($empresa_route, 'proyectos/') === 0) {
+            $parts = explode('/', str_replace('proyectos/', '', $empresa_route));
+            $action = $parts[0];
+            $id = $parts[1] ?? null;
+            if ($action === 'save')
+                $proyectoCtrl->save();
+            elseif ($action === 'get' && $id)
+                $proyectoCtrl->get($id);
+            elseif ($action === 'delete' && $id)
+                $proyectoCtrl->delete($id);
+            exit();
+        }
+    } else {
+        // Rutas exclusivas de Admin, Gerente y Adm. Oficina (para Roles)
+        AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
+    }
+
+    if (file_exists("./Views/adminEmpresa/{$empresa_route}.php")) {
+        require_once "./Views/adminEmpresa/{$empresa_route}.php";
+    } else {
+        header('HTTP/1.0 404 Not Found');
+        require_once('./Views/layout/404.php');
+    }
+    exit();
+}
+
+// Rutas de Dashboard (protegidas)
+if (strpos($uri, '/dashboard') === 0) {
+    AuthMiddleware::check();
+
+    $dashboard_route = str_replace('/dashboard', '', $uri);
+    $dashboard_route = ltrim($dashboard_route, '/');
+
+    // Si es raíz del dashboard, redirigir al dashboard del usuario
+    if (empty($dashboard_route)) {
+        $role = strtolower($_SESSION['user_role'] ?? 'empleado');
+        header('Location: ' . $base_path . '/dashboard/' . $role);
+        exit();
+    }
+
+    // Cargar dashboard específico del rol
+    if (file_exists("./Views/dashboard/{$dashboard_route}.php")) {
+        require_once "./Views/dashboard/{$dashboard_route}.php";
+    } else {
+        header('HTTP/1.0 404 Not Found');
+        require_once('./Views/layout/404.php');
+    }
+    exit();
+}
+
+// Rutas de Perfil (usuarios autenticados)
+if (strpos($uri, '/perfil') === 0) {
+    AuthMiddleware::check();
+
+    // Limpiamos el '/perfil' inicial para saber qué archivo buscar
+    $resto = substr($uri, strlen('/perfil'));
+    $resto = ltrim($resto, '/');
+
+    // Determinamos el archivo final
+    if ($resto === '' || $resto === 'Usuario' || $resto === 'perfilUsuario') {
+        $archivo = 'perfilUsuario';
+    } else {
+        // En caso de que sea algo como 'modificarDatos'
+        $partes = explode('/', $resto);
+        $archivo = $partes[0];
+    }
+
+    $ruta_vista = __DIR__ . "/../Views/perfil/{$archivo}.php";
+
+    if (file_exists($ruta_vista)) {
+        require_once $ruta_vista;
+    } else {
+        header('HTTP/1.0 404 Not Found');
+        if (file_exists('./Views/layout/404.php')) {
+            require_once('./Views/layout/404.php');
+        } else {
+            echo "404 Not Found";
+        }
+    }
+    exit();
+}
+
+// Rutas de Ayudas (usuarios autenticados)
+if (strpos($uri, '/ayudas') === 0) {
+    AuthMiddleware::check();
+
+    // Limpiamos el '/ayudas' inicial para saber qué archivo buscar
+    $resto = substr($uri, strlen('/ayudas'));
+    $resto = ltrim($resto, '/');
+
+    // Determinamos el archivo final
+    if ($resto === '' || $resto === 'Usuario' || $resto === 'gestionAyudas') {
+        $archivo = 'gestionAyudas';
+    } else {
+        // En caso de que sea algo como 'modificarDatos'
+        $partes = explode('/', $resto);
+        $archivo = $partes[0];
+    }
+
+    $ruta_vista = __DIR__ . "/../Views/ayudas/{$archivo}.php";
+
+    if (file_exists($ruta_vista)) {
+        require_once $ruta_vista;
+    } else {
+        header('HTTP/1.0 404 Not Found');
+        if (file_exists('./Views/layout/404.php')) {
+            require_once('./Views/layout/404.php');
+        } else {
+            echo "404 Not Found";
+        }
+    }
+    exit();
+}
+
+// 404 - Ruta no encontrada
+header('HTTP/1.0 404 Not Found');
+require_once './Views/layout/404.php';
