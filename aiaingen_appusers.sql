@@ -2773,8 +2773,8 @@ CREATE TABLE IF NOT EXISTS informe_observaciones (
   id_version INT NOT NULL,
   id_revisor INT NOT NULL,
   seccion ENUM(
-    'General','Introduccion','Objetivos','Actividades',
-    'Conclusiones','Recomendaciones','Fotos','Otro'
+    'General','Titulo','Introduccion','Objetivos','Actividades',
+    'Conclusiones','Recomendaciones','Lecciones','Fotos','Otro'
   ) NOT NULL DEFAULT 'General',
   id_detalle INT NULL,
   observacion TEXT NOT NULL,
@@ -3062,7 +3062,8 @@ INSERT INTO `schema_migrations` (`migracion`, `checksum`) VALUES
 ('008_create_informe_cambios.sql', 'aeb380732ad1bfa3f6e3337ad2487cfe231fffe09317387ed7bc75333a1524ff'),
 ('009_create_informe_adjuntos.sql', 'c8399c333a8a3208830f3ed660c522e1c2f1babe35a8bcf5b1047232e2f913dd'),
 ('010_create_vistas_seguimiento.sql', 'd07b4a0055e05137c9c7583954d76a8a5a06ef84cb21242ba622ea71411c0b0e'),
-('011_add_campos_editor_secciones.sql', '7f1834a778d4394e657b23e91b5df5beb6385587023e3f2b905b70b04a1d2732');
+('011_add_campos_editor_secciones.sql', '7f1834a778d4394e657b23e91b5df5beb6385587023e3f2b905b70b04a1d2732'),
+('012_extend_observaciones_secciones.sql', 'd93d5389c4f39c365b2db470e551fcce7c4d0a0c9b887a9866a3f82c8c3f0c11');
 
 DELIMITER $$
 --

@@ -2,6 +2,7 @@
 namespace App\Controller;
 use App\Models\InformeModel;
 use App\Models\InformeVersionModel;
+use App\Models\InformeRevisionModel;
 use App\Models\AsistenciaModel;
 use App\Utils\HtmlSanitizer;
 use PDO;
@@ -58,6 +59,7 @@ class InformeController
         }
 
         $informes_semana = $this->informeModel->obtenerInformesSemana($usuario_id);
+        $revision = $this->obtenerDatosRevision($informe['id_informe'] ?? null);
 
         return [
             'id_informe' => $informe['id_informe'] ?? null,
@@ -69,7 +71,10 @@ class InformeController
                 ? $this->obtenerVersionesInforme((int) $informe['id_informe'])
                 : [],
             'detalles' => $detalles,
-            'informes_semana' => $informes_semana
+            'informes_semana' => $informes_semana,
+            'observaciones' => $revision['observaciones'],
+            'obs_resumen' => $revision['resumen'],
+            'historial_estados' => $revision['historial_estados'],
         ];
     }
 
@@ -91,6 +96,8 @@ class InformeController
             $detalles[] = $this->prepararDetalle($det);
         }
 
+        $revision = $this->obtenerDatosRevision((int) $informe['id_informe']);
+
         return [
             'id_informe' => $informe['id_informe'],
             'titulo_informe' => $informe['titulo_informe'],
@@ -99,7 +106,10 @@ class InformeController
             'version_actual' => (int) ($informe['version_actual'] ?? 1),
             'versiones' => $this->obtenerVersionesInforme((int) $informe['id_informe']),
             'fecha_informe' => $informe['fecha_informe'],
-            'detalles' => $detalles
+            'detalles' => $detalles,
+            'observaciones' => $revision['observaciones'],
+            'obs_resumen' => $revision['resumen'],
+            'historial_estados' => $revision['historial_estados'],
         ];
     }
 
@@ -231,6 +241,9 @@ class InformeController
             $estado = 'Enviado';
         } elseif ($esGuardarVersion) {
             $estado = $estadoActual ?: 'Borrador';
+        } elseif (in_array($estadoActual, ['Observado', 'En Correccion'], true)) {
+            // La corrección del redactor conserva la etapa de revisión.
+            $estado = $estadoActual;
         } else {
             $estado = 'Borrador';
         }
@@ -296,6 +309,10 @@ class InformeController
         $this->informeModel->eliminarDetallesNoPresentes($informe_id, $ids_presentes);
 
         $fecha_informe = $this->obtenerFechaInforme($informe_id);
+
+        if ($accion === 'enviar' && $estadoActual !== 'Enviado') {
+            $this->registrarEnvioInforme((int) $informe_id, $estadoActual, (int) $usuario_id);
+        }
 
         if ($esGuardarVersion) {
             try {
@@ -396,6 +413,38 @@ class InformeController
         }
     }
 
+    /**
+     * Observaciones, resumen e historial de estados de un informe (P6).
+     * Si las tablas aún no existen devuelve estructuras vacías.
+     */
+    public function obtenerDatosRevision($idInforme): array
+    {
+        $vacio = [
+            'observaciones' => [],
+            'resumen' => [
+                'total' => 0, 'pendientes' => 0, 'en_proceso' => 0,
+                'subsanadas' => 0, 'cerradas' => 0, 'rechazadas' => 0,
+                'abiertas' => 0, 'porcentaje_cumplimiento' => 0,
+            ],
+            'historial_estados' => [],
+        ];
+
+        if (empty($idInforme)) {
+            return $vacio;
+        }
+
+        try {
+            $modelo = new InformeRevisionModel($this->informeModel->getConnection());
+            return [
+                'observaciones' => $modelo->listarObservaciones((int) $idInforme),
+                'resumen' => $modelo->resumenObservaciones((int) $idInforme),
+                'historial_estados' => $modelo->historialEstados((int) $idInforme),
+            ];
+        } catch (\Throwable $e) {
+            return $vacio;
+        }
+    }
+
     private function obtenerFechaInforme($informe_id)
     {
         if (!$informe_id) {
@@ -406,6 +455,30 @@ class InformeController
         $stmt = $db->prepare("SELECT fecha_informe FROM informes WHERE id_informe = ? LIMIT 1");
         $stmt->execute([$informe_id]);
         return $stmt->fetchColumn() ?: date('Y-m-d');
+    }
+
+    /**
+     * Marca la fecha de envío y deja constancia en el historial de estados.
+     */
+    private function registrarEnvioInforme(int $idInforme, ?string $estadoAnterior, int $idUsuario): void
+    {
+        $db = $this->informeModel->getConnection();
+        $db->prepare(
+            "UPDATE informes SET fecha_envio = COALESCE(fecha_envio, NOW()) WHERE id_informe = ?"
+        )->execute([$idInforme]);
+
+        try {
+            $versionModel = new InformeVersionModel($db);
+            $versionModel->registrarHistorialEstado(
+                $idInforme,
+                $estadoAnterior,
+                'Enviado',
+                $idUsuario,
+                'Informe enviado a revisión.'
+            );
+        } catch (\Throwable $e) {
+            // La trazabilidad no debe impedir el envío del informe.
+        }
     }
 
     public function gestionarInformeSemanal($usuario_id, $fecha_target = null)
@@ -438,6 +511,8 @@ class InformeController
             'lecciones_aprendidas' => !empty($textos['incluir_lecciones_aprendidas']),
         ];
 
+        $revision = $this->obtenerDatosRevision($informe['id_informe'] ?? null);
+
         return [
             'informe' => $informe,
             'actividades' => $actividades,
@@ -449,7 +524,10 @@ class InformeController
             'contenido_html' => $this->componerContenidoSemanal($secciones, $incluir),
             'version_actual' => (int) ($informe['version_actual'] ?? 1),
             'versiones' => $informe ? $this->obtenerVersionesInforme((int) $informe['id_informe']) : [],
-            'es_editable' => (!$informe || $informe['estado_informe'] === 'Borrador' || $informe['estado_informe'] === 'En Correccion'),
+            'es_editable' => (!$informe || in_array($informe['estado_informe'], ['Borrador', 'En Correccion', 'Observado'], true)),
+            'observaciones' => $revision['observaciones'],
+            'obs_resumen' => $revision['resumen'],
+            'historial_estados' => $revision['historial_estados'],
             'rango' => ['inicio' => $lunes, 'fin' => $domingo]
         ];
     }
@@ -568,6 +646,14 @@ class InformeController
         if ($esGuardarVersion && $id_informe) {
             // Guardar versión no cambia el estado del informe.
             $estado = $this->informeModel->obtenerEstadoInforme($id_informe) ?: 'Borrador';
+        }
+
+        $estadoAnterior = $id_informe ? (string) $this->informeModel->obtenerEstadoInforme($id_informe) : null;
+
+        if (!$esGuardarVersion && $estado === 'Borrador'
+            && in_array($estadoAnterior, ['Observado', 'En Correccion'], true)) {
+            // Guardar una corrección no devuelve el informe a Borrador.
+            $estado = $estadoAnterior;
         }
 
         $db = $this->informeModel->getConnection();
@@ -693,6 +779,10 @@ class InformeController
 
             $fecha_redir = !empty($post['fecha_target']) ? $post['fecha_target'] : $fecha_informe;
 
+            if ($estado === 'Enviado' && $estadoAnterior !== 'Enviado') {
+                $this->registrarEnvioInforme((int) $id_informe, $estadoAnterior, (int) $usuario_id);
+            }
+
             if ($esGuardarVersion) {
                 try {
                     $version = $this->guardarVersionManual(
@@ -722,15 +812,28 @@ class InformeController
 
     // --- MÉTODOS DE VALIDACIÓN ---
 
-    public function obtenerValidaciones($roles_usuario, $search = null, $page = 1)
+    public function obtenerValidaciones($roles_usuario, $search = null, $page = 1, $tipo = null)
     {
         $limit = 20;
         $offset = ($page - 1) * $limit;
-        $estados = ['Enviado', 'Observado', 'En Correccion'];
+        $estados = ['Enviado', 'En Revision', 'Observado', 'En Correccion'];
+        $tipo = in_array($tipo, ['Diario', 'Semanal'], true) ? $tipo : null;
         
-        $data = $this->informeModel->obtenerInformesPorEstado($estados, null, $search, $limit, $offset);
-        $total = $this->informeModel->contarInformesPorEstado($estados, null, $search);
+        $data = $this->informeModel->obtenerInformesPorEstado($estados, null, $search, $limit, $offset, $tipo);
+        $total = $this->informeModel->contarInformesPorEstado($estados, null, $search, $tipo);
         
+        if (!empty($data)) {
+            $revisionModel = new InformeRevisionModel($this->informeModel->getConnection());
+            foreach ($data as &$fila) {
+                try {
+                    $fila['obs_resumen'] = $revisionModel->resumenObservaciones((int) $fila['id_informe']);
+                } catch (\Throwable $e) {
+                    $fila['obs_resumen'] = ['abiertas' => 0, 'total' => 0];
+                }
+            }
+            unset($fila);
+        }
+
         return [
             'data' => $data,
             'total' => $total,
@@ -742,18 +845,38 @@ class InformeController
     public function procesarValidacion($post)
     {
         if (isset($post['accion'], $post['id_informe'])) {
-            $estado = '';
-            if ($post['accion'] === 'aprobar') {
-                $estado = 'Aprobado';
-            } elseif ($post['accion'] === 'rechazar') {
-                $estado = 'En Correccion';
+            $idInforme = (int) $post['id_informe'];
+            $idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+            $mensaje = '';
+            $ok = true;
+
+            try {
+                $revisionModel = new InformeRevisionModel($this->informeModel->getConnection());
+                if ($post['accion'] === 'aprobar') {
+                    $revisionModel->aprobar($idInforme, $idUsuario);
+                    $mensaje = 'Informe aprobado correctamente.';
+                } elseif ($post['accion'] === 'rechazar') {
+                    $estadoAnterior = $this->informeModel->obtenerEstadoInforme($idInforme);
+                    $this->informeModel->cambiarEstadoInforme($idInforme, 'En Correccion');
+                    (new InformeVersionModel($this->informeModel->getConnection()))->registrarHistorialEstado(
+                        $idInforme,
+                        $estadoAnterior,
+                        'En Correccion',
+                        $idUsuario,
+                        'Informe devuelto para corrección.'
+                    );
+                    $mensaje = 'Informe marcado En Corrección.';
+                }
+            } catch (\Throwable $e) {
+                $ok = false;
+                $mensaje = $e->getMessage();
             }
 
-            if ($estado) {
-                $this->informeModel->cambiarEstadoInforme($post['id_informe'], $estado);
-            }
+            header("Location: " . BASE_PATH . "index.php?uri=informes/validarInforme&id=" . $idInforme
+                . ($ok ? "&revision_ok=" : "&revision_error=") . urlencode($mensaje));
+            exit;
         }
-        header("Location: " . BASE_PATH . "index.php?uri=informes/validarInforme&success=1");
+        header("Location: " . BASE_PATH . "index.php?uri=informes/validarInforme");
         exit;
     }
 

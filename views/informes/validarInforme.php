@@ -7,51 +7,87 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Models\InformeModel;
+use App\Models\InformeVersionModel;
 use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Administrador_Oficina']);
 
 $controller = new InformeController();
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $controller->procesarValidacion($_POST);
-}
-
-$id_viendo = $_GET['id'] ?? null;
+$id_viendo = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $informe = null;
 $detalles = [];
+$actividadesSemana = [];
+$textosSemanal = null;
+$versiones = [];
+$datosRevision = $controller->obtenerDatosRevision(null);
+$obsResumen = $datosRevision['resumen'];
+$historialEstados = [];
+$idUsuarioActual = (int) ($_SESSION['user']['id_usuario'] ?? 0);
 
-if ($id_viendo) {
+if ($id_viendo > 0) {
     $db = (new \Config\Database())->getConnection();
-    $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni FROM informes i JOIN usuarios u ON i.id_usuario = u.id_usuario WHERE i.id_informe = ?";
+    $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto
+            FROM informes i
+            JOIN usuarios u ON i.id_usuario = u.id_usuario
+            LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
+            WHERE i.id_informe = ?";
     $stmt = $db->prepare($sql);
     $stmt->execute([$id_viendo]);
     $informe = $stmt->fetch(\PDO::FETCH_ASSOC);
 
     if ($informe) {
-        $sqlD = "SELECT * FROM informe_detalles WHERE id_informe = ?";
+        $model = new InformeModel($db);
+
+        $sqlD = "SELECT * FROM informe_detalles WHERE id_informe = ? ORDER BY orden ASC, id_detalle ASC";
         $stmtD = $db->prepare($sqlD);
         $stmtD->execute([$id_viendo]);
-        $detalles_db = $stmtD->fetchAll(\PDO::FETCH_ASSOC);
-
-        $mod = new \App\Models\InformeModel();
-        foreach ($detalles_db as $d) {
-            $d['fotos'] = $mod->obtenerFotosPorDetalle($d['id_detalle']);
+        foreach ($stmtD->fetchAll(\PDO::FETCH_ASSOC) as $d) {
+            $d['fotos'] = $model->obtenerFotosPorDetalle($d['id_detalle']);
             $detalles[] = $d;
         }
+
+        if (($informe['tipo_informe'] ?? '') === 'Semanal') {
+            $lunes = date('Y-m-d', strtotime('monday this week', strtotime((string) $informe['fecha_informe'])));
+            $actividadesSemana = $model->obtenerActividadesSemanales(
+                (int) $informe['id_usuario'],
+                $lunes,
+                (string) $informe['fecha_informe']
+            );
+
+            $stmtT = $db->prepare("SELECT * FROM informe_textos WHERE id_informe = ? LIMIT 1");
+            $stmtT->execute([$id_viendo]);
+            $textosSemanal = $stmtT->fetch(\PDO::FETCH_ASSOC) ?: null;
+        }
+
+        $versionModel = new InformeVersionModel($db);
+        $versiones = $versionModel->listarVersiones($id_viendo, 50);
+
+        $datosRevision = $controller->obtenerDatosRevision($id_viendo);
+        $obsResumen = $datosRevision['resumen'];
+        $historialEstados = $datosRevision['historial_estados'];
     }
 } else {
     $search = $_GET['search'] ?? null;
+    $tipoFiltro = in_array(($_GET['tipo'] ?? ''), ['Diario', 'Semanal'], true) ? $_GET['tipo'] : null;
     $page = isset($_GET['page']) ? (int) $_GET['page'] : 1;
     if ($page < 1)
         $page = 1;
 
-    $res = $controller->obtenerValidaciones($_SESSION['user_role'] ?? '', $search, $page);
+    $res = $controller->obtenerValidaciones($_SESSION['user_role'] ?? '', $search, $page, $tipoFiltro);
     $informes = $res['data'];
     $total_records = $res['total'];
     $limit = $res['limit'];
-    $total_pages = ceil($total_records / $limit);
+    $total_pages = (int) ceil($total_records / $limit);
 }
+
+$estadoInforme = (string) ($informe['estado_informe'] ?? '');
+$puedeRevisar = in_array($estadoInforme, ['Enviado', 'En Revision', 'Observado', 'En Correccion'], true);
+$obsAbiertas = (int) ($obsResumen['abiertas'] ?? 0);
+$puedeAprobar = $puedeRevisar && $obsAbiertas === 0;
+
+$seccionesObservacion = \App\Models\InformeRevisionModel::secciones();
+$prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -104,7 +140,6 @@ if ($id_viendo) {
             background: #0056b3;
         }
 
-        /* Viewer styles */
         .report-view {
             background: #fff;
             padding: 30px;
@@ -164,6 +199,7 @@ if ($id_viendo) {
             display: flex;
             gap: 15px;
             justify-content: center;
+            flex-wrap: wrap;
         }
 
         .btn-aprobar {
@@ -179,6 +215,11 @@ if ($id_viendo) {
 
         .btn-aprobar:hover {
             background: #059669;
+        }
+
+        .btn-aprobar:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
         }
 
         .btn-rechazar {
@@ -207,11 +248,6 @@ if ($id_viendo) {
             text-decoration: underline;
         }
 
-        .back-link:hover {
-            text-decoration: underline;
-        }
-
-        /* Pagination & Search */
         .pagination {
             display: flex;
             justify-content: center;
@@ -242,11 +278,45 @@ if ($id_viendo) {
         .search-container {
             display: flex;
             gap: 10px;
-            margin-bottom: 20px;
+            margin-bottom: 12px;
             background: #f8f9fa;
             padding: 15px;
             border-radius: 8px;
             border: 1px solid #e9ecef;
+        }
+
+        .filter-tabs {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .filter-tab {
+            padding: 7px 16px;
+            border-radius: 999px;
+            border: 1px solid #d1d5db;
+            background: #fff;
+            color: #374151;
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 600;
+            transition: background 0.15s, color 0.15s, border-color 0.15s;
+        }
+
+        .filter-tab:hover {
+            background: #f3f4f6;
+        }
+
+        .filter-tab.activo {
+            background: #1d4ed8;
+            border-color: #1d4ed8;
+            color: #fff;
+        }
+
+        .filter-tab .filter-count {
+            opacity: 0.8;
+            font-weight: 700;
         }
 
         .search-container input {
@@ -270,6 +340,147 @@ if ($id_viendo) {
         .btn-search:hover {
             background: #374151;
         }
+
+        .obs-contador {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            background: #e0f2fe;
+            color: #0369a1;
+        }
+
+        .obs-contador.abiertas {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .obs-nueva-caja {
+            border: 1px solid #dbeafe;
+            background: #f8fbff;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 24px;
+        }
+
+        .obs-nueva-caja h3 {
+            margin-top: 0;
+            color: #1e3a8a;
+        }
+
+        .obs-fila {
+            display: grid;
+            grid-template-columns: 180px 130px 1fr auto;
+            gap: 10px;
+            align-items: start;
+            padding: 12px;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            background: #fff;
+            margin-bottom: 10px;
+        }
+
+        .obs-fila select,
+        .obs-fila textarea,
+        .obs-fila input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 0.92rem;
+        }
+
+        .obs-fila textarea {
+            min-height: 60px;
+            resize: vertical;
+        }
+
+        .obs-fila .obs-quitar {
+            background: #fee2e2;
+            color: #991b1b;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 10px;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .obs-form-acciones {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+
+        .btn-obs-add {
+            background: #e0f2fe;
+            color: #075985;
+            border: 1px solid #bae6fd;
+            border-radius: 6px;
+            padding: 9px 14px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .btn-obs-save {
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            padding: 11px 20px;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .btn-obs-save:hover {
+            background: #1d4ed8;
+        }
+
+        .historial-lista {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            border-left: 3px solid #dbeafe;
+        }
+
+        .historial-lista li {
+            position: relative;
+            padding: 8px 0 14px 20px;
+        }
+
+        .historial-lista li::before {
+            content: "";
+            position: absolute;
+            left: -7px;
+            top: 12px;
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: #2563eb;
+            border: 2px solid #fff;
+        }
+
+        .historial-fecha {
+            display: block;
+            color: #6b7280;
+            font-size: 0.82rem;
+        }
+
+        @media (max-width: 768px) {
+            .obs-fila {
+                grid-template-columns: 1fr;
+            }
+
+            .info-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 
@@ -282,7 +493,12 @@ if ($id_viendo) {
             <?php if (!$id_viendo): ?>
                 <h2>Validación de Informes</h2>
 
-                <!-- Buscador -->
+                <?php if (isset($_GET['revision_ok'])): ?>
+                    <div class="aia-alert aia-alert-success"><?= htmlspecialchars((string) $_GET['revision_ok']) ?></div>
+                <?php elseif (isset($_GET['revision_error'])): ?>
+                    <div class="aia-alert aia-alert-danger"><?= htmlspecialchars((string) $_GET['revision_error']) ?></div>
+                <?php endif; ?>
+
                 <form method="GET" class="search-container">
                     <input type="hidden" name="uri" value="informes/validarInforme">
                     <input type="text" name="search" placeholder="Buscar por nombre, apellidos o DNI..."
@@ -306,11 +522,13 @@ if ($id_viendo) {
                                     <th>Tipo</th>
                                     <th>Título</th>
                                     <th>Estado</th>
+                                    <th>Observaciones</th>
                                     <th>Acción</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($informes as $inf): ?>
+                                    <?php $resumenFila = $inf['obs_resumen'] ?? ['abiertas' => 0, 'total' => 0]; ?>
                                     <tr>
                                         <td><?= htmlspecialchars(FechaHelper::formatoCortoConDia($inf['fecha_informe'])) ?></td>
                                         <td><?= htmlspecialchars($inf['nombres'] . ' ' . $inf['apellidos']) ?> (DNI:
@@ -320,6 +538,16 @@ if ($id_viendo) {
                                         <td><?= htmlspecialchars($inf['titulo_informe']) ?></td>
                                         <td><strong><?= htmlspecialchars($inf['estado_informe']) ?></strong></td>
                                         <td>
+                                            <?php if ((int) ($resumenFila['total'] ?? 0) > 0): ?>
+                                                <span class="obs-contador <?= (int) $resumenFila['abiertas'] > 0 ? 'abiertas' : '' ?>">
+                                                    <?= (int) $resumenFila['abiertas'] ?> abiertas /
+                                                    <?= (int) $resumenFila['total'] ?> total
+                                                </span>
+                                            <?php else: ?>
+                                                <span style="color:#9ca3af;">Sin observaciones</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
                                             <a href="?uri=informes/validarInforme&id=<?= $inf['id_informe'] ?>"
                                                 class="btn-view">Revisar</a>
                                         </td>
@@ -328,7 +556,6 @@ if ($id_viendo) {
                             </tbody>
                         </table>
 
-                        <!-- Paginación -->
                         <?php if ($total_pages > 1): ?>
                             <div class="pagination">
                                 <?php
@@ -356,40 +583,77 @@ if ($id_viendo) {
             <?php else: ?>
                 <a href="?uri=informes/validarInforme" class="back-link">← Volver a la lista</a>
 
+                <?php if (isset($_GET['revision_ok'])): ?>
+                    <div class="aia-alert aia-alert-success"><?= htmlspecialchars((string) $_GET['revision_ok']) ?></div>
+                <?php elseif (isset($_GET['revision_error'])): ?>
+                    <div class="aia-alert aia-alert-danger"><?= htmlspecialchars((string) $_GET['revision_error']) ?></div>
+                <?php endif; ?>
+
                 <?php if (!$informe): ?>
                     <p>Informe no encontrado.</p>
                 <?php else: ?>
                     <div class="report-view">
                         <div class="report-header">
                             <h2>Visor de Informe <?= htmlspecialchars($informe['tipo_informe']) ?></h2>
-                            <span
-                                style="display:inline-block; padding:4px 8px; background:#e0f2fe; color:#0369a1; border-radius:4px; font-weight:bold;">
-                                Estado: <?= htmlspecialchars($informe['estado_informe']) ?>
-                            </span>
+                            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                                <span
+                                    style="display:inline-block; padding:4px 8px; background:#e0f2fe; color:#0369a1; border-radius:4px; font-weight:bold;">
+                                    Estado: <?= htmlspecialchars($estadoInforme) ?>
+                                </span>
+                                <span class="version-badge">Versión actual: v<?= max(1, (int) ($informe['version_actual'] ?? 1)) ?></span>
+                                <?php if ($obsAbiertas > 0): ?>
+                                    <span class="obs-contador abiertas"><?= $obsAbiertas ?> observación(es) abierta(s)</span>
+                                <?php endif; ?>
+                            </div>
                         </div>
 
                         <div class="info-grid">
                             <div><strong>Usuario:</strong>
-                                <?= htmlspecialchars($informe['nombres'] . ' ' . $informe['apellidos']) ?></div>
+                                <?= htmlspecialchars($informe['nombres'] . ' ' . $informe['apellidos']) ?> (DNI:
+                                <?= htmlspecialchars($informe['dni']) ?>)
+                            </div>
                             <div><strong>Fecha de Informe:</strong>
                                 <?= htmlspecialchars(FechaHelper::conDiaSemana($informe['fecha_informe'])) ?>
                             </div>
-                            <div><strong>Título:</strong> <?= htmlspecialchars($informe['titulo_informe']) ?></div>
+                            <div><strong>Título:</strong> <?= htmlspecialchars((string) $informe['titulo_informe']) ?></div>
+                            <div><strong>Proyecto:</strong>
+                                <?= htmlspecialchars((string) ($informe['nombre_proyecto'] ?? '—')) ?>
+                            </div>
                         </div>
 
-                        <h3>Contenido</h3>
-                        <?php if (empty($detalles)): ?>
-                            <p>No hay actividades registradas en este informe o es semanal.</p>
-                        <?php else: ?>
+                        <h3>Contenido del informe</h3>
+                        <?php if (!empty($informe['contenido_html'])): ?>
+                            <div class="informe-html"><?= $informe['contenido_html'] ?></div>
+                        <?php elseif ($textosSemanal): ?>
+                            <?php
+                            $seccionesTexto = [
+                                'introduccion' => 'Introducción',
+                                'objetivos_generales' => 'Objetivos generales',
+                                'objetivos_especificos' => 'Objetivos específicos',
+                                'conclusiones' => 'Conclusiones',
+                                'recomendaciones' => 'Recomendaciones',
+                                'lecciones_aprendidas' => 'Lecciones aprendidas',
+                            ];
+                            ?>
+                            <?php foreach ($seccionesTexto as $clave => $etiqueta): ?>
+                                <?php if (!empty($textosSemanal[$clave])): ?>
+                                    <h4><?= htmlspecialchars($etiqueta) ?></h4>
+                                    <div class="informe-html"><?= $textosSemanal[$clave] ?></div>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+
+                        <?php if (!empty($detalles)): ?>
+                            <h3>Actividades del informe</h3>
                             <?php foreach ($detalles as $idx => $d): ?>
                                 <div class="actividad-bloque">
                                     <h4 style="margin-top:0; color:#374151;">
-                                        <?= ($idx + 1) . ". " . htmlspecialchars($d['titulo_actividad']) ?>
+                                        <?= ($idx + 1) . ". " . htmlspecialchars((string) $d['titulo_actividad']) ?>
                                     </h4>
                                     <?php if (!empty($d['descripcion_es_html'])): ?>
                                         <div class="informe-html"><?= $d['descripcion_actividad'] ?></div>
                                     <?php else: ?>
-                                        <p style="white-space: pre-wrap; color:#555;"><?= htmlspecialchars($d['descripcion_actividad']) ?></p>
+                                        <p style="white-space: pre-wrap; color:#555;"><?= htmlspecialchars((string) $d['descripcion_actividad']) ?></p>
                                     <?php endif; ?>
 
                                     <?php if (!empty($d['fotos'])): ?>
@@ -405,26 +669,207 @@ if ($id_viendo) {
                             <?php endforeach; ?>
                         <?php endif; ?>
 
-                        <!-- Acciones de Validacion -->
-                        <?php if (in_array($informe['estado_informe'], ['Enviado', 'En Correccion'])): ?>
-                            <form method="POST" class="validation-actions">
-                                <input type="hidden" name="id_informe" value="<?= $informe['id_informe'] ?>">
-                                <button type="submit" name="accion" value="aprobar" class="btn-aprobar"
-                                    onclick="return confirm('¿Aprobar informe?')">
-                                    Aprobar Informe
-                                </button>
-                                <button type="submit" name="accion" value="rechazar" class="btn-rechazar"
-                                    onclick="return confirm('¿Marcar como En Corrección?')">
-                                    En Corrección
-                                </button>
-                            </form>
-                        <?php else: ?>
-                            <div
-                                style="margin-top:20px; padding:15px; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; border-radius:6px; text-align:center;">
-                                Este informe ya no requiere validación (Estado Actual: <?= $informe['estado_informe'] ?>)
+                        <?php if (!empty($actividadesSemana)): ?>
+                            <h3>Actividades de los informes diarios de la semana</h3>
+                            <?php
+                            $agrupadas = [];
+                            foreach ($actividadesSemana as $actividad) {
+                                $agrupadas[$actividad['fecha_informe']][] = $actividad;
+                            }
+                            ?>
+                            <?php foreach ($agrupadas as $fecha => $items): ?>
+                                <h4><?= htmlspecialchars(FechaHelper::conDiaSemana($fecha)) ?></h4>
+                                <?php foreach ($items as $indice => $item): ?>
+                                    <div class="actividad-bloque">
+                                        <strong><?= ($indice + 1) ?>. <?= htmlspecialchars((string) $item['titulo_actividad']) ?></strong>
+                                        <?php if (!empty($item['descripcion_es_html'])): ?>
+                                            <div class="informe-html"><?= $item['descripcion_actividad'] ?></div>
+                                        <?php else: ?>
+                                            <p style="white-space: pre-wrap;"><?= htmlspecialchars((string) $item['descripcion_actividad']) ?></p>
+                                        <?php endif; ?>
+                                        <?php if (!empty($item['fotos'])): ?>
+                                            <div class="fotos-grid">
+                                                <?php foreach (explode(',', (string) $item['fotos']) as $foto):
+                                                    $foto = trim($foto);
+                                                    if ($foto === '') continue;
+                                                    $ruta = (defined('BASE_PATH') ? BASE_PATH : '') . 'Public/Uploads/informes/' . $foto;
+                                                    ?>
+                                                    <img src="<?= $ruta ?>" loading="lazy" onclick="window.open(this.src)">
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+
+                        <?php if (empty($informe['contenido_html']) && empty($detalles) && empty($actividadesSemana)): ?>
+                            <p>No hay contenido registrado en este informe.</p>
+                        <?php endif; ?>
+
+                        <?php
+                        $observaciones = $datosRevision['observaciones'];
+                        $modoPanel = 'revisor';
+                        $idInforme = (int) $informe['id_informe'];
+                        $puedeSubsanar = false;
+                        $puedeGestionar = true;
+                        $destino = 'revisor';
+                        $fechaDestino = '';
+                        require __DIR__ . '/_observacionesInforme.php';
+                        ?>
+
+                        <?php if ($puedeRevisar): ?>
+                            <div class="obs-nueva-caja">
+                                <h3>Nueva revisión</h3>
+                                <p class="observaciones-help">Registre una o varias observaciones por sección. Al guardar se
+                                    crea una versión oficial <strong>Revision</strong> y el informe pasa a
+                                    <strong>Observado</strong>.</p>
+
+                                <form method="POST"
+                                    action="<?= BASE_PATH ?>index.php?uri=informes/procesarRevision"
+                                    id="form-revision">
+                                    <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
+
+                                    <div class="obs-fila" style="grid-template-columns: 1fr;">
+                                        <div>
+                                            <label for="comentario_revision"><strong>Comentario general
+                                                    (opcional)</strong></label>
+                                            <textarea id="comentario_revision" name="comentario_revision" rows="3"
+                                                placeholder="Resumen de la revisión. Se registrará como observación General."></textarea>
+                                        </div>
+                                    </div>
+
+                                    <div id="obs-filas">
+                                        <div class="obs-fila">
+                                            <select name="observaciones[0][seccion]">
+                                                <?php foreach ($seccionesObservacion as $valor => $etiqueta): ?>
+                                                    <option value="<?= htmlspecialchars($valor) ?>"><?= htmlspecialchars($etiqueta) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <select name="observaciones[0][prioridad]">
+                                                <?php foreach ($prioridadesObservacion as $prioridad): ?>
+                                                    <option value="<?= $prioridad ?>" <?= $prioridad === 'Media' ? 'selected' : '' ?>>
+                                                        <?= $prioridad ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <textarea name="observaciones[0][observacion]"
+                                                placeholder="Describa la observación con precisión..."></textarea>
+                                            <button type="button" class="obs-quitar"
+                                                onclick="quitarFilaObservacion(this)">✕</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="obs-form-acciones">
+                                        <button type="button" class="btn-obs-add" onclick="agregarFilaObservacion()">
+                                            + Añadir otra observación
+                                        </button>
+                                        <button type="submit" class="btn-obs-save"
+                                            onclick="return confirm('¿Guardar la revisión y crear la versión oficial?')">
+                                            Guardar revisión y crear versión
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
                         <?php endif; ?>
+
+                        <div class="validation-actions">
+                            <?php if ($puedeRevisar): ?>
+                                <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/aprobarInforme"
+                                    style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center;">
+                                    <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
+                                    <input type="text" name="comentario_aprobacion" placeholder="Comentario de aprobación (opcional)"
+                                        style="padding:10px 12px; border:1px solid #cbd5e1; border-radius:6px; min-width:240px;">
+                                    <button type="submit" class="btn-aprobar" <?= $puedeAprobar ? '' : 'disabled' ?>
+                                        onclick="return confirm('¿Aprobar el informe y registrar la versión final?')">
+                                        Aprobar Informe
+                                    </button>
+                                    <?php if (!$puedeAprobar): ?>
+                                        <small style="width:100%; text-align:center; color:#b45309; font-weight:600;">
+                                            La aprobación está bloqueada: existen <?= $obsAbiertas ?> observación(es)
+                                            Pendiente(s) o En Proceso.
+                                        </small>
+                                    <?php endif; ?>
+                                </form>
+                            <?php else: ?>
+                                <div
+                                    style="padding:15px; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; border-radius:6px; text-align:center;">
+                                    Este informe ya no requiere validación (Estado Actual: <?= htmlspecialchars($estadoInforme) ?>)
+                                </div>
+                            <?php endif; ?>
+                        </div>
                     </div>
+
+                    <?php
+                    $versionActual = (int) ($informe['version_actual'] ?? 1);
+                    require __DIR__ . '/_versionesInforme.php';
+                    ?>
+
+                    <div class="versiones-panel" style="margin-top:24px;">
+                        <div class="versiones-panel-header">
+                            <h3>Historial de estados</h3>
+                        </div>
+                        <?php if (empty($historialEstados)): ?>
+                            <p class="versiones-empty">Todavía no hay cambios de estado registrados.</p>
+                        <?php else: ?>
+                            <ul class="historial-lista">
+                                <?php foreach ($historialEstados as $evento): ?>
+                                    <li>
+                                        <strong><?= htmlspecialchars((string) $evento['estado_nuevo']) ?></strong>
+                                        <?php if (!empty($evento['estado_anterior'])): ?>
+                                            <span style="color:#6b7280;">(antes:
+                                                <?= htmlspecialchars((string) $evento['estado_anterior']) ?>)</span>
+                                        <?php endif; ?>
+                                        <span class="historial-fecha">
+                                            <?= htmlspecialchars((string) $evento['fecha_cambio']) ?>
+                                            · <?= htmlspecialchars((string) $evento['usuario']) ?>
+                                        </span>
+                                        <?php if (!empty($evento['motivo'])): ?>
+                                            <div style="color:#4b5563; font-size:0.9rem;">
+                                                <?= htmlspecialchars((string) $evento['motivo']) ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        <?php endif; ?>
+                    </div>
+
+                    <script>
+                        let contadorObservaciones = 1;
+
+                        function agregarFilaObservacion() {
+                            const contenedor = document.getElementById('obs-filas');
+                            if (!contenedor) return;
+
+                            const fila = document.createElement('div');
+                            fila.className = 'obs-fila';
+                            fila.innerHTML = `
+                                <select name="observaciones[${contadorObservaciones}][seccion]">
+                                    <?php foreach ($seccionesObservacion as $valor => $etiqueta): ?>
+                                        <option value="<?= htmlspecialchars($valor, ENT_QUOTES) ?>"><?= htmlspecialchars($etiqueta, ENT_QUOTES) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <select name="observaciones[${contadorObservaciones}][prioridad]">
+                                    <?php foreach ($prioridadesObservacion as $prioridad): ?>
+                                        <option value="<?= $prioridad ?>" ${<?= json_encode($prioridad === 'Media') ?> ? 'selected' : ''}> <?= $prioridad ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <textarea name="observaciones[${contadorObservaciones}][observacion]" placeholder="Describa la observación con precisión..."></textarea>
+                                <button type="button" class="obs-quitar" onclick="quitarFilaObservacion(this)">✕</button>
+                            `;
+                            contenedor.appendChild(fila);
+                            contadorObservaciones++;
+                        }
+
+                        function quitarFilaObservacion(boton) {
+                            const filas = document.querySelectorAll('#obs-filas .obs-fila');
+                            if (filas.length <= 1) {
+                                return;
+                            }
+                            boton.closest('.obs-fila').remove();
+                        }
+                    </script>
                 <?php endif; ?>
             <?php endif; ?>
         </main>

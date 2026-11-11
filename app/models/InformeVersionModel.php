@@ -253,6 +253,7 @@ class InformeVersionModel
         $limite = max(1, min(100, $limite));
         $sql = "SELECT v.id_version, v.numero_version, v.tipo_version, v.origen,
                        v.estado_version, v.comentario_cambio, v.fecha_creacion,
+                       v.id_version_origen, v.hash_contenido,
                        CONCAT_WS(' ', u.nombres, u.apellidos) AS autor
                 FROM informe_versiones v
                 JOIN usuarios u ON u.id_usuario = v.id_autor
@@ -278,5 +279,166 @@ class InformeVersionModel
         $stmt->execute([':id' => $idInforme]);
         $id = $stmt->fetchColumn();
         return $id !== false ? (int) $id : null;
+    }
+
+    /**
+     * Devuelve una versión con su snapshot decodificado.
+     */
+    public function obtenerVersion(int $idVersion): ?array
+    {
+        $sql = "SELECT v.*, CONCAT_WS(' ', u.nombres, u.apellidos) AS autor
+                FROM informe_versiones v
+                JOIN usuarios u ON u.id_usuario = v.id_autor
+                WHERE v.id_version = :id
+                LIMIT 1";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':id' => $idVersion]);
+        $version = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$version) {
+            return null;
+        }
+
+        $contenido = json_decode((string) $version['contenido_json'], true);
+        $version['contenido'] = is_array($contenido) ? $contenido : [];
+
+        return $version;
+    }
+
+    /**
+     * Devuelve la versión de un informe por su número (v1, v2, ...).
+     */
+    public function obtenerVersionPorNumero(int $idInforme, int $numeroVersion): ?array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id_version FROM informe_versiones
+             WHERE id_informe = :id AND numero_version = :numero
+             LIMIT 1"
+        );
+        $stmt->execute([':id' => $idInforme, ':numero' => $numeroVersion]);
+        $idVersion = $stmt->fetchColumn();
+
+        return $idVersion !== false ? $this->obtenerVersion((int) $idVersion) : null;
+    }
+
+    /**
+     * Secciones legibles del snapshot para el comparador de versiones.
+     *
+     * @return array<int, array{seccion:string, valor:string}>
+     */
+    public function seccionesComparables(array $contenido): array
+    {
+        $texto = static function ($valor): string {
+            $plano = html_entity_decode(strip_tags((string) $valor), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            return trim((string) preg_replace('/\s+/u', ' ', $plano));
+        };
+
+        $textos = $contenido['textos'] ?? [];
+        $objetivos = $contenido['objetivos'] ?? [];
+
+        $objetivosGenerales = $texto($textos['objetivos_generales'] ?? '');
+        if ($objetivosGenerales === '' && !empty($objetivos['generales'])) {
+            $objetivosGenerales = implode(' · ', array_map($texto, (array) $objetivos['generales']));
+        }
+
+        $objetivosEspecificos = $texto($textos['objetivos_especificos'] ?? '');
+        if ($objetivosEspecificos === '' && !empty($objetivos['especificos'])) {
+            $objetivosEspecificos = implode(' · ', array_map($texto, (array) $objetivos['especificos']));
+        }
+
+        $secciones = [
+            ['seccion' => 'Título', 'valor' => $texto($contenido['titulo'] ?? '')],
+            ['seccion' => 'Contenido general', 'valor' => $texto($contenido['contenido_html'] ?? '')],
+            ['seccion' => 'Introducción', 'valor' => $texto($textos['introduccion'] ?? '')],
+            ['seccion' => 'Objetivos generales', 'valor' => $objetivosGenerales],
+            ['seccion' => 'Objetivos específicos', 'valor' => $objetivosEspecificos],
+            ['seccion' => 'Conclusiones', 'valor' => $texto($textos['conclusiones'] ?? '')],
+            ['seccion' => 'Recomendaciones', 'valor' => $texto($textos['recomendaciones'] ?? '')],
+            ['seccion' => 'Lecciones aprendidas', 'valor' => $texto($textos['lecciones_aprendidas'] ?? '')],
+        ];
+
+        $actividades = $contenido['actividades'] ?? [];
+        if (is_array($actividades)) {
+            foreach (array_values($actividades) as $indice => $actividad) {
+                $titulo = $texto($actividad['titulo'] ?? '');
+                $descripcion = $texto($actividad['descripcion'] ?? '');
+                $fotos = count($actividad['fotos'] ?? []);
+                $secciones[] = [
+                    'seccion' => 'Actividad ' . ($indice + 1) . ($titulo !== '' ? ': ' . $titulo : ''),
+                    'valor' => trim($descripcion . ($fotos > 0 ? ' [' . $fotos . ' foto(s)]' : '')),
+                ];
+            }
+        }
+
+        return $secciones;
+    }
+
+    /**
+     * Compara dos versiones y devuelve solo las secciones que cambiaron.
+     *
+     * @return array{
+     *   anterior: array<string, mixed>,
+     *   nueva: array<string, mixed>,
+     *   secciones: array<int, array{seccion:string, antes:string, despues:string}>
+     * }
+     */
+    public function compararVersiones(int $idVersionA, int $idVersionB): array
+    {
+        $versionA = $this->obtenerVersion($idVersionA);
+        $versionB = $this->obtenerVersion($idVersionB);
+
+        if (!$versionA || !$versionB) {
+            throw new RuntimeException('No se encontraron las versiones para comparar.');
+        }
+
+        if ((int) $versionA['id_informe'] !== (int) $versionB['id_informe']) {
+            throw new RuntimeException('Las versiones pertenecen a informes distintos.');
+        }
+
+        if ((int) $versionA['numero_version'] > (int) $versionB['numero_version']) {
+            [$versionA, $versionB] = [$versionB, $versionA];
+        }
+
+        $seccionesA = $this->seccionesComparables($versionA['contenido']);
+        $seccionesB = $this->seccionesComparables($versionB['contenido']);
+
+        $mapaB = [];
+        foreach ($seccionesB as $seccion) {
+            $mapaB[$seccion['seccion']] = $seccion['valor'];
+        }
+
+        $cambios = [];
+        $nombresA = [];
+        foreach ($seccionesA as $seccion) {
+            $nombresA[$seccion['seccion']] = true;
+            $antes = $seccion['valor'];
+            $despues = $mapaB[$seccion['seccion']] ?? '';
+            if ($antes !== $despues) {
+                $cambios[] = [
+                    'seccion' => $seccion['seccion'],
+                    'antes' => $antes,
+                    'despues' => $despues,
+                ];
+            }
+        }
+
+        foreach ($seccionesB as $seccion) {
+            if (isset($nombresA[$seccion['seccion']])) {
+                continue;
+            }
+            if ($seccion['valor'] !== '') {
+                $cambios[] = [
+                    'seccion' => $seccion['seccion'],
+                    'antes' => '',
+                    'despues' => $seccion['valor'],
+                ];
+            }
+        }
+
+        return [
+            'anterior' => $versionA,
+            'nueva' => $versionB,
+            'secciones' => $cambios,
+        ];
     }
 }

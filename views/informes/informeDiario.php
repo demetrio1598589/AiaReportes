@@ -22,7 +22,7 @@ $fecha_req = $_GET['fecha'] ?? null;
 $data = $controller->gestionarInformeDiario($id_usuario, $fecha_req);
 
 $debeMarcarAsistencia = (isset($data['error']) && $data['error'] === 'debe_marcar_asistencia');
-$esEditable = (($data['estado_informe'] ?? 'Borrador') === 'Borrador' || ($data['estado_informe'] ?? '') === 'En Correccion') && !$debeMarcarAsistencia;
+$esEditable = (($data['estado_informe'] ?? 'Borrador') === 'Borrador' || ($data['estado_informe'] ?? '') === 'En Correccion' || ($data['estado_informe'] ?? '') === 'Observado') && !$debeMarcarAsistencia;
 $informes_semana = $data['informes_semana'] ?? [];
 
 $db = (new \Config\Database())->getConnection();
@@ -630,10 +630,33 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                 </div>
             <?php endif; ?>
 
+            <?php if (isset($_GET['revision_ok'])): ?>
+                <div class="aia-alert aia-alert-success" style="margin-top:16px;">
+                    <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
+                </div>
+            <?php elseif (isset($_GET['revision_error'])): ?>
+                <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
+                    <?= htmlspecialchars((string) $_GET['revision_error']) ?>
+                </div>
+            <?php endif; ?>
+
             <?php
             $versiones = $data['versiones'] ?? [];
             $versionActual = $data['version_actual'] ?? 1;
+            $idInforme = (int) ($data['id_informe'] ?? 0);
             require __DIR__ . '/_versionesInforme.php';
+            ?>
+
+            <?php
+            $observaciones = $data['observaciones'] ?? [];
+            $obsResumen = $data['obs_resumen'] ?? [];
+            $modoPanel = 'redactor';
+            $estadoInforme = $data['estado_informe'] ?? 'Borrador';
+            $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
+            $puedeGestionar = false;
+            $destino = 'diario';
+            $fechaDestino = $data['fecha_informe'] ?? date('Y-m-d');
+            require __DIR__ . '/_observacionesInforme.php';
             ?>
 
             <div class="top-navigation-reports" style="margin-top: 30px;">

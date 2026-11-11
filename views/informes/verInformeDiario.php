@@ -142,6 +142,16 @@ if (!$data) {
             <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario"
                 style="color: #3b82f6; text-decoration: none;">&larr; Volver al Informe de Hoy</a>
 
+            <?php if (isset($_GET['revision_ok'])): ?>
+                <div class="aia-alert aia-alert-success" style="margin-top:16px;">
+                    <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
+                </div>
+            <?php elseif (isset($_GET['revision_error'])): ?>
+                <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
+                    <?= htmlspecialchars((string) $_GET['revision_error']) ?>
+                </div>
+            <?php endif; ?>
+
             <h2 style="margin-top:20px;">Informe Diario - <?= htmlspecialchars(FechaHelper::conDiaSemana($data['fecha_informe'])) ?></h2>
             <p>Estado: <strong><?= strtoupper($data['estado_informe']) ?></strong>
                 · Versión actual: <strong>v<?= max(1, (int) ($data['version_actual'] ?? 1)) ?></strong>
@@ -213,6 +223,25 @@ if (!$data) {
                 </div>
             </div>
             </div>
+
+            <?php
+            $versiones = $data['versiones'] ?? [];
+            $versionActual = $data['version_actual'] ?? 1;
+            $idInforme = (int) ($data['id_informe'] ?? 0);
+            require __DIR__ . '/_versionesInforme.php';
+            ?>
+
+            <?php
+            $observaciones = $data['observaciones'] ?? [];
+            $obsResumen = $data['obs_resumen'] ?? [];
+            $modoPanel = 'redactor';
+            $estadoInforme = $data['estado_informe'] ?? 'Borrador';
+            $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
+            $puedeGestionar = false;
+            $destino = 'ver_diario';
+            $fechaDestino = $data['fecha_informe'] ?? date('Y-m-d');
+            require __DIR__ . '/_observacionesInforme.php';
+            ?>
 
         </main>
     </div>

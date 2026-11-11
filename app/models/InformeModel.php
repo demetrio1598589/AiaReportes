@@ -299,7 +299,7 @@ class InformeModel
     }
     // --- ESTADOS Y VALIDACION DE INFORMES ---
 
-    public function obtenerInformesPorEstado($estados, $proyecto_id = null, $search = null, $limit = 20, $offset = 0)
+    public function obtenerInformesPorEstado($estados, $proyecto_id = null, $search = null, $limit = 20, $offset = 0, $tipo = null)
     {
         $in = is_array($estados) ? implode("','", $estados) : $estados;
         $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto
@@ -319,6 +319,11 @@ class InformeModel
             $params['search'] = "%$search%";
         }
 
+        if ($tipo === 'Diario' || $tipo === 'Semanal') {
+            $sql .= " AND i.tipo_informe = :tipo";
+            $params['tipo'] = $tipo;
+        }
+
         $sql .= " ORDER BY i.fecha_informe DESC LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
 
         $stmt = $this->conn->prepare($sql);
@@ -326,7 +331,7 @@ class InformeModel
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function contarInformesPorEstado($estados, $proyecto_id = null, $search = null)
+    public function contarInformesPorEstado($estados, $proyecto_id = null, $search = null, $tipo = null)
     {
         $in = is_array($estados) ? implode("','", $estados) : $estados;
         $sql = "SELECT COUNT(*)
@@ -343,6 +348,11 @@ class InformeModel
         if ($search) {
             $sql .= " AND (u.nombres LIKE :search OR u.apellidos LIKE :search OR u.dni LIKE :search)";
             $params['search'] = "%$search%";
+        }
+
+        if ($tipo === 'Diario' || $tipo === 'Semanal') {
+            $sql .= " AND i.tipo_informe = :tipo";
+            $params['tipo'] = $tipo;
         }
 
         $stmt = $this->conn->prepare($sql);

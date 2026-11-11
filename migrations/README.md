@@ -42,7 +42,7 @@ La conexión puede apuntarse a otra base sin editar `Config/Database.php` median
 
 ## Dump de reinstalación
 
-`aiaingen_appusers.sql` contiene la instalación base y, al final, el esquema de las migraciones `001`–`011` con la tabla `schema_migrations` marcada como aplicada. Incluye el backfill de visibilidad de secciones del informe semanal. Para reinstalar:
+`aiaingen_appusers.sql` contiene la instalación base y, al final, el esquema de las migraciones `001`–`012` con la tabla `schema_migrations` marcada como aplicada. Incluye el backfill de visibilidad de secciones del informe semanal y las secciones ampliadas de observaciones. Para reinstalar:
 
 1. Importar `aiaingen_appusers.sql`.
 2. Ejecutar `php migrations/migration.php` para generar las versiones iniciales de los informes existentes (si el dump no las incluye).
@@ -62,6 +62,7 @@ La conexión puede apuntarse a otra base sin editar `Config/Database.php` median
 | 009 | `009_create_informe_adjuntos.sql` | Adjuntos del editor no ligados a una actividad | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P4 | Aplicada |
 | 010 | `010_create_vistas_seguimiento.sql` | Vistas de revisión, observaciones, cumplimiento y versiones | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P4 | Aplicada |
 | 011 | `011_add_campos_editor_secciones.sql` | Flags de inclusión de secciones del informe semanal y descripciones HTML de actividades | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P5 | Aplicada (checksum `7f1834a778d4394e657b23e91b5df5beb6385587023e3f2b905b70b04a1d2732`) |
+| 012 | `012_extend_observaciones_secciones.sql` | Ampliar las secciones de observaciones con `Titulo` y `Lecciones` | 2026-11-11 | Local XAMPP / MariaDB 10.4.32 | Implementación P6 | Aplicada (checksum `d93d5389c4f39c365b2db470e551fcce7c4d0a0c9b887a9866a3f82c8c3f0c11`) |
 | Datos | `backfill_versiones_iniciales.php` | Versión inicial y estado inicial de informes existentes | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P4 | 458 versiones y 458 estados creados |
 
 Respaldo previo: `backup_aiaingen_appusers_pre_p4.sql` (generado con `mysqldump --single-transaction --routines --triggers`).

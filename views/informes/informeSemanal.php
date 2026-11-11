@@ -666,10 +666,33 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                     </div>
                 <?php endif; ?>
 
+                <?php if (isset($_GET['revision_ok'])): ?>
+                    <div class="aia-alert aia-alert-success" style="margin-top:16px;">
+                        <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
+                    </div>
+                <?php elseif (isset($_GET['revision_error'])): ?>
+                    <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
+                        <?= htmlspecialchars((string) $_GET['revision_error']) ?>
+                    </div>
+                <?php endif; ?>
+
                 <?php
                 $versiones = $data['versiones'] ?? [];
                 $versionActual = $data['version_actual'] ?? 1;
+                $idInforme = (int) ($data['informe']['id_informe'] ?? 0);
                 require __DIR__ . '/_versionesInforme.php';
+                ?>
+
+                <?php
+                $observaciones = $data['observaciones'] ?? [];
+                $obsResumen = $data['obs_resumen'] ?? [];
+                $modoPanel = 'redactor';
+                $estadoInforme = $data['informe']['estado_informe'] ?? 'Borrador';
+                $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
+                $puedeGestionar = false;
+                $destino = 'semanal';
+                $fechaDestino = $data['rango']['inicio'] ?? date('Y-m-d');
+                require __DIR__ . '/_observacionesInforme.php';
                 ?>
             </div>
         </main>

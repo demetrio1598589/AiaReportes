@@ -331,11 +331,37 @@ Esta sección **ESTADO INICIAL** no debe modificarse ni sobrescribirse. Cualquie
 - **Impresión semanal con actividad enriquecida:** el bloque diario renderizó negritas y listas dentro de la actividad.
 - Los datos temporales de prueba se eliminaron: el informe semanal de prueba y su versión, la actividad de prueba y la versión v2 del diario. La base quedó con 459 informes, 458 versiones y 377 actividades, con el informe 458 restaurado a `version_actual = 1`.
 
+### Cambios aplicados — Paquete 6
+
+- Se creó `app/models/InformeRevisionModel.php` con la lógica de observaciones por sección, eventos de auditoría, subsanación, cierre, reapertura, historial de estados y aprobación.
+- Se creó `app/controller/RevisionController.php` y se interceptaron las acciones POST `informes/procesarRevision`, `informes/procesarObservacion` e `informes/aprobarInforme` en `Routes/web.php`.
+- **Panel del revisor:** `validarInforme.php` ahora muestra el contenido completo del informe (diario o semanal), las actividades y fotos, las versiones, el historial de estados y un formulario para registrar una o varias observaciones por sección con prioridad.
+- **Versión oficial:** al guardar una revisión se crea una versión `Revision`/`Revisor` con snapshot completo, se ligan las observaciones a esa versión y el informe pasa a `Observado`.
+- **Aprobación:** crea una versión `Aprobacion`/`Revisor` y pasa el informe a `Aprobado`. El botón queda deshabilitado mientras existan observaciones `Pendiente` o `En Proceso`.
+- **Panel del redactor:** el informe diario, el semanal y el visor diario muestran las observaciones pendientes, la versión observada y el botón **Marcar como subsanado**. La corrección no crea versión.
+- **Cierre y reapertura:** el revisor puede cerrar una observación subsanada o reabrirla; cada acción queda registrada en `informe_observacion_eventos`.
+- **Consulta y comparador:** se creó `views/informes/versionesInforme.php` y se amplió `_versionesInforme.php` con enlaces **Consultar** y **Comparar**. El comparador muestra, por sección y actividad, el texto anterior y el nuevo, e indica si no hubo cambios.
+- **Envío a revisión:** el envío diario y semanal registra `fecha_envio` y el cambio de estado en `informe_historial_estados`.
+- **Listado del revisor:** incluye el estado `En Revision` y el conteo de observaciones abiertas y totales por informe.
+
+### Verificación del Paquete 6
+
+- `php -l` sin errores en modelos, controlador, rutas y vistas modificadas.
+- **Revisión probada en navegador:** se registró una observación por sección con prioridad Alta; el sistema creó la versión `Revision` v2, ligó la observación, cambió el estado a `Observado` y bloqueó la aprobación.
+- **Aprobación bloqueada verificada:** el botón **Aprobar Informe** permaneció deshabilitado y mostró el conteo de observaciones abiertas.
+- **Subsanación verificada:** el autor marcó la observación como `Subsanado` desde el panel del redactor; no se creó una versión nueva y el porcentaje de cumplimiento se actualizó.
+- **Cierre y reapertura verificados:** el revisor cerró la observación (`Cerrada`) y luego la reabrió (`Pendiente`); el bloqueo de aprobación volvió a activarse.
+- **Aprobación verificada:** sin observaciones abiertas, la aprobación creó la versión `Aprobacion` v3 y dejó el informe en `Aprobado`.
+- **Comparador verificado:** la consulta de versiones mostró los snapshots, las observaciones ligadas a la versión y el diff por sección; sin cambios mostró el mensaje correspondiente.
+- **Informe semanal verificado:** el visor del revisor renderizó introducción, objetivos y demás secciones del documento, además de las actividades diarias.
+- Los datos temporales de prueba se eliminaron: observaciones, eventos, versiones de revisión/aprobación e historial creado durante las pruebas. La base quedó con 460 informes, 460 versiones, 0 observaciones y 460 registros de historial.
+
 ### Base de datos
 
 - Sin cambios en los paquetes 0, 1 y 2.
 - En el paquete 3 no se ejecutaron migraciones: los índices únicos requeridos ya existían y no había duplicados.
 - En el paquete 4 se ejecutaron las migraciones `001`–`010` y el backfill de versiones iniciales; el detalle consta en `migrations/README.md`.
 - En el paquete 5 se aplicó la migración `011_add_campos_editor_secciones.sql`: flags de inclusión de secciones en `informe_textos`, bandera `descripcion_es_html` en `informe_detalles` y backfill de visibilidad. El dump de reinstalación incluye el esquema y la fila `011` de `schema_migrations`.
-- La auditoría estructurada de usuarios queda pendiente para la interfaz de P6, que usará las tablas de historial creadas en P4.
+- En el paquete 6 se aplicó la migración `012_extend_observaciones_secciones.sql`, que amplía el enum `informe_observaciones.seccion` con `Titulo` y `Lecciones`. El dump de reinstalación incluye el enum actualizado y la fila `012` de `schema_migrations`.
+- La auditoría estructurada de usuarios ya utiliza las tablas de historial creadas en P4 y la interfaz de revisión de P6.
 

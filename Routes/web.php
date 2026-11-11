@@ -101,6 +101,18 @@ if (strpos($uri, '/informes') === 0) {
         $informes_route = 'gestionInformes';
     }
 
+    // Acciones POST de revisión y observaciones (P6).
+    $accionesRevision = [
+        'procesarRevision' => 'guardarRevision',
+        'procesarObservacion' => 'procesarObservacion',
+        'aprobarInforme' => 'aprobarInforme',
+    ];
+    if (isset($accionesRevision[$informes_route])) {
+        $metodo = $accionesRevision[$informes_route];
+        (new \App\Controller\RevisionController())->{$metodo}();
+        exit();
+    }
+
     if (file_exists("./Views/informes/{$informes_route}.php")) {
         require_once "./Views/informes/{$informes_route}.php";
     } else {

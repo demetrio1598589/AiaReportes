@@ -1,10 +1,13 @@
 <?php
 /**
- * Panel de versiones del informe (P5).
- * Espera: $versiones (array) y $versionActual (int).
+ * Panel de versiones del informe (P5/P6).
+ * Espera: $versiones (array), $versionActual (int) y opcionalmente $idInforme (int).
  */
 $versiones = $versiones ?? [];
 $versionActual = (int) ($versionActual ?? 0);
+$idInforme = (int) ($idInforme ?? 0);
+$mostrarAcciones = $mostrarAcciones ?? true;
+$totalVersiones = count($versiones);
 ?>
 <div class="versiones-panel">
     <div class="versiones-panel-header">
@@ -17,7 +20,17 @@ $versionActual = (int) ($versionActual ?? 0);
             snapshot del contenido actual.</p>
     <?php else: ?>
         <div class="versiones-lista">
-            <?php foreach ($versiones as $version): ?>
+            <?php foreach ($versiones as $indice => $version): ?>
+                <?php
+                $idVersion = (int) ($version['id_version'] ?? 0);
+                $versionAnterior = $versiones[$indice + 1] ?? null;
+                $idComparar = (int) ($version['id_version_origen'] ?? ($versionAnterior['id_version'] ?? 0));
+                $enlaceVer = BASE_PATH . 'index.php?uri=informes/versionesInforme&id_informe=' . $idInforme
+                    . '&id_version=' . $idVersion;
+                $enlaceComparar = $idComparar > 0
+                    ? $enlaceVer . '&comparar=' . $idComparar
+                    : '';
+                ?>
                 <div class="version-item">
                     <span class="version-numero">v<?= (int) $version['numero_version'] ?></span>
                     <div class="version-detalle">
@@ -29,10 +42,25 @@ $versionActual = (int) ($versionActual ?? 0);
                         <?php if (!empty($version['comentario_cambio'])): ?>
                             <p class="version-comentario"><?= htmlspecialchars((string) $version['comentario_cambio']) ?></p>
                         <?php endif; ?>
+                        <?php if ($mostrarAcciones && $idInforme > 0 && $idVersion > 0): ?>
+                            <div class="version-acciones">
+                                <a href="<?= $enlaceVer ?>">Consultar</a>
+                                <?php if ($enlaceComparar !== ''): ?>
+                                    <a href="<?= $enlaceComparar ?>">Comparar con v<?= (int) ($versionAnterior['numero_version'] ?? 0) ?></a>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
                     <span class="version-estado"><?= htmlspecialchars((string) $version['estado_version']) ?></span>
                 </div>
             <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+    <?php if ($idInforme > 0 && $totalVersiones > 0): ?>
+        <div class="versiones-panel-footer">
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/versionesInforme&id_informe=<?= $idInforme ?>">
+                Ver historial completo y comparador →
+            </a>
         </div>
     <?php endif; ?>
 </div>

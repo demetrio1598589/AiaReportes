@@ -1033,11 +1033,11 @@ El trabajo se ejecuta en paquetes cerrados. Cada paquete termina con verificaci�
 | P3 | Alta y edición integral de usuario | P1 | Vista única con carga de asociaciones y modales de emergencia | Hecho |
 | P4 | Esquema de informes, versiones y observaciones | P3 | Migraciones 001–010 y modelos de datos | Hecho |
 | P5 | Editor WYSIWYG y versiones manuales | P4 | Editor integrado, guardado normal y botón **Guardar versión** | En revisión |
-| P6 | Revisión, observaciones y versiones en interfaz | P5 | Panel del revisor, observaciones y comparador de versiones | Pendiente |
+| P6 | Revisión, observaciones y versiones en interfaz | P5 | Panel del revisor, observaciones y comparador de versiones | En revisión |
 | P7 | Días sin asistencia y trazabilidad | P6 | Generación retroactiva y expedientes por proyecto/usuario | Pendiente |
 | P8 | Centro de ayuda, auditoría visual y QA final | P7 | Ayuda contextual, auditoría responsive y acta de cierre | Pendiente |
 
-**Estado al 2026-11-10:** P0, P1, P2, P3 y P4 cerrados. P5 implementado y pendiente de validación del usuario. Se ejecutaron las migraciones 001–011 en la base local con respaldo previo, backfill de 458 informes y actualización del dump de reinstalación.
+**Estado al 2026-11-11:** P0, P1, P2, P3 y P4 cerrados. P5 implementado y pendiente de validación del usuario. P6 implementado y pendiente de validación del usuario. Se ejecutaron las migraciones 001–012 en la base local con respaldo previo, backfill de los informes existentes y actualización del dump de reinstalación.
 
 ### P0 — Base documental y preparación
 
