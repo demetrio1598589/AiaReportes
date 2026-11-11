@@ -4,9 +4,13 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 ?>
 
-<head></head>
 <header class="app-header">
     <div class="header-inner">
+        <button type="button" class="menu-open-btn" id="menuOpen" aria-label="Abrir menú"
+            aria-controls="sidebarMenu" aria-expanded="false">
+            <span aria-hidden="true">☰</span>
+        </button>
+
         <div class="header-brand">
             <h1>Sistema de Gestión</h1>
             <p>Asistencias e informes</p>

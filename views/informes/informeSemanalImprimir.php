@@ -9,6 +9,7 @@ if (!class_exists('App\Controller\InformeController')) {
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
 
@@ -17,6 +18,14 @@ $controller = new InformeController();
 
 $fecha_req = $_GET['fecha'] ?? null;
 $id_usuario_ver = $_GET['id_usuario'] ?? $usuario_sesion['id_usuario'];
+
+// Si se abre una copia por id, usar la fecha real del informe para localizar su semana.
+if (!$fecha_req && !empty($_GET['id'])) {
+    $dbFecha = (new \Config\Database())->getConnection();
+    $stmtFecha = $dbFecha->prepare("SELECT fecha_informe FROM informes WHERE id_informe = ? LIMIT 1");
+    $stmtFecha->execute([(int) $_GET['id']]);
+    $fecha_req = $stmtFecha->fetchColumn() ?: null;
+}
 
 // Buscar datos del usuario para el encabezado con todos los JOINS necesarios
 $db = (new \Config\Database())->getConnection();
@@ -37,6 +46,12 @@ $data = $controller->gestionarInformeSemanal($id_usuario_ver, $fecha_req);
 $informe = $data['informe'];
 $textos = $data['textos'];
 
+// Secciones del editor semanal: introducción y objetivos generales siempre;
+// el resto se incluye según la marca guardada por el autor.
+$secciones = $data['secciones'] ?? [];
+$incluir = $data['incluir'] ?? [];
+$tituloInforme = trim((string) ($data['titulo'] ?? ''));
+
 // CONFIGURACIÓN DE TEXTOS EDITABLES
 $nombreProyectoPersonalizado = "AIA INGENIEROS S.A.C.";
 $areaDepartamentoPersonalizada = "OPERACIONES";
@@ -46,18 +61,8 @@ $nombreCompleto = strtoupper(($usuario['nombres'] ?? '') . ' ' . ($usuario['apel
 $esPracticante = (($usuario['nombre_rol'] ?? '') === 'Practicante');
 
 // Formatear fechas
-$fechaInicio = date('d/m/Y', strtotime($data['rango']['inicio']));
-$fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
-
-$diasNombres = [
-    'Monday' => 'LUNES',
-    'Tuesday' => 'MARTES',
-    'Wednesday' => 'MIÉRCOLES',
-    'Thursday' => 'JUEVES',
-    'Friday' => 'VIERNES',
-    'Saturday' => 'SÁBADO',
-    'Sunday' => 'DOMINGO'
-];
+$fechaInicio = FechaHelper::formatoCortoConDia($data['rango']['inicio']);
+$fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
 ?>
 
 
@@ -185,6 +190,36 @@ $diasNombres = [
             margin-bottom: 30px;
             text-align: justify;
             line-height: 1.6;
+        }
+
+        .informe-html-print h2 {
+            text-transform: uppercase;
+            font-size: 14pt;
+            margin-top: 25px;
+        }
+
+        .informe-html-print ul,
+        .informe-html-print ol {
+            padding-left: 24px;
+        }
+
+        .informe-html-print table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0;
+        }
+
+        .informe-html-print th,
+        .informe-html-print td {
+            border: 1px solid #999;
+            padding: 6px;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .informe-html-print img {
+            max-width: 100%;
+            height: auto;
         }
 
         .dia-item {
@@ -333,58 +368,43 @@ $diasNombres = [
     $roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
     $s_idx = 0;
 
-    $objetivos = $data['objetivos'] ?? [];
-    $obj_gen = array_filter($objetivos, function ($o) {
-        return $o['tipo_objetivo'] === 'General';
-    });
-    $obj_esp = array_filter($objetivos, function ($o) {
-        return $o['tipo_objetivo'] === 'Especifico';
-    });
+    $secciones = $data['secciones'] ?? [];
+    $incluir = $data['incluir'] ?? [];
+
+    $seccionOpcional = function (string $titulo, string $contenido) use (&$s_idx, $roman) {
+        $numero = $roman[$s_idx++] ?? '';
+        echo '<h2>' . ($numero !== '' ? $numero . '. ' : '') . htmlspecialchars($titulo) . '</h2>';
+        echo '<div class="section-content informe-html-print">'
+            . ($contenido !== '' ? $contenido : '<p>Sin contenido.</p>')
+            . '</div>';
+    };
     ?>
 
     <div class="page">
-        <h2>TÍTULO DEL INFORME</h2>
-        <div class="section-content" style="font-weight: bold; font-size: 1.2em;">
-            <?= !empty($informe['titulo_informe']) ? htmlspecialchars($informe['titulo_informe']) : 'INFORME SIN TÍTULO' ?>
-        </div>
-
         <h2><?= $roman[$s_idx++] ?>. Introducción</h2>
-        <div class="section-content">
-            <?= nl2br(htmlspecialchars($textos['introduccion'] ?? 'Sin introducción.')) ?>
+        <div class="section-content informe-html-print">
+            <?= ($secciones['introduccion'] ?? '') !== '' ? $secciones['introduccion'] : '<p>Sin introducción.</p>' ?>
         </div>
 
-        <?php if (!empty($textos['objetivos_generales']) || !empty($obj_gen)): ?>
-            <h2><?= $roman[$s_idx++] ?>. Objetivos Generales</h2>
-            <div class="section-content">
-                <?php if (!empty($textos['objetivos_generales'])): ?>
-                    <p><?= nl2br(htmlspecialchars($textos['objetivos_generales'])) ?></p>
-                <?php endif; ?>
+        <h2><?= $roman[$s_idx++] ?>. Objetivos Generales</h2>
+        <div class="section-content informe-html-print">
+            <?= ($secciones['objetivos_generales'] ?? '') !== '' ? $secciones['objetivos_generales'] : '<p>Sin objetivos generales.</p>' ?>
+        </div>
 
-                <?php if (!empty($obj_gen)): ?>
-                    <ul style="list-style-type: none; padding-left: 0;">
-                        <?php foreach ($obj_gen as $og): ?>
-                            <li style="margin-bottom: 5px;">- <?= htmlspecialchars($og['descripcion_objetivo']) ?></li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-            </div>
+        <?php if (!empty($incluir['objetivos_especificos'])): ?>
+            <?php $seccionOpcional('Objetivos Específicos', $secciones['objetivos_especificos'] ?? ''); ?>
         <?php endif; ?>
 
-        <?php if (!empty($textos['objetivos_especificos']) || !empty($obj_esp)): ?>
-            <h2><?= $roman[$s_idx++] ?>. Objetivos Específicos</h2>
-            <div class="section-content">
-                <?php if (!empty($textos['objetivos_especificos'])): ?>
-                    <p><?= nl2br(htmlspecialchars($textos['objetivos_especificos'])) ?></p>
-                <?php endif; ?>
+        <?php if (!empty($incluir['conclusiones'])): ?>
+            <?php $seccionOpcional('Conclusiones', $secciones['conclusiones'] ?? ''); ?>
+        <?php endif; ?>
 
-                <?php if (!empty($obj_esp)): ?>
-                    <ul style="list-style-type: none; padding-left: 0;">
-                        <?php foreach ($obj_esp as $oe): ?>
-                            <li style="margin-bottom: 5px;">- <?= htmlspecialchars($oe['descripcion_objetivo']) ?></li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-            </div>
+        <?php if (!empty($incluir['recomendaciones'])): ?>
+            <?php $seccionOpcional('Recomendaciones', $secciones['recomendaciones'] ?? ''); ?>
+        <?php endif; ?>
+
+        <?php if (!empty($incluir['lecciones_aprendidas'])): ?>
+            <?php $seccionOpcional('Lecciones Aprendidas', $secciones['lecciones_aprendidas'] ?? ''); ?>
         <?php endif; ?>
 
         <h2><?= $roman[$s_idx++] ?>. Actividades Diarias Realizadas</h2>
@@ -397,22 +417,25 @@ $diasNombres = [
             }
 
             foreach ($actividadesPorDia as $fecha => $items):
-                $nombreDiaSql = date('l', strtotime($fecha));
-                $nombreDiaEs = $diasNombres[$nombreDiaSql] ?? $nombreDiaSql;
-                $fechaFormateada = date('d/m/Y', strtotime($fecha));
+                $nombreDiaEs = FechaHelper::diaSemanaMayusculas($fecha);
+                $fechaFormateada = FechaHelper::fechaCorta($fecha);
                 ?>
                 <div class="dia-item">
                     <div class="dia-header">
-                        <span><?= $nombreDiaEs ?> - <?= $fechaFormateada ?></span>
+                        <span><?= htmlspecialchars($nombreDiaEs) ?> - <?= htmlspecialchars($fechaFormateada) ?></span>
                         <span><?= htmlspecialchars($items[0]['titulo_informe'] ?? 'INFORME DIARIO') ?></span>
                     </div>
                     <?php $countAct = 1;
                     foreach ($items as $it): ?>
                         <div class="actividad-box">
                             <strong><?= $countAct++ ?>. <?= htmlspecialchars($it['titulo_actividad']) ?>:</strong>
-                            <p style="margin: 5px 0;"><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
+                            <?php if (!empty($it['descripcion_es_html'])): ?>
+                                <div class="informe-html-print" style="margin: 5px 0;"><?= $it['descripcion_actividad'] ?></div>
+                            <?php else: ?>
+                                <p style="margin: 5px 0;"><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
+                            <?php endif; ?>
 
-                            <?php if (!empty($it['fotos'])): 
+                            <?php if (!empty($it['fotos'])):
                                 $fotos_raw = explode(',', $it['fotos']);
                                 $fotos_validas = [];
                                 foreach($fotos_raw as $f) {
@@ -437,24 +460,10 @@ $diasNombres = [
     </div>
 
     <div class="page">
-        <h2><?= $roman[$s_idx++] ?>. Conclusiones</h2>
-        <div class="section-content">
-            <?= nl2br(htmlspecialchars($textos['conclusiones'] ?? 'Sin conclusiones.')) ?>
+        <h2>Título del Informe</h2>
+        <div class="section-content" style="font-weight: bold; font-size: 1.2em;">
+            <?= htmlspecialchars($tituloInforme !== '' ? $tituloInforme : 'Informe sin título') ?>
         </div>
-
-        <?php if (!empty($textos['recomendaciones'])): ?>
-            <h2><?= $roman[$s_idx++] ?>. Recomendaciones</h2>
-            <div class="section-content">
-                <?= nl2br(htmlspecialchars($textos['recomendaciones'])) ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if (!empty($textos['lecciones_aprendidas'])): ?>
-            <h2><?= $roman[$s_idx++] ?>. Lecciones Aprendidas</h2>
-            <div class="section-content">
-                <?= nl2br(htmlspecialchars($textos['lecciones_aprendidas'])) ?>
-            </div>
-        <?php endif; ?>
 
         <div class="signature-area">
             <div class="signature-container">

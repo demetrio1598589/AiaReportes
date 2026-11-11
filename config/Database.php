@@ -13,6 +13,21 @@ class Database {
 
     public $conn;
 
+    /**
+     * Permite apuntar a otra base de datos (pruebas o ambientes alternos)
+     * mediante variables de entorno, sin cambiar los valores por defecto.
+     */
+    public function __construct() {
+        $this->host = getenv('AIA_DB_HOST') ?: $this->host;
+        $this->db_name = getenv('AIA_DB_NAME') ?: $this->db_name;
+        $this->username = getenv('AIA_DB_USER') ?: $this->username;
+
+        $password = getenv('AIA_DB_PASS');
+        if ($password !== false) {
+            $this->password = $password;
+        }
+    }
+
     public function getConnection() {
 
         $this->conn = null;

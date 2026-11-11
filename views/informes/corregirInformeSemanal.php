@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
 $usuario_id = $_SESSION['user']['id_usuario'];
@@ -55,7 +56,7 @@ $semanales = $controller->obtenerSemanalesPorCorregir($usuario_id);
                         <tbody>
                             <?php foreach ($semanales as $s): ?>
                                 <tr style="border-bottom:1px solid #eee;">
-                                    <td style="padding:12px;">Domingo, <?= date('d/m/Y', strtotime($s['fecha_target'])) ?></td>
+                                    <td style="padding:12px;"><?= FechaHelper::conDiaSemana($s['fecha_target']) ?></td>
                                     <td style="padding:12px; color:#ef4444;">
                                         <strong><?= htmlspecialchars($s['motivo']) ?></strong>
                                     </td>

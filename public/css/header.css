@@ -277,3 +277,72 @@
         font-size: 0.7rem;
     }
 }
+/* ============================================================
+   P1 - Ajustes modernos del encabezado y botón de menú móvil
+   ============================================================ */
+
+.app-header {
+    background: linear-gradient(100deg, var(--aia-primary) 0%, #123f7a 100%);
+    box-shadow: var(--aia-shadow-sm);
+    margin-bottom: 0;
+}
+
+.header-inner {
+    width: min(98%, var(--aia-container-max));
+    padding: 10px 16px;
+    gap: var(--aia-space-3);
+}
+
+.header-brand {
+    min-width: 0;
+    flex: 1;
+}
+
+.header-brand h1 {
+    font-size: clamp(1rem, 0.9rem + 0.4vw, 1.3rem);
+    letter-spacing: -0.01em;
+}
+
+.header-brand p {
+    font-size: 0.78rem;
+}
+
+.menu-open-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: var(--aia-radius-md);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background var(--aia-transition), border-color var(--aia-transition);
+}
+
+.menu-open-btn:hover,
+.menu-open-btn:focus {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.4);
+}
+
+@media (max-width: 900px) {
+    .menu-open-btn {
+        display: inline-flex;
+    }
+
+    .header-inner {
+        padding: 9px 12px;
+    }
+}
+
+@media (max-width: 480px) {
+    .header-brand p {
+        display: none;
+    }
+}

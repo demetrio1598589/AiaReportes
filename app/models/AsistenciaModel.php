@@ -490,37 +490,93 @@ class AsistenciaModel
     {
         try {
             $this->conn->beginTransaction();
-
-            // 1. Desactivar horario actual y asignar el nuevo
-            $stmt1 = $this->conn->prepare("UPDATE usuarios_horarios SET activo = 0, fecha_fin = CURDATE() WHERE id_usuario = :id_usuario AND activo = 1");
-            $stmt1->execute([':id_usuario' => $id_usuario]);
-
-            $stmt2 = $this->conn->prepare("INSERT INTO usuarios_horarios (id_usuario, id_tipo_horario, fecha_inicio, activo) VALUES (:id_usuario, :id_horario, CURDATE(), 1)");
-            $stmt2->execute([
-                ':id_usuario' => $id_usuario,
-                ':id_horario' => $id_horario
-            ]);
-
-            // 2. Eliminar asignaciones de proyecto previas y asignar la nueva
-            // Nota: Se asume que un usuario solo está en un proyecto a la vez según el flujo actual
-            $stmt3 = $this->conn->prepare("DELETE FROM asignaciones_proyecto WHERE id_usuario = :id_usuario");
-            $stmt3->execute([':id_usuario' => $id_usuario]);
-
-            $stmt4 = $this->conn->prepare("INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable) VALUES (:id_proyecto, :id_usuario, 0)");
-            $stmt4->execute([
-                ':id_proyecto' => $id_proyecto,
-                ':id_usuario' => $id_usuario
-            ]);
-
+            $this->asignarHorarioProyectoTx($id_usuario, $id_horario, $id_proyecto);
             $this->conn->commit();
             return true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             if ($this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }
             error_log("Error en asignarTodo: " . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Asignación consolidada sin transacción interna.
+     * Debe invocarse dentro de una transacción orquestada por el llamador.
+     * Acepta horario y/o proyecto nulos para aplicar solo la parte indicada.
+     */
+    public function asignarHorarioProyectoTx($id_usuario, $id_horario = null, $id_proyecto = null): bool
+    {
+        // 1. Desactivar horario actual y asignar el nuevo (solo si se indicó horario).
+        if (!empty($id_horario)) {
+            $stmt1 = $this->conn->prepare(
+                "UPDATE usuarios_horarios SET activo = 0, fecha_fin = CURDATE() WHERE id_usuario = :id_usuario AND activo = 1"
+            );
+            $stmt1->execute([':id_usuario' => $id_usuario]);
+
+            $stmt2 = $this->conn->prepare(
+                "INSERT INTO usuarios_horarios (id_usuario, id_tipo_horario, fecha_inicio, activo) 
+                 VALUES (:id_usuario, :id_horario, CURDATE(), 1)"
+            );
+            $stmt2->execute([
+                ':id_usuario' => $id_usuario,
+                ':id_horario' => $id_horario
+            ]);
+        }
+
+        // 2. Reemplazar asignación de proyecto (solo si se indicó proyecto).
+        if (!empty($id_proyecto)) {
+            $stmt3 = $this->conn->prepare("DELETE FROM asignaciones_proyecto WHERE id_usuario = :id_usuario");
+            $stmt3->execute([':id_usuario' => $id_usuario]);
+
+            $stmt4 = $this->conn->prepare(
+                "INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable) 
+                 VALUES (:id_proyecto, :id_usuario, 0)"
+            );
+            $stmt4->execute([
+                ':id_proyecto' => $id_proyecto,
+                ':id_usuario' => $id_usuario
+            ]);
+        }
+
+        return true;
+    }
+
+    // ============================================
+    // CATÁLOGOS RÁPIDOS (alta unificada de usuario)
+    // ============================================
+
+    public function buscarTipoHorarioPorNombre(string $nombre): ?array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT * FROM tipos_horario WHERE LOWER(TRIM(nombre)) = LOWER(TRIM(?)) LIMIT 1"
+        );
+        $stmt->execute([$nombre]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    public function crearTipoHorario(
+        string $nombre,
+        ?string $descripcion,
+        ?string $horaEntrada,
+        ?string $horaSalida,
+        int $tolerancia = 15
+    ): int {
+        $stmt = $this->conn->prepare(
+            "INSERT INTO tipos_horario (nombre, descripcion, hora_entrada_esperada, hora_salida_esperada, tolerancia_minutos)
+             VALUES (:nombre, :descripcion, :entrada, :salida, :tolerancia)"
+        );
+        $stmt->execute([
+            ':nombre' => $nombre,
+            ':descripcion' => $descripcion,
+            ':entrada' => $horaEntrada ?: null,
+            ':salida' => $horaSalida ?: null,
+            ':tolerancia' => $tolerancia,
+        ]);
+        return (int) $this->conn->lastInsertId();
     }
 
     // ============================================

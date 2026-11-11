@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::check();
 $usuario = $_SESSION['user'];
@@ -172,7 +173,7 @@ $total_pages = ceil($total_records / $limit);
                             <?php foreach ($informes as $inf): ?>
                                 <tr>
                                     <td style="font-weight: 500; color: #2d3748;">
-                                        <?= date('d/m/Y', strtotime($inf['fecha_informe'])) ?>
+                                        <?= htmlspecialchars(FechaHelper::formatoCortoConDia($inf['fecha_informe'])) ?>
                                     </td>
                                     <td>
                                         <span class="tipo-badge badge-<?= strtolower($inf['tipo_informe']) ?>">

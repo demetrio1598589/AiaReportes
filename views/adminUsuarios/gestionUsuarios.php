@@ -41,6 +41,19 @@ if (!$usuario) {
             </div>
 
             <section class="card-grid">
+                <!-- Alta integral -->
+                <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/altaUsuario"
+                    style="text-decoration: none; color: inherit;">
+                    <article class="card">
+                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeUsuarios.jpg" class="card-img"
+                            alt="Alta integral de usuario">
+                        <div class="card-info">
+                            <h3>Alta integral de usuario</h3>
+                            <p>Crear o editar un colaborador con todas sus asignaciones en una sola pantalla.</p>
+                        </div>
+                    </article>
+                </a>
+
                 <!-- Gestión de Usuarios -->
                 <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios"
                     style="text-decoration: none; color: inherit;">

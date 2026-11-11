@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
 $usuario_id = $_SESSION['user']['id_usuario'];
@@ -141,19 +142,27 @@ if (!$data) {
             <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario"
                 style="color: #3b82f6; text-decoration: none;">&larr; Volver al Informe de Hoy</a>
 
-            <h2 style="margin-top:20px;">Informe Diario - <?= htmlspecialchars($data['fecha_informe']) ?></h2>
-            <p>Estado: <strong><?= strtoupper($data['estado_informe']) ?></strong></p>
+            <h2 style="margin-top:20px;">Informe Diario - <?= htmlspecialchars(FechaHelper::conDiaSemana($data['fecha_informe'])) ?></h2>
+            <p>Estado: <strong><?= strtoupper($data['estado_informe']) ?></strong>
+                · Versión actual: <strong>v<?= max(1, (int) ($data['version_actual'] ?? 1)) ?></strong>
+            </p>
 
-            <?php if (!empty($data['titulo_informe'])): ?>
-                <div class="form-group">
-                    <label>Título del informe:</label>
-                    <input type="text" value="<?= htmlspecialchars($data['titulo_informe']) ?>" disabled>
+            <div class="informe-documento">
+            <?php if (!empty($data['contenido_html'])): ?>
+                <div class="informe-editor">
+                    <div class="informe-editor-header">
+                        <h3>Contenido del informe</h3>
+                    </div>
+                    <div class="informe-html"><?= $data['contenido_html'] ?></div>
                 </div>
             <?php endif; ?>
 
-            <hr style="margin:20px 0;">
-            <h3>Actividades Realizadas</h3>
-            <div id="actividades-container">
+            <div class="documento-actividades">
+                <div class="informe-editor-header">
+                    <h3>Actividades del informe</h3>
+                    <span class="documento-hint">Forman parte del mismo documento</span>
+                </div>
+                <div class="actividades-wrapper" id="actividades-container">
                 <?php
                 $detalles = $data['detalles'] ?? [];
                 if (empty($detalles)):
@@ -170,12 +179,15 @@ if (!$data) {
                             <div class="actividad-body">
                                 <div class="form-group">
                                     <label>Título de la actividad:</label>
-                                    <input type="text" value="<?= htmlspecialchars($det['titulo_actividad'] ?? '') ?>" disabled>
+                                    <div class="actividad-titulo"><?= htmlspecialchars($det['titulo_actividad'] ?? '') ?></div>
                                 </div>
                                 <div class="form-group">
                                     <label>Descripción de la actividad:</label>
-                                    <textarea disabled
-                                        rows="4"><?= htmlspecialchars($det['descripcion_actividad'] ?? '') ?></textarea>
+                                    <?php if (!empty($det['descripcion_es_html'])): ?>
+                                        <div class="informe-html"><?= $det['descripcion_actividad'] ?></div>
+                                    <?php else: ?>
+                                        <div class="actividad-descripcion" style="white-space: pre-wrap;"><?= htmlspecialchars($det['descripcion_actividad'] ?? '') ?></div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
 
@@ -198,6 +210,8 @@ if (!$data) {
                     endforeach;
                 endif;
                 ?>
+                </div>
+            </div>
             </div>
 
         </main>

@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
 
@@ -22,15 +23,10 @@ $data = $controller->gestionarInformeSemanal($usuario['id_usuario'], $fecha_req)
 
 $informe = $data['informe'];
 $esEditable = $data['es_editable'];
-$textos = $data['textos'];
-$objetivos = $data['objetivos'] ?? [];
-
-$obj_gen = array_filter($objetivos, function ($o) { return $o['tipo_objetivo'] === 'General'; });
-$obj_esp = array_filter($objetivos, function ($o) { return $o['tipo_objetivo'] === 'Especifico'; });
 
 // Formatear fechas para el título
-$fechaInicio = date('d/m/Y', strtotime($data['rango']['inicio']));
-$fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
+$fechaInicio = FechaHelper::formatoCortoConDia($data['rango']['inicio']);
+$fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
 ?>
 
 <!DOCTYPE html>
@@ -255,6 +251,65 @@ $fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
             background: #dcfce7;
         }
 
+        /* Secciones del editor semanal */
+        .seccion-fija {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: #16a34a;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            padding: 5px 10px;
+            border-radius: 20px;
+            white-space: nowrap;
+        }
+
+        .seccion-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #475569;
+            background: #f8fafc;
+            border: 1px solid #cbd5e0;
+            padding: 6px 12px;
+            border-radius: 20px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .seccion-check input {
+            cursor: pointer;
+        }
+
+        .seccion-editor {
+            transition: opacity 0.2s ease, background 0.2s ease;
+        }
+
+        .seccion-no-incluida {
+            opacity: 0.55;
+            background: #f8fafc;
+            border-radius: 8px;
+            padding-left: 14px;
+            padding-right: 14px;
+        }
+
+        .seccion-no-incluida .section-title {
+            color: #94a3b8;
+        }
+
+        .titulo-final {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--text-dark);
+            padding: 14px 16px;
+            border: 1px dashed #cbd5e0;
+            border-radius: 8px;
+            background: #fff;
+        }
+
         /* Activities Section */
         .dia-card {
             background: #fff;
@@ -326,6 +381,8 @@ $fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
             background: #f8fafc;
             padding: 30px 40px;
             display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
             justify-content: space-between;
             align-items: center;
             border-top: 1px solid var(--border-color);
@@ -401,112 +458,119 @@ $fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
                         </div>
 
                         <div class="form-body">
-                            <!-- Titulo del Informe -->
-                            <div class="section-container">
-                                <div class="form-group">
-                                    <label for="titulo_informe">Título del Informe / Proyecto</label>
+                            <?php
+                            $secciones = $data['secciones'] ?? [];
+                            $incluir = $data['incluir'] ?? [];
+                            $seccionesOpcionales = [
+                                'objetivos_especificos' => [
+                                    'titulo' => 'Objetivos específicos',
+                                    'ayuda' => 'Detalle los objetivos específicos que se propusieron para esta semana.',
+                                ],
+                                'conclusiones' => [
+                                    'titulo' => 'Conclusiones',
+                                    'ayuda' => 'Resuma los resultados y logros obtenidos durante la semana.',
+                                ],
+                                'recomendaciones' => [
+                                    'titulo' => 'Recomendaciones',
+                                    'ayuda' => 'Registre las recomendaciones que considere necesarias.',
+                                ],
+                                'lecciones_aprendidas' => [
+                                    'titulo' => 'Lecciones aprendidas',
+                                    'ayuda' => 'Anote las lecciones y aprendizajes obtenidos.',
+                                ],
+                            ];
+                            ?>
+
+                            <!-- Introducción (siempre incluida) -->
+                            <div class="section-container seccion-editor">
+                                <div class="section-header">
+                                    <span class="section-title">Introducción</span>
+                                    <span class="seccion-fija">Siempre incluida</span>
+                                </div>
+                                <p class="informe-editor-help">Presente de forma general el trabajo realizado durante la semana.</p>
+                                <?php if ($esEditable): ?>
+                                    <textarea class="section-editor" name="introduccion_html" id="introduccion_html"
+                                        rows="6"><?= htmlspecialchars($secciones['introduccion'] ?? '') ?></textarea>
+                                <?php else: ?>
+                                    <div class="informe-html"><?= $secciones['introduccion'] ?? '' ?></div>
+                                <?php endif; ?>
+                            </div>
+
+                            <!-- Objetivos generales (siempre incluidos) -->
+                            <div class="section-container seccion-editor">
+                                <div class="section-header">
+                                    <span class="section-title">Objetivos generales</span>
+                                    <span class="seccion-fija">Siempre incluidos</span>
+                                </div>
+                                <p class="informe-editor-help">Describa el objetivo general del periodo. Puede usar listas para varios puntos.</p>
+                                <?php if ($esEditable): ?>
+                                    <textarea class="section-editor" name="objetivos_generales_html" id="objetivos_generales_html"
+                                        rows="6"><?= htmlspecialchars($secciones['objetivos_generales'] ?? '') ?></textarea>
+                                <?php else: ?>
+                                    <div class="informe-html"><?= $secciones['objetivos_generales'] ?? '' ?></div>
+                                <?php endif; ?>
+                            </div>
+
+                            <!-- Secciones opcionales con check de inclusión -->
+                            <?php foreach ($seccionesOpcionales as $clave => $meta): ?>
+                                <?php
+                                $incluida = !empty($incluir[$clave]);
+                                if (!$esEditable && !$incluida) {
+                                    continue;
+                                }
+                                ?>
+                                <div class="section-container seccion-editor <?= $incluida ? '' : 'seccion-no-incluida' ?>"
+                                    data-seccion="<?= $clave ?>">
+                                    <div class="section-header">
+                                        <span class="section-title"><?= htmlspecialchars($meta['titulo']) ?></span>
+                                        <?php if ($esEditable): ?>
+                                            <label class="seccion-check">
+                                                <input type="checkbox" name="incluir_<?= $clave ?>" value="1"
+                                                    <?= $incluida ? 'checked' : '' ?>>
+                                                Incluir en el informe
+                                            </label>
+                                        <?php else: ?>
+                                            <span class="seccion-fija">Incluida</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <p class="informe-editor-help"><?= htmlspecialchars($meta['ayuda']) ?></p>
+                                    <?php if ($esEditable): ?>
+                                        <textarea class="section-editor" name="<?= $clave ?>_html" id="<?= $clave ?>_html"
+                                            rows="6"><?= htmlspecialchars($secciones[$clave] ?? '') ?></textarea>
+                                    <?php else: ?>
+                                        <div class="informe-html"><?= $secciones[$clave] ?? '' ?></div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+
+                            <!-- Título del informe (se muestra al final, separado del contenido) -->
+                            <div class="section-container seccion-titulo">
+                                <div class="section-header">
+                                    <span class="section-title">Título del informe</span>
+                                    <span class="seccion-fija">Se muestra al final</span>
+                                </div>
+                                <p class="informe-editor-help">
+                                    Este título se agrega como una sección separada al final del documento impreso.
+                                </p>
+                                <?php if ($esEditable): ?>
                                     <input type="text" name="titulo_informe" id="titulo_informe" class="form-control"
                                         placeholder="Ingrese el título del informe o proyecto..."
-                                        value="<?= htmlspecialchars($informe['titulo_informe'] ?? '') ?>"
-                                        <?= !$esEditable ? 'readonly' : '' ?>>
-                                </div>
-                            </div>
-
-                            <!-- I. Introduccion -->
-                            <div class="section-container">
-                                <div class="section-header">
-                                    <span class="section-title">I. Introducción</span>
-                                </div>
-                                <div class="content-area">
-                                    <textarea name="introduccion" class="form-control"
-                                        placeholder="Escriba una introducción general de la semana..."
-                                        <?= !$esEditable ? 'readonly' : '' ?>><?= htmlspecialchars($textos['introduccion'] ?? '') ?></textarea>
-                                </div>
-                            </div>
-
-                            <!-- II. Objetivos Generales -->
-                            <div class="section-container">
-                                <div class="section-header">
-                                    <span class="section-title">II. Objetivos Generales</span>
-                                    <?php if ($esEditable): ?>
-                                    <label class="toggle-label">
-                                        <input type="checkbox" id="toggle_gen" onchange="toggleBox('box_gen', this)"
-                                            <?= (!empty($textos['objetivos_generales']) || !empty($obj_gen)) ? 'checked' : '' ?>>
-                                        Incluir esta sección
-                                    </label>
-                                    <?php endif; ?>
-                                </div>
-                                <div id="box_gen" class="content-area <?= (empty($textos['objetivos_generales']) && empty($obj_gen) && $esEditable) ? 'hidden-section' : '' ?>">
-                                    <div class="form-group">
-                                        <label>Resumen de Objetivos Generales</label>
-                                        <textarea name="objetivos_generales_resumen" class="form-control"
-                                            placeholder="Contexto o resumen de los objetivos generales..."
-                                            <?= !$esEditable ? 'readonly' : '' ?>><?= htmlspecialchars($textos['objetivos_generales'] ?? '') ?></textarea>
+                                        value="<?= htmlspecialchars($data['titulo'] ?? '') ?>">
+                                <?php else: ?>
+                                    <div class="titulo-final">
+                                        <?= htmlspecialchars(($data['titulo'] ?? '') !== '' ? $data['titulo'] : 'Informe Semanal') ?>
                                     </div>
-                                    <label style="font-size: 0.9rem; font-weight: 600; color: var(--text-dark);">Puntos Específicos (Opcional)</label>
-                                    <ul class="points-list" id="list_gen">
-                                        <?php if (!empty($obj_gen)): foreach ($obj_gen as $og): ?>
-                                        <li class="point-item">
-                                            <input type="text" name="obj_gen_puntos[]" class="form-control point-input"
-                                                value="<?= htmlspecialchars($og['descripcion_objetivo']) ?>" <?= !$esEditable ? 'readonly' : '' ?>>
-                                            <?php if ($esEditable): ?>
-                                            <button type="button" class="btn-remove" onclick="removePoint(this)">×</button>
-                                            <?php endif; ?>
-                                        </li>
-                                        <?php endforeach; endif; ?>
-                                    </ul>
-                                    <?php if ($esEditable): ?>
-                                    <button type="button" class="btn-add" onclick="addPoint('list_gen', 'obj_gen_puntos[]')">
-                                        <span>+</span> Añadir punto específico
-                                    </button>
-                                    <?php endif; ?>
-                                </div>
+                                <?php endif; ?>
                             </div>
 
-                            <!-- III. Objetivos Específicos -->
+                            <!-- Actividades de referencia (se generan desde los informes diarios) -->
                             <div class="section-container">
                                 <div class="section-header">
-                                    <span class="section-title">III. Objetivos Específicos</span>
-                                    <?php if ($esEditable): ?>
-                                    <label class="toggle-label">
-                                        <input type="checkbox" id="toggle_esp" onchange="toggleBox('box_esp', this)"
-                                            <?= (!empty($textos['objetivos_especificos']) || !empty($obj_esp)) ? 'checked' : '' ?>>
-                                        Incluir esta sección
-                                    </label>
-                                    <?php endif; ?>
+                                    <span class="section-title">Actividades registradas en los informes diarios</span>
                                 </div>
-                                <div id="box_esp" class="content-area <?= (empty($textos['objetivos_especificos']) && empty($obj_esp) && $esEditable) ? 'hidden-section' : '' ?>">
-                                    <div class="form-group">
-                                        <label>Resumen de Objetivos Específicos</label>
-                                        <textarea name="objetivos_especificos_resumen" class="form-control"
-                                            placeholder="Contexto o resumen de los objetivos específicos..."
-                                            <?= !$esEditable ? 'readonly' : '' ?>><?= htmlspecialchars($textos['objetivos_especificos'] ?? '') ?></textarea>
-                                    </div>
-                                    <label style="font-size: 0.9rem; font-weight: 600; color: var(--text-dark);">Puntos Específicos del Periodo</label>
-                                    <ul class="points-list" id="list_esp">
-                                        <?php if (!empty($obj_esp)): foreach ($obj_esp as $oe): ?>
-                                        <li class="point-item">
-                                            <input type="text" name="obj_esp_puntos[]" class="form-control point-input"
-                                                value="<?= htmlspecialchars($oe['descripcion_objetivo']) ?>" <?= !$esEditable ? 'readonly' : '' ?>>
-                                            <?php if ($esEditable): ?>
-                                            <button type="button" class="btn-remove" onclick="removePoint(this)">×</button>
-                                            <?php endif; ?>
-                                        </li>
-                                        <?php endforeach; endif; ?>
-                                    </ul>
-                                    <?php if ($esEditable): ?>
-                                    <button type="button" class="btn-add" onclick="addPoint('list_esp', 'obj_esp_puntos[]')">
-                                        <span>+</span> Añadir punto específico
-                                    </button>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-
-                            <!-- IV. Actividades -->
-                            <div class="section-container">
-                                <div class="section-header">
-                                    <span class="section-title">IV. Actividades Realizadas</span>
-                                </div>
+                                <p class="informe-editor-help" style="margin: 0 20px 12px;">
+                                    Esta sección se genera automáticamente desde los informes diarios y es solo de referencia.
+                                </p>
                                 <div class="content-area">
                                     <?php if (empty($data['actividades'])): ?>
                                         <div style="background: #fff5f5; border: 1px solid #feb2b2; color: #c53030; padding: 15px; border-radius: 8px; font-size: 0.9rem;">
@@ -514,22 +578,25 @@ $fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
                                             Por favor, asegúrese de completar sus informes diarios para que aparezcan aquí.
                                         </div>
                                     <?php else:
-                                        $dias_esp = ['Monday' => 'LUNES', 'Tuesday' => 'MARTES', 'Wednesday' => 'MIÉRCOLES', 'Thursday' => 'JUEVES', 'Friday' => 'VIERNES', 'Saturday' => 'SÁBADO', 'Sunday' => 'DOMINGO'];
                                         $grouped = [];
                                         foreach ($data['actividades'] as $a) { $grouped[$a['fecha_informe']][] = $a; }
                                         
                                         foreach ($grouped as $fecha => $items):
-                                            $nombre_dia = $dias_esp[date('l', strtotime($fecha))] ?? 'DÍA';
+                                            $nombre_dia = FechaHelper::diaSemanaMayusculas($fecha);
                                         ?>
                                         <div class="dia-card">
                                             <div class="dia-card-header">
-                                                <span><?= $nombre_dia ?> - <?= date('d/m/Y', strtotime($fecha)) ?></span>
+                                                <span><?= htmlspecialchars($nombre_dia) ?> - <?= htmlspecialchars(FechaHelper::fechaCorta($fecha)) ?></span>
                                             </div>
                                             <div class="actividades-grid">
                                                 <?php $countAct = 1; foreach ($items as $it): ?>
                                                 <div class="actividad-item">
                                                     <h4><?= $countAct++ ?>. <?= htmlspecialchars($it['titulo_actividad']) ?></h4>
-                                                    <p><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
+                                                    <?php if (!empty($it['descripcion_es_html'])): ?>
+                                                        <div class="informe-html"><?= $it['descripcion_actividad'] ?></div>
+                                                    <?php else: ?>
+                                                        <p><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
+                                                    <?php endif; ?>
                                                     <?php if (!empty($it['fotos'])): ?>
                                                         <div class="fotos-strip">
                                                             <?php 
@@ -550,64 +617,19 @@ $fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
                                 </div>
                             </div>
 
-                            <!-- V. Conclusiones -->
-                            <div class="section-container">
-                                <div class="section-header">
-                                    <span class="section-title">V. Conclusiones</span>
-                                </div>
-                                <div class="content-area">
-                                    <textarea name="conclusiones" class="form-control"
-                                        placeholder="Escriba las conclusiones generales de la semana..."
-                                        <?= !$esEditable ? 'readonly' : '' ?>><?= htmlspecialchars($textos['conclusiones'] ?? '') ?></textarea>
-                                </div>
-                            </div>
-
-                            <!-- VI. Recomendaciones -->
-                            <div class="section-container">
-                                <div class="section-header">
-                                    <span class="section-title">VI. Recomendaciones</span>
-                                    <?php if ($esEditable): ?>
-                                    <label class="toggle-label">
-                                        <input type="checkbox" id="toggle_recom" onchange="toggleBox('box_recom', this)"
-                                            <?= !empty($textos['recomendaciones']) ? 'checked' : '' ?>>
-                                        Incluir esta sección
-                                    </label>
-                                    <?php endif; ?>
-                                </div>
-                                <div id="box_recom" class="content-area <?= (empty($textos['recomendaciones']) && $esEditable) ? 'hidden-section' : '' ?>">
-                                    <textarea name="recomendaciones" class="form-control"
-                                        placeholder="Escriba sus recomendaciones si las hubiera..."
-                                        <?= !$esEditable ? 'readonly' : '' ?>><?= htmlspecialchars($textos['recomendaciones'] ?? '') ?></textarea>
-                                </div>
-                            </div>
-
-                            <!-- VII. Lecciones Aprendidas -->
-                            <div class="section-container">
-                                <div class="section-header">
-                                    <span class="section-title">VII. Lecciones Aprendidas</span>
-                                    <?php if ($esEditable): ?>
-                                    <label class="toggle-label">
-                                        <input type="checkbox" id="toggle_lecc" onchange="toggleBox('box_lecc', this)"
-                                            <?= !empty($textos['lecciones_aprendidas']) ? 'checked' : '' ?>>
-                                        Incluir esta sección
-                                    </label>
-                                    <?php endif; ?>
-                                </div>
-                                <div id="box_lecc" class="content-area <?= (empty($textos['lecciones_aprendidas']) && $esEditable) ? 'hidden-section' : '' ?>">
-                                    <textarea name="lecciones_aprendidas" class="form-control"
-                                        placeholder="Escriba el conocimiento adquirido o lecciones aprendidas..."
-                                        <?= !$esEditable ? 'readonly' : '' ?>><?= htmlspecialchars($textos['lecciones_aprendidas'] ?? '') ?></textarea>
-                                </div>
-                            </div>
-
                         </div> <!-- End form-body -->
 
                         <div class="card-actions">
                             <?php if ($esEditable): ?>
+                                <input type="hidden" name="comentario_version" id="comentario_version" value="">
                                 <button type="submit" name="estado" value="Borrador" class="btn-pill btn-draft">
                                     💾 Guardar Borrador
                                 </button>
-                                
+                                <button type="submit" name="accion" value="guardar_version" id="btn-guardar-version"
+                                    class="btn-pill btn-version">
+                                    🗂️ Guardar versión
+                                </button>
+
                                 <a href="?uri=informes/informeSemanalImprimir&fecha=<?= $data['rango']['inicio'] ?>" target="_blank" class="btn-pill btn-primary" style="text-decoration: none;">
                                     🖨️ Vista Previa
                                 </a>
@@ -633,11 +655,43 @@ $fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
                         </div>
                     </div> <!-- End unified-card -->
                 </form>
+
+                <?php if (isset($_GET['version_ok'])): ?>
+                    <div class="aia-alert aia-alert-success" style="margin-top:16px;">
+                        Versión v<?= (int) $_GET['version_ok'] ?> guardada correctamente.
+                    </div>
+                <?php elseif (isset($_GET['error'])): ?>
+                    <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
+                        <?= htmlspecialchars((string) $_GET['error']) ?>
+                    </div>
+                <?php endif; ?>
+
+                <?php
+                $versiones = $data['versiones'] ?? [];
+                $versionActual = $data['version_actual'] ?? 1;
+                require __DIR__ . '/_versionesInforme.php';
+                ?>
             </div>
         </main>
     </div>
 
     <?php require __DIR__ . '/../layout/footer.php'; ?>
+
+    <div class="version-modal" id="modal-version" role="dialog" aria-modal="true"
+        aria-labelledby="modal-version-titulo">
+        <div class="version-modal-card">
+            <h3 id="modal-version-titulo">Guardar versión</h3>
+            <p>Se creará un snapshot inmutable del contenido actual del informe. El guardado normal no crea
+                versiones.</p>
+            <label for="comentario_version_modal">Comentario (opcional)</label>
+            <textarea id="comentario_version_modal" rows="3"
+                placeholder="Ej: Versión con las observaciones atendidas"></textarea>
+            <div class="version-modal-actions">
+                <button type="button" class="btn-version-cancel" id="modal-version-cancelar">Cancelar</button>
+                <button type="button" class="btn-version" id="modal-version-confirmar">Guardar versión</button>
+            </div>
+        </div>
+    </div>
 
     <div id="lb" class="lightbox-modal" onclick="this.style.display='none'">
         <img id="lb_img" style="max-width: 90%; max-height: 90%; border-radius: 8px;">
@@ -682,6 +736,110 @@ $fechaFin = date('d/m/Y', strtotime($data['rango']['fin']));
             lb.style.zIndex = '9999';
         }
     </script>
+
+    <?php if ($esEditable): ?>
+        <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/vendor/tinymce/tinymce.min.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                if (window.tinymce) {
+                    tinymce.init({
+                        selector: 'textarea.section-editor',
+                        license_key: 'gpl',
+                        height: 320,
+                        menubar: false,
+                        branding: false,
+                        promotion: false,
+                        plugins: 'lists link table image code fullscreen autolink',
+                        toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | alignleft aligncenter alignright | link table image | removeformat code fullscreen',
+                        block_formats: 'Párrafo=p; Título 2=h2; Título 3=h3; Título 4=h4',
+                        content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.6; } h2 { color: #111827; margin: 18px 0 8px; } ul { padding-left: 22px; } table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #cbd5e1; padding: 6px; } img { max-width: 100%; height: auto; }',
+                        paste_data_images: false,
+                        convert_urls: false,
+                        setup: function (editor) {
+                            editor.on('change', function () {
+                                editor.save();
+                            });
+                        }
+                    });
+                }
+
+                document.querySelectorAll('.seccion-check input[type="checkbox"]').forEach(function (chk) {
+                    chk.addEventListener('change', function () {
+                        const contenedor = chk.closest('.seccion-editor');
+                        if (contenedor) {
+                            contenedor.classList.toggle('seccion-no-incluida', !chk.checked);
+                        }
+                    });
+                });
+
+                const form = document.getElementById('mainForm');
+                if (!form) return;
+
+                const btnVersion = document.getElementById('btn-guardar-version');
+                const modal = document.getElementById('modal-version');
+                const modalTexto = document.getElementById('comentario_version_modal');
+                const hiddenComentario = document.getElementById('comentario_version');
+                let versionConfirmada = false;
+
+                function abrirModalVersion() {
+                    if (!modal) return;
+                    modal.classList.add('is-open');
+                    if (modalTexto) {
+                        modalTexto.value = hiddenComentario ? hiddenComentario.value : '';
+                        modalTexto.focus();
+                    }
+                }
+
+                function cerrarModalVersion() {
+                    if (modal) modal.classList.remove('is-open');
+                }
+
+                if (btnVersion) {
+                    btnVersion.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        abrirModalVersion();
+                    });
+                }
+
+                const btnCancelar = document.getElementById('modal-version-cancelar');
+                if (btnCancelar) btnCancelar.addEventListener('click', cerrarModalVersion);
+
+                const btnConfirmar = document.getElementById('modal-version-confirmar');
+                if (btnConfirmar) {
+                    btnConfirmar.addEventListener('click', function () {
+                        if (hiddenComentario) hiddenComentario.value = modalTexto ? modalTexto.value : '';
+                        cerrarModalVersion();
+                        versionConfirmada = true;
+                        form.requestSubmit(btnVersion);
+                    });
+                }
+
+                if (modal) {
+                    modal.addEventListener('click', function (event) {
+                        if (event.target === modal) cerrarModalVersion();
+                    });
+                }
+
+                document.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape') cerrarModalVersion();
+                });
+
+                form.addEventListener('submit', function (event) {
+                    if (window.tinymce) {
+                        tinymce.triggerSave();
+                    }
+
+                    const submitter = event.submitter || document.activeElement;
+                    if (submitter && submitter.value === 'guardar_version' && !versionConfirmada) {
+                        event.preventDefault();
+                        abrirModalVersion();
+                        return;
+                    }
+                    versionConfirmada = false;
+                });
+            });
+        </script>
+    <?php endif; ?>
 </body>
 
 </html>

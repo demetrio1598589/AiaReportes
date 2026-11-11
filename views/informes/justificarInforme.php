@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Models\InformeModel;
+use App\Utils\FechaHelper;
 
 // Verificar sesión y rol para esta pagina
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
@@ -185,7 +186,7 @@ $asistenciasEInformes = $informeModel->obtenerInformesParaJustificar($usuario_id
                     <select name="fecha_asistencia" id="fecha_asistencia" required>
                         <option value="">-- Seleccione un registro --</option>
                         <?php foreach ($asistenciasEInformes as $row):
-                            $fecha_fmt = date('d/m/Y', strtotime($row['fecha']));
+                            $fecha_fmt = FechaHelper::formatoCortoConDia($row['fecha']);
                             $estado = $row['estado_informe'] ?? 'No Entregado';
                             $id_informe = $row['id_informe'] ?? '';
 

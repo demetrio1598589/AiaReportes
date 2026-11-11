@@ -131,6 +131,56 @@ if (strpos($uri, '/adminUsuarios') === 0) {
         exit();
     }
 
+    // Alias: el alta antigua redirige a la vista integral.
+    if ($admin_route === 'agregarUsuario') {
+        $queryExtra = isset($_GET['id']) ? '&id=' . (int) $_GET['id'] : '';
+        header('Location: ' . $base_path . '/index.php?uri=adminUsuarios/altaUsuario' . $queryExtra);
+        exit();
+    }
+
+    // Alta y edición integral de usuario (P3).
+    if (in_array($admin_route, [
+        'altaUsuario',
+        'procesarAltaIntegral',
+        'procesarEdicionIntegral',
+        'obtenerUsuarioIntegral',
+        'crearCatalogoRapido',
+        'crearAreaRapida',
+        'crearCargoRapido',
+        'crearHorarioRapido',
+        'crearProyectoRapido',
+    ], true)) {
+        $usuarioCtrl = new \App\Controller\UsuarioController();
+
+        switch ($admin_route) {
+            case 'altaUsuario':
+                $usuarioCtrl->alta();
+                break;
+            case 'procesarAltaIntegral':
+                $usuarioCtrl->procesarAltaIntegral();
+                break;
+            case 'procesarEdicionIntegral':
+                $usuarioCtrl->procesarEdicionIntegral();
+                break;
+            case 'obtenerUsuarioIntegral':
+                $usuarioCtrl->obtenerIntegral();
+                break;
+            default:
+                if ($admin_route === 'crearAreaRapida') {
+                    $_POST['tipo'] = 'area';
+                } elseif ($admin_route === 'crearCargoRapido') {
+                    $_POST['tipo'] = 'cargo';
+                } elseif ($admin_route === 'crearHorarioRapido') {
+                    $_POST['tipo'] = 'horario';
+                } elseif ($admin_route === 'crearProyectoRapido') {
+                    $_POST['tipo'] = 'proyecto';
+                }
+                $usuarioCtrl->crearCatalogoRapido();
+                break;
+        }
+        exit();
+    }
+
     // Interceptar peticiones AJAX del controlador de usuarios
     if ($admin_route === 'procesar') {
         (new \App\Controller\UsuarioController())->procesarPeticion();

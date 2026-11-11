@@ -77,6 +77,7 @@ $roles = $rolModel->all();
             align-items: center;
             gap: 5px;
             font-size: 0.9rem;
+            text-decoration: none;
         }
         .btn-editar {
             background: #007bff;
@@ -333,7 +334,7 @@ $roles = $rolModel->all();
                             <?php endif; ?>
                         </form>
                     </div>
-                    <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/agregarUsuario" class="btn-add">
+                    <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/altaUsuario" class="btn-add">
                         ➕ Agregar Nuevo
                     </a>
                 </div>
@@ -386,7 +387,8 @@ $roles = $rolModel->all();
                                         </td>
                                         <td><span class="badge <?= strtolower($u['estado']) ?>"><?= $u['estado'] ?></span></td>
                                         <td class="actions">
-                                            <button class="btn-accion btn-editar" onclick="editarUsuario(<?= $u['id_usuario'] ?>)">✏️ Editar</button>
+                                            <a class="btn-accion btn-editar"
+                                                href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/altaUsuario&amp;id=<?= (int) $u['id_usuario'] ?>">✏️ Editar</a>
                                             <button class="btn-accion btn-borrar" onclick="eliminarUsuario(<?= $u['id_usuario'] ?>)">🗑️</button>
                                         </td>
                                     </tr>

@@ -49,14 +49,36 @@ class InformeModel
 
     public function actualizarInforme($id, $datos)
     {
-        $sql = "UPDATE informes 
-                SET titulo_informe = :titulo,
-                    estado_informe = :estado
-                WHERE id_informe = :id";
+        // El título es opcional: solo se actualiza si el formulario lo envía.
+        if (array_key_exists('titulo', $datos)) {
+            $sql = "UPDATE informes 
+                    SET titulo_informe = :titulo,
+                        estado_informe = :estado
+                    WHERE id_informe = :id";
 
+            return $this->conn->prepare($sql)->execute([
+                'titulo' => $datos['titulo'],
+                'estado' => $datos['estado'],
+                'id' => $id
+            ]);
+        }
+
+        $sql = "UPDATE informes SET estado_informe = :estado WHERE id_informe = :id";
         return $this->conn->prepare($sql)->execute([
-            'titulo' => $datos['titulo'],
             'estado' => $datos['estado'],
+            'id' => $id
+        ]);
+    }
+
+    /**
+     * Guarda el contenido HTML ya sanitizado del editor WYSIWYG.
+     * Un guardado normal no crea versiones ni modifica el hash de la última versión.
+     */
+    public function actualizarContenidoHtml($id, $html)
+    {
+        $sql = "UPDATE informes SET contenido_html = :html WHERE id_informe = :id";
+        return $this->conn->prepare($sql)->execute([
+            'html' => $html,
             'id' => $id
         ]);
     }
@@ -71,28 +93,32 @@ class InformeModel
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function guardarDetalle($id_informe, $titulo, $descripcion, $orden)
+    public function guardarDetalle($id_informe, $titulo, $descripcion, $orden, $descripcionEsHtml = 0)
     {
-        $sql = "INSERT INTO informe_detalles (id_informe, titulo_actividad, descripcion_actividad, orden)
-                VALUES (:informe, :titulo, :descripcion, :orden)";
+        $sql = "INSERT INTO informe_detalles
+                    (id_informe, titulo_actividad, descripcion_actividad, descripcion_es_html, orden)
+                VALUES (:informe, :titulo, :descripcion, :descripcion_html, :orden)";
         $stmt = $this->conn->prepare($sql);
         $stmt->execute([
             'informe' => $id_informe,
             'titulo' => $titulo,
             'descripcion' => $descripcion,
+            'descripcion_html' => $descripcionEsHtml ? 1 : 0,
             'orden' => $orden
         ]);
         return $this->conn->lastInsertId();
     }
 
-    public function actualizarDetalle($id_detalle, $titulo, $descripcion, $orden)
+    public function actualizarDetalle($id_detalle, $titulo, $descripcion, $orden, $descripcionEsHtml = 0)
     {
         $sql = "UPDATE informe_detalles 
-                SET titulo_actividad = :titulo, descripcion_actividad = :descripcion, orden = :orden 
+                SET titulo_actividad = :titulo, descripcion_actividad = :descripcion,
+                    descripcion_es_html = :descripcion_html, orden = :orden 
                 WHERE id_detalle = :id";
         return $this->conn->prepare($sql)->execute([
             'titulo' => $titulo,
             'descripcion' => $descripcion,
+            'descripcion_html' => $descripcionEsHtml ? 1 : 0,
             'orden' => $orden,
             'id' => $id_detalle
         ]);
@@ -330,6 +356,14 @@ class InformeModel
         return $this->conn->prepare($sql)->execute(['estado' => $estado, 'id' => $id_informe]);
     }
 
+    public function obtenerEstadoInforme($id_informe)
+    {
+        $stmt = $this->conn->prepare("SELECT estado_informe FROM informes WHERE id_informe = :id LIMIT 1");
+        $stmt->execute(['id' => $id_informe]);
+        $estado = $stmt->fetchColumn();
+        return $estado !== false ? (string) $estado : null;
+    }
+
     // --- CORRECCIONES ---
 
     public function obtenerDiariosFaltantesOCorrecion($usuario_id)
@@ -536,6 +570,62 @@ class InformeModel
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Guarda las secciones del editor semanal junto con las marcas de inclusión.
+     * Cada sección se almacena como HTML ya sanitizado.
+     *
+     * @param array<string, string> $secciones
+     * @param array<string, bool> $incluir
+     */
+    public function guardarSeccionesSemanal($id_informe, array $secciones, array $incluir)
+    {
+        $stmt = $this->conn->prepare("SELECT id_texto FROM informe_textos WHERE id_informe = ?");
+        $stmt->execute([$id_informe]);
+        $texto = $stmt->fetch();
+
+        $params = [
+            'intro' => $secciones['introduccion'] ?? '',
+            'obj_gen' => $secciones['objetivos_generales'] ?? '',
+            'obj_esp' => $secciones['objetivos_especificos'] ?? '',
+            'concl' => $secciones['conclusiones'] ?? '',
+            'recom' => $secciones['recomendaciones'] ?? '',
+            'lecc' => $secciones['lecciones_aprendidas'] ?? '',
+            'inc_obj_esp' => !empty($incluir['objetivos_especificos']) ? 1 : 0,
+            'inc_concl' => !empty($incluir['conclusiones']) ? 1 : 0,
+            'inc_recom' => !empty($incluir['recomendaciones']) ? 1 : 0,
+            'inc_lecc' => !empty($incluir['lecciones_aprendidas']) ? 1 : 0,
+            'id_inf' => $id_informe,
+        ];
+
+        if ($texto) {
+            $sql = "UPDATE informe_textos SET
+                        introduccion = :intro,
+                        objetivos_generales = :obj_gen,
+                        objetivos_especificos = :obj_esp,
+                        conclusiones = :concl,
+                        recomendaciones = :recom,
+                        lecciones_aprendidas = :lecc,
+                        incluir_objetivos_especificos = :inc_obj_esp,
+                        incluir_conclusiones = :inc_concl,
+                        incluir_recomendaciones = :inc_recom,
+                        incluir_lecciones_aprendidas = :inc_lecc
+                    WHERE id_informe = :id_inf";
+            $this->conn->prepare($sql)->execute($params);
+            return $texto['id_texto'];
+        }
+
+        $sql = "INSERT INTO informe_textos
+                    (id_informe, introduccion, objetivos_generales, objetivos_especificos,
+                     conclusiones, recomendaciones, lecciones_aprendidas,
+                     incluir_objetivos_especificos, incluir_conclusiones,
+                     incluir_recomendaciones, incluir_lecciones_aprendidas)
+                VALUES
+                    (:id_inf, :intro, :obj_gen, :obj_esp, :concl, :recom, :lecc,
+                     :inc_obj_esp, :inc_concl, :inc_recom, :inc_lecc)";
+        $this->conn->prepare($sql)->execute($params);
+        return $this->conn->lastInsertId();
+    }
+
     public function gestionarObjetivosSemanal($id_texto, $objetivos)
     {
         $this->conn->prepare("DELETE FROM informe_objetivos WHERE id_texto = ?")->execute([$id_texto]);
@@ -554,6 +644,7 @@ class InformeModel
     public function obtenerActividadesSemanales($usuario_id, $lunes, $domingo)
     {
         $sql = "SELECT id.id_detalle, i.fecha_informe, i.titulo_informe, id.titulo_actividad, id.descripcion_actividad,
+                id.descripcion_es_html,
                 (SELECT GROUP_CONCAT(ruta_archivo) FROM informe_fotos WHERE id_detalle = id.id_detalle) as fotos
                 FROM informes i
                 JOIN informe_detalles id ON i.id_informe = id.id_informe

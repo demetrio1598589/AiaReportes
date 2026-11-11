@@ -1,7 +1,9 @@
 <?php
 namespace App\Controller;
 use App\Models\InformeModel;
+use App\Models\InformeVersionModel;
 use App\Models\AsistenciaModel;
+use App\Utils\HtmlSanitizer;
 use PDO;
 
 class InformeController
@@ -51,7 +53,7 @@ class InformeController
             $detalles_db = $this->informeModel->obtenerDetalles($informe['id_informe']);
             foreach ($detalles_db as $det) {
                 $det['fotos'] = $this->informeModel->obtenerFotosPorDetalle($det['id_detalle']);
-                $detalles[] = $det;
+                $detalles[] = $this->prepararDetalle($det);
             }
         }
 
@@ -61,6 +63,11 @@ class InformeController
             'id_informe' => $informe['id_informe'] ?? null,
             'titulo_informe' => $informe['titulo_informe'] ?? '',
             'estado_informe' => $informe['estado_informe'] ?? 'Borrador',
+            'contenido_html' => $informe['contenido_html'] ?? '',
+            'version_actual' => (int) ($informe['version_actual'] ?? 1),
+            'versiones' => !empty($informe['id_informe'])
+                ? $this->obtenerVersionesInforme((int) $informe['id_informe'])
+                : [],
             'detalles' => $detalles,
             'informes_semana' => $informes_semana
         ];
@@ -81,21 +88,40 @@ class InformeController
         $detalles_db = $this->informeModel->obtenerDetalles($informe['id_informe']);
         foreach ($detalles_db as $det) {
             $det['fotos'] = $this->informeModel->obtenerFotosPorDetalle($det['id_detalle']);
-            $detalles[] = $det;
+            $detalles[] = $this->prepararDetalle($det);
         }
 
         return [
             'id_informe' => $informe['id_informe'],
             'titulo_informe' => $informe['titulo_informe'],
             'estado_informe' => $informe['estado_informe'],
+            'contenido_html' => $informe['contenido_html'] ?? '',
+            'version_actual' => (int) ($informe['version_actual'] ?? 1),
+            'versiones' => $this->obtenerVersionesInforme((int) $informe['id_informe']),
             'fecha_informe' => $informe['fecha_informe'],
             'detalles' => $detalles
         ];
     }
 
-    private function obtenerProyectoDesdeAsistencia($id_asistencia)
+    /**
+     * Prepara la descripción de una actividad para el editor y la vista.
+     * Las descripciones nuevas se guardan como HTML sanitizado; las antiguas
+     * se muestran como texto plano conservando sus saltos de línea.
+     */
+    private function prepararDetalle(array $det): array
     {
-        $db = (new \Config\Database())->getConnection();
+        $descripcion = (string) ($det['descripcion_actividad'] ?? '');
+        if (!empty($det['descripcion_es_html'])) {
+            $det['descripcion_editor'] = $descripcion;
+        } else {
+            $det['descripcion_editor'] = nl2br(htmlspecialchars($descripcion, ENT_QUOTES, 'UTF-8'));
+        }
+
+        return $det;
+    }
+
+    private function obtenerProyectoDesdeAsistencia($id_asistencia)
+    {        $db = (new \Config\Database())->getConnection();
 
         $sql = "SELECT id_proyecto FROM asistencias WHERE id_asistencia = ?";
         $stmt = $db->prepare($sql);
@@ -196,26 +222,46 @@ class InformeController
         }
 
         $usuario_id = $_SESSION['user']['id_usuario'] ?? '0';
-        $estado = ($data['accion'] === 'enviar') ? 'Enviado' : 'Borrador';
+        $accion = $data['accion'] ?? 'borrador';
+        $esGuardarVersion = ($accion === 'guardar_version');
 
-        $this->informeModel->actualizarInforme($informe_id, [
-            'estado' => $estado,
-            'titulo' => $data['titulo'] ?? ''
-        ]);
+        $estadoActual = $this->informeModel->obtenerEstadoInforme($informe_id);
+
+        if ($accion === 'enviar') {
+            $estado = 'Enviado';
+        } elseif ($esGuardarVersion) {
+            $estado = $estadoActual ?: 'Borrador';
+        } else {
+            $estado = 'Borrador';
+        }
+
+        $datosInforme = ['estado' => $estado];
+        if (array_key_exists('titulo', $data)) {
+            $datosInforme['titulo'] = $data['titulo'];
+        }
+        $this->informeModel->actualizarInforme($informe_id, $datosInforme);
+
+        // Contenido del editor WYSIWYG: se guarda sanitizado.
+        // El guardado normal no crea versiones.
+        if (array_key_exists('contenido_html', $data)) {
+            $html = HtmlSanitizer::limpiar((string) $data['contenido_html']);
+            $this->informeModel->actualizarContenidoHtml($informe_id, $html);
+        }
 
         $detalles = $data['detalles'] ?? [];
         $ids_presentes = [];
 
         foreach ($detalles as $idx => $det) {
             $titulo = $det['titulo'] ?? '';
-            $desc = $det['descripcion'] ?? '';
+            // La descripción ahora proviene del editor enriquecido de la actividad.
+            $desc = HtmlSanitizer::limpiar((string) ($det['descripcion'] ?? ''));
             $orden = $idx + 1;
 
             if (!empty($det['id_detalle']) && $det['id_detalle'] !== 'new') {
                 $id_detalle = $det['id_detalle'];
-                $this->informeModel->actualizarDetalle($id_detalle, $titulo, $desc, $orden);
+                $this->informeModel->actualizarDetalle($id_detalle, $titulo, $desc, $orden, $desc !== '');
             } else {
-                $id_detalle = $this->informeModel->guardarDetalle($informe_id, $titulo, $desc, $orden);
+                $id_detalle = $this->informeModel->guardarDetalle($informe_id, $titulo, $desc, $orden, $desc !== '');
             }
             $ids_presentes[] = $id_detalle;
 
@@ -249,13 +295,105 @@ class InformeController
         // Eliminar detalles que el usuario borró en la vista
         $this->informeModel->eliminarDetallesNoPresentes($informe_id, $ids_presentes);
 
+        $fecha_informe = $this->obtenerFechaInforme($informe_id);
+
+        if ($esGuardarVersion) {
+            try {
+                $version = $this->guardarVersionManual(
+                    (int) $informe_id,
+                    (int) $usuario_id,
+                    $data['comentario_version'] ?? null
+                );
+                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&version_ok=" . $version['numero']);
+            } catch (\Throwable $e) {
+                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&error=" . urlencode($e->getMessage()));
+            }
+            exit;
+        }
+
         if ($estado === 'Enviado') {
             header("Location: " . BASE_PATH . "index.php?uri=informes/verInformeDiario&id=" . $informe_id);
         } else {
             // Mantener la ventana del informe editado (día correspondiente), no ir al día actual
-            header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($this->obtenerFechaInforme($informe_id)));
+            header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe));
         }
         exit;
+    }
+
+    /**
+     * Crea una versión manual (snapshot inmutable) del informe actual.
+     * No cambia el estado del informe; solo actualiza version_actual y el hash.
+     *
+     * @return array{id_version:int, numero:int, hash:string}
+     */
+    public function guardarVersionManual($idInforme, $idAutor, $comentario = null)
+    {
+        $db = $this->informeModel->getConnection();
+        $versionModel = new InformeVersionModel($db);
+
+        $stmt = $db->prepare("SELECT id_informe, estado_informe FROM informes WHERE id_informe = ? LIMIT 1");
+        $stmt->execute([$idInforme]);
+        $informe = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$informe) {
+            throw new \RuntimeException('El informe no existe.');
+        }
+
+        $db->beginTransaction();
+        try {
+            $contenido = $versionModel->construirContenido((int) $informe['id_informe']);
+            $json = $versionModel->serializar($contenido);
+            $hash = $versionModel->calcularHash($json);
+            $numero = $versionModel->siguienteNumero((int) $informe['id_informe']);
+            $idVersionOrigen = $versionModel->obtenerUltimaVersionId((int) $informe['id_informe']);
+
+            $comentarioLimpio = $comentario !== null ? trim((string) $comentario) : '';
+
+            $idVersion = $versionModel->insertarVersion(
+                (int) $informe['id_informe'],
+                $numero,
+                (int) $idAutor,
+                'Manual',
+                'Autor',
+                InformeVersionModel::estadoVersionParaInforme($informe['estado_informe']),
+                $json,
+                $hash,
+                $comentarioLimpio !== '' ? $comentarioLimpio : null,
+                $idVersionOrigen
+            );
+
+            $db->prepare(
+                "UPDATE informes
+                 SET version_actual = :numero, hash_contenido = :hash
+                 WHERE id_informe = :id"
+            )->execute([
+                ':numero' => $numero,
+                ':hash' => $hash,
+                ':id' => $informe['id_informe'],
+            ]);
+
+            $db->commit();
+
+            return ['id_version' => $idVersion, 'numero' => $numero, 'hash' => $hash];
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Versiones visibles en el editor. Si la tabla aún no existe, devuelve [].
+     */
+    public function obtenerVersionesInforme($idInforme)
+    {
+        try {
+            $modelo = new InformeVersionModel($this->informeModel->getConnection());
+            return $modelo->listarVersiones((int) $idInforme);
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     private function obtenerFechaInforme($informe_id)
@@ -292,22 +430,145 @@ class InformeController
             }
         }
 
+        $secciones = $this->seccionesSemanal($textos ?: [], $objetivos);
+        $incluir = [
+            'objetivos_especificos' => !empty($textos['incluir_objetivos_especificos']),
+            'conclusiones' => !empty($textos['incluir_conclusiones']),
+            'recomendaciones' => !empty($textos['incluir_recomendaciones']),
+            'lecciones_aprendidas' => !empty($textos['incluir_lecciones_aprendidas']),
+        ];
+
         return [
             'informe' => $informe,
             'actividades' => $actividades,
             'textos' => $textos,
             'objetivos' => $objetivos,
+            'secciones' => $secciones,
+            'incluir' => $incluir,
+            'titulo' => (string) ($informe['titulo_informe'] ?? ''),
+            'contenido_html' => $this->componerContenidoSemanal($secciones, $incluir),
+            'version_actual' => (int) ($informe['version_actual'] ?? 1),
+            'versiones' => $informe ? $this->obtenerVersionesInforme((int) $informe['id_informe']) : [],
             'es_editable' => (!$informe || $informe['estado_informe'] === 'Borrador' || $informe['estado_informe'] === 'En Correccion'),
             'rango' => ['inicio' => $lunes, 'fin' => $domingo]
         ];
+    }
+
+    /**
+     * Construye el valor editable de cada sección del informe semanal.
+     * Si el valor histórico es texto plano se convierte a HTML; si ya es HTML
+     * (guardado con el editor) se conserva tal cual.
+     *
+     * @param array<string, mixed> $textos
+     * @param array<int, array<string, mixed>> $objetivos
+     * @return array<string, string>
+     */
+    private function seccionesSemanal(array $textos, array $objetivos): array
+    {
+        $generales = array_values(array_filter($objetivos, static fn($o) => ($o['tipo_objetivo'] ?? '') === 'General'));
+        $especificos = array_values(array_filter($objetivos, static fn($o) => ($o['tipo_objetivo'] ?? '') === 'Especifico'));
+
+        return [
+            'introduccion' => $this->valorSeccionHtml($textos['introduccion'] ?? ''),
+            'objetivos_generales' => $this->valorObjetivosHtml($textos['objetivos_generales'] ?? '', $generales),
+            'objetivos_especificos' => $this->valorObjetivosHtml($textos['objetivos_especificos'] ?? '', $especificos),
+            'conclusiones' => $this->valorSeccionHtml($textos['conclusiones'] ?? ''),
+            'recomendaciones' => $this->valorSeccionHtml($textos['recomendaciones'] ?? ''),
+            'lecciones_aprendidas' => $this->valorSeccionHtml($textos['lecciones_aprendidas'] ?? ''),
+        ];
+    }
+
+    private function pareceHtml(string $valor): bool
+    {
+        return (bool) preg_match('/<(p|br|div|span|h[1-6]|ul|ol|li|strong|em|b|i|u|table|figure|img|blockquote)\b/i', $valor);
+    }
+
+    private function valorSeccionHtml($valor): string
+    {
+        $valor = trim((string) $valor);
+        if ($valor === '') {
+            return '';
+        }
+
+        if ($this->pareceHtml($valor)) {
+            return $valor;
+        }
+
+        return nl2br(htmlspecialchars($valor, ENT_QUOTES, 'UTF-8'));
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $objetivos
+     */
+    private function valorObjetivosHtml($resumen, array $objetivos): string
+    {
+        $resumen = trim((string) $resumen);
+
+        // Si el resumen ya es HTML guardado por el editor, contiene también la lista.
+        if ($resumen !== '' && $this->pareceHtml($resumen)) {
+            return $resumen;
+        }
+
+        $partes = [];
+        if ($resumen !== '') {
+            $partes[] = '<p>' . nl2br(htmlspecialchars($resumen, ENT_QUOTES, 'UTF-8')) . '</p>';
+        }
+
+        if (!empty($objetivos)) {
+            $items = [];
+            foreach ($objetivos as $objetivo) {
+                $items[] = '<li>' . htmlspecialchars((string) ($objetivo['descripcion_objetivo'] ?? ''), ENT_QUOTES, 'UTF-8') . '</li>';
+            }
+            $partes[] = '<ul>' . implode('', $items) . '</ul>';
+        }
+
+        return implode("\n", $partes);
+    }
+
+    /**
+     * Compone el documento HTML que se guarda para versiones e impresión.
+     * La introducción y los objetivos generales siempre forman parte.
+     *
+     * @param array<string, string> $secciones
+     * @param array<string, bool> $incluir
+     */
+    private function componerContenidoSemanal(array $secciones, array $incluir): string
+    {
+        $documento = [];
+        $documento[] = '<h2>Introducción</h2>' . ($secciones['introduccion'] !== '' ? $secciones['introduccion'] : '<p><br></p>');
+        $documento[] = '<h2>Objetivos generales</h2>' . ($secciones['objetivos_generales'] !== '' ? $secciones['objetivos_generales'] : '<p><br></p>');
+
+        $opcionales = [
+            'objetivos_especificos' => 'Objetivos específicos',
+            'conclusiones' => 'Conclusiones',
+            'recomendaciones' => 'Recomendaciones',
+            'lecciones_aprendidas' => 'Lecciones aprendidas',
+        ];
+
+        foreach ($opcionales as $clave => $titulo) {
+            if (empty($incluir[$clave])) {
+                continue;
+            }
+            $contenido = $secciones[$clave] ?? '';
+            $documento[] = '<h2>' . $titulo . '</h2>' . ($contenido !== '' ? $contenido : '<p><br></p>');
+        }
+
+        return implode("\n", $documento);
     }
 
     public function guardarSemanal($post)
     {
         $usuario_id = $_SESSION['user']['id_usuario'];
         $id_informe = !empty($post['id_informe']) ? $post['id_informe'] : null;
-        $estado = $post['estado']; // 'Borrador' o 'Enviado'
+        $accion = $post['accion'] ?? '';
+        $esGuardarVersion = ($accion === 'guardar_version');
+        $estado = $post['estado'] ?? 'Borrador'; // 'Borrador' o 'Enviado'
         $titulo_informe = !empty($post['titulo_informe']) ? $post['titulo_informe'] : "Informe Semanal";
+
+        if ($esGuardarVersion && $id_informe) {
+            // Guardar versión no cambia el estado del informe.
+            $estado = $this->informeModel->obtenerEstadoInforme($id_informe) ?: 'Borrador';
+        }
 
         $db = $this->informeModel->getConnection();
         $db->beginTransaction();
@@ -327,8 +588,13 @@ class InformeController
 
                 if ($existing) {
                     $id_informe = $existing['id_informe'];
-                    $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
-                    $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
+                    if ($esGuardarVersion) {
+                        $sql = "UPDATE informes SET titulo_informe = ? WHERE id_informe = ?";
+                        $db->prepare($sql)->execute([$titulo_informe, $id_informe]);
+                    } else {
+                        $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
+                        $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
+                    }
                 } else {
                     // Obtener proyecto de la última asignación o informe
                     $sqlProy = "SELECT id_proyecto FROM informes WHERE id_usuario = ? ORDER BY id_informe DESC LIMIT 1";
@@ -344,31 +610,104 @@ class InformeController
                     $id_informe = $db->lastInsertId();
                 }
             } else {
-                $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
-                $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
-            }
-
-            // Gestionar Textos usando el nuevo método aislado
-            $id_texto = $this->informeModel->gestionarTextosSemanal($id_informe, $post);
-
-            // Gestionar Objetivos
-            $objetivos = [];
-            if (isset($post['obj_gen_puntos'])) {
-                foreach ($post['obj_gen_puntos'] as $p) {
-                    if (trim($p) !== '') $objetivos[] = ['tipo' => 'General', 'desc' => $p];
+                if ($esGuardarVersion) {
+                    $sql = "UPDATE informes SET titulo_informe = ? WHERE id_informe = ?";
+                    $db->prepare($sql)->execute([$titulo_informe, $id_informe]);
+                } else {
+                    $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
+                    $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
                 }
             }
-            if (isset($post['obj_esp_puntos'])) {
-                foreach ($post['obj_esp_puntos'] as $p) {
-                    if (trim($p) !== '') $objetivos[] = ['tipo' => 'Especifico', 'desc' => $p];
+
+            // Editor por secciones del informe semanal.
+            $camposEditor = [
+                'introduccion' => 'introduccion_html',
+                'objetivos_generales' => 'objetivos_generales_html',
+                'objetivos_especificos' => 'objetivos_especificos_html',
+                'conclusiones' => 'conclusiones_html',
+                'recomendaciones' => 'recomendaciones_html',
+                'lecciones_aprendidas' => 'lecciones_aprendidas_html',
+            ];
+
+            $tieneEditorSecciones = false;
+            foreach ($camposEditor as $campo) {
+                if (array_key_exists($campo, $post)) {
+                    $tieneEditorSecciones = true;
+                    break;
                 }
             }
-            $this->informeModel->gestionarObjetivosSemanal($id_texto, $objetivos);
+
+            if ($tieneEditorSecciones) {
+                $secciones = [];
+                foreach ($camposEditor as $clave => $campo) {
+                    $secciones[$clave] = HtmlSanitizer::limpiar((string) ($post[$campo] ?? ''));
+                }
+
+                $incluir = [
+                    'objetivos_especificos' => !empty($post['incluir_objetivos_especificos']),
+                    'conclusiones' => !empty($post['incluir_conclusiones']),
+                    'recomendaciones' => !empty($post['incluir_recomendaciones']),
+                    'lecciones_aprendidas' => !empty($post['incluir_lecciones_aprendidas']),
+                ];
+
+                $this->informeModel->guardarSeccionesSemanal($id_informe, $secciones, $incluir);
+                $this->informeModel->actualizarContenidoHtml(
+                    $id_informe,
+                    $this->componerContenidoSemanal($secciones, $incluir)
+                );
+            } else {
+                // Compatibilidad con formularios antiguos de documento único.
+                if (array_key_exists('contenido_html', $post)) {
+                    $html = HtmlSanitizer::limpiar((string) $post['contenido_html']);
+                    $this->informeModel->actualizarContenidoHtml($id_informe, $html);
+                }
+
+                $tieneCamposTexto = array_key_exists('introduccion', $post)
+                    || array_key_exists('conclusiones', $post)
+                    || array_key_exists('recomendaciones', $post)
+                    || array_key_exists('lecciones_aprendidas', $post)
+                    || array_key_exists('objetivos_generales_resumen', $post)
+                    || array_key_exists('objetivos_especificos_resumen', $post);
+
+                if ($tieneCamposTexto) {
+                    // Gestionar Textos usando el nuevo método aislado
+                    $id_texto = $this->informeModel->gestionarTextosSemanal($id_informe, $post);
+
+                    // Gestionar Objetivos
+                    $objetivos = [];
+                    if (isset($post['obj_gen_puntos'])) {
+                        foreach ($post['obj_gen_puntos'] as $p) {
+                            if (trim($p) !== '') $objetivos[] = ['tipo' => 'General', 'desc' => $p];
+                        }
+                    }
+                    if (isset($post['obj_esp_puntos'])) {
+                        foreach ($post['obj_esp_puntos'] as $p) {
+                            if (trim($p) !== '') $objetivos[] = ['tipo' => 'Especifico', 'desc' => $p];
+                        }
+                    }
+                    $this->informeModel->gestionarObjetivosSemanal($id_texto, $objetivos);
+                }
+            }
 
             $db->commit();
 
-            // Mantener la ventana de la semana editada (Borrador o Enviado)
             $fecha_redir = !empty($post['fecha_target']) ? $post['fecha_target'] : $fecha_informe;
+
+            if ($esGuardarVersion) {
+                try {
+                    $version = $this->guardarVersionManual(
+                        (int) $id_informe,
+                        (int) $usuario_id,
+                        $post['comentario_version'] ?? null
+                    );
+                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&version_ok=" . $version['numero']);
+                } catch (\Throwable $e) {
+                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()));
+                }
+                exit;
+            }
+
+            // Mantener la ventana de la semana editada (Borrador o Enviado)
             $success = ($estado === 'Enviado') ? 'sent' : 'saved';
             header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&success=" . $success);
             exit;

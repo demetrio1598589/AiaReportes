@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
 $usuario = $_SESSION['user'];
@@ -216,6 +217,16 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
             background: #f9fafb;
         }
 
+        .content .actividades-header {
+            align-items: flex-start;
+            gap: 16px;
+        }
+
+        .content .actividades-header .btn-crear {
+            margin-bottom: 0;
+            white-space: nowrap;
+        }
+
         /* Botón para cámara web de laptop */
         .content .btn-webcam {
             background: #4f46e5;
@@ -347,18 +358,6 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
             cursor: pointer;
         }
 
-        #container-titulo {
-            margin-bottom: 20px;
-        }
-
-        #container-titulo input {
-            width: 100%;
-            padding: 10px;
-            border: 1px solid #d1d5db;
-            border-radius: 6px;
-            font-size: 16px;
-        }
-
         .comprimiendo-text {
             color: #2563eb;
             font-size: 0.9em;
@@ -440,7 +439,9 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                 </div>
             <?php endif; ?>
 
-            <h2>Informe Diario - <?= htmlspecialchars($data['fecha_informe'] ?? date('d/m/Y')) ?></h2>
+            <h2>Informe Diario -
+                <?= htmlspecialchars(FechaHelper::conDiaSemana($data['fecha_informe'] ?? date('Y-m-d'))) ?>
+            </h2>
             <p>Estado: <strong><?= strtoupper($data['estado_informe'] ?? 'BORRADOR') ?></strong></p>
 
             <?php if ($debeMarcarAsistencia): ?>
@@ -459,23 +460,34 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                 <input type="hidden" name="informe_id" value="<?= htmlspecialchars($data['id_informe'] ?? '') ?>">
                 <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
 
-                <div class="form-group" style="margin-bottom: 10px;">
-                    <label style="display:inline-flex; align-items:center; cursor:pointer; font-weight:bold;">
-                        <input type="checkbox" id="toggle-titulo" onchange="toggleTitulo()"
-                            <?= !empty($data['titulo_informe']) ? 'checked' : '' ?> <?= !$esEditable ? 'disabled' : '' ?>
-                            style="margin-right:8px;">
-                        Quiero poner título al informe (Opcional)
-                    </label>
-                </div>
-                <div class="form-group" id="container-titulo"
-                    style="<?= !empty($data['titulo_informe']) ? 'display:block;' : 'display:none;' ?>">
-                    <input type="text" name="titulo" placeholder="Escriba el título del informe..."
-                        value="<?= htmlspecialchars($data['titulo_informe'] ?? '') ?>" <?= !$esEditable ? 'disabled' : '' ?>>
+                <div class="informe-documento">
+                <div class="informe-editor">
+                    <div class="informe-editor-header">
+                        <h3>Contenido del informe</h3>
+                        <span class="version-badge">Versión actual: v<?= max(1, (int) ($data['version_actual'] ?? 1)) ?></span>
+                    </div>
+                    <p class="informe-editor-help">Redacte el contenido con formato: negritas, listas, tablas e imágenes.
+                        El contenido se guarda sanitizado en el servidor.</p>
+
+                    <?php if ($esEditable): ?>
+                        <textarea name="contenido_html" id="contenido_html"
+                            rows="14"><?= htmlspecialchars($data['contenido_html'] ?? '') ?></textarea>
+                    <?php else: ?>
+                        <div class="informe-html"><?= $data['contenido_html'] ?? '' ?></div>
+                    <?php endif; ?>
                 </div>
 
-                <hr style="margin:20px 0;">
-                <h3>Actividades Realizadas</h3>
-                <div class="actividades-wrapper" id="actividades-container">
+                <div class="documento-actividades">
+                    <div class="informe-editor-header actividades-header">
+                        <div>
+                            <h3>Actividades del informe</h3>
+                            <span class="documento-hint">Forman parte del mismo documento. Cada actividad se muestra enmarcada.</span>
+                        </div>
+                        <?php if ($esEditable): ?>
+                            <button type="button" class="btn-crear" onclick="agregarActividad()">➕ Añadir actividad</button>
+                        <?php endif; ?>
+                    </div>
+                    <div class="actividades-wrapper" id="actividades-container">
                     <?php
                     $detalles = $data['detalles'] ?? [];
                     if (empty($detalles) && $esEditable):
@@ -493,8 +505,9 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                             </div>
                             <div class="actividad-campo">
                                 <label>Descripción de la actividad</label>
-                                <textarea name="detalles[0][descripcion]"
-                                    placeholder="Describa detalladamente las actividades realizadas..." rows="4"></textarea>
+                                <textarea class="actividad-editor" id="actividad_editor_0"
+                                    name="detalles[0][descripcion]"
+                                    placeholder="Describa detalladamente las actividades realizadas..."></textarea>
                             </div>
                             <div class="upload-section">
                                 <label>📸 Añadir Fotos <span class="indicator"></span></label>
@@ -528,8 +541,9 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                                 </div>
                                 <div class="actividad-campo">
                                     <label>Descripción de la actividad</label>
-                                    <textarea name="detalles[<?= $idx ?>][descripcion]" <?= !$esEditable ? 'disabled' : '' ?>
-                                        rows="4"><?= htmlspecialchars($det['descripcion_actividad'] ?? '') ?></textarea>
+                                    <textarea class="actividad-editor" id="actividad_editor_<?= $idx ?>"
+                                        name="detalles[<?= $idx ?>][descripcion]"
+                                        <?= !$esEditable ? 'disabled' : '' ?>><?= $det['descripcion_editor'] ?? '' ?></textarea>
                                 </div>
 
                                 <?php if (!empty($det['fotos'])): ?>
@@ -568,14 +582,18 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                         endforeach;
                     endif;
                     ?>
+                    </div>
+                </div>
                 </div>
 
-                <?php if ($esEditable): ?>
-                    <button type="button" class="btn-crear" onclick="agregarActividad()">+ Añadir Otra Actividad</button>
-                    <hr style="margin:20px 0;">
+                <hr style="margin:20px 0;">
 
+                <?php if ($esEditable): ?>
                     <div class="actions">
+                        <input type="hidden" name="comentario_version" id="comentario_version" value="">
                         <button type="submit" name="accion" value="borrador" class="btn-save">Guardar Borrador</button>
+                        <button type="submit" name="accion" value="guardar_version" class="btn-version">Guardar
+                            versión</button>
                         <button type="submit" name="accion" value="enviar" class="btn-send"
                             onclick="return confirm('¿Desea enviar el informe? Ya no podrá editarlo.')">Presentar
                             Informe</button>
@@ -586,6 +604,38 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                 <?php endif; ?>
             </form>
 
+            <div class="version-modal" id="modal-version" role="dialog" aria-modal="true"
+                aria-labelledby="modal-version-titulo">
+                <div class="version-modal-card">
+                    <h3 id="modal-version-titulo">Guardar versión</h3>
+                    <p>Se creará un snapshot inmutable del contenido actual del informe. El guardado normal no crea
+                        versiones.</p>
+                    <label for="comentario_version_modal">Comentario (opcional)</label>
+                    <textarea id="comentario_version_modal" rows="3"
+                        placeholder="Ej: Versión con las observaciones atendidas"></textarea>
+                    <div class="version-modal-actions">
+                        <button type="button" class="btn-version-cancel" id="modal-version-cancelar">Cancelar</button>
+                        <button type="button" class="btn-version" id="modal-version-confirmar">Guardar versión</button>
+                    </div>
+                </div>
+            </div>
+
+            <?php if (isset($_GET['version_ok'])): ?>
+                <div class="aia-alert aia-alert-success" style="margin-top:16px;">
+                    Versión v<?= (int) $_GET['version_ok'] ?> guardada correctamente.
+                </div>
+            <?php elseif (isset($_GET['error'])): ?>
+                <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
+                    <?= htmlspecialchars((string) $_GET['error']) ?>
+                </div>
+            <?php endif; ?>
+
+            <?php
+            $versiones = $data['versiones'] ?? [];
+            $versionActual = $data['version_actual'] ?? 1;
+            require __DIR__ . '/_versionesInforme.php';
+            ?>
+
             <div class="top-navigation-reports" style="margin-top: 30px;">
                 <h3><span class="icon">📅</span> Informes de la semana</h3>
                 <div class="weekly-reports-list">
@@ -595,7 +645,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                                 <div style="display: inline-flex; margin-bottom: 8px;">
                                     <a href="<?= BASE_PATH ?>index.php?uri=informes/verInformeDiario&id=<?= $infSem['id_informe'] ?>"
                                         class="semana-btn" title="Estado: <?= $infSem['estado_informe'] ?>" style="margin-bottom: 0; <?php if($es_sede_central) echo 'border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0;'; ?>">
-                                        Día <?= date('d/m', strtotime($infSem['fecha_informe'])) ?> -
+                                        Día <?= htmlspecialchars(FechaHelper::formatoDiaMesConDia($infSem['fecha_informe'])) ?> -
                                         <?= htmlspecialchars($infSem['estado_informe']) ?>
                                     </a>
                                     <?php if ($es_sede_central): ?>
@@ -637,16 +687,28 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
     <?php require __DIR__ . '/../layout/footer.php'; ?>
 
     <script>
-        function toggleTitulo() {
-            const chk = document.getElementById('toggle-titulo');
-            const container = document.getElementById('container-titulo');
-            if (chk.checked) {
-                container.style.display = 'block';
-            } else {
-                container.style.display = 'none';
-                const input = container.querySelector("input");
-                if (input) input.value = "";
-            }
+        function inicializarEditorActividad(elemento) {
+            if (!window.tinymce || !elemento) return;
+
+            tinymce.init({
+                target: elemento,
+                license_key: 'gpl',
+                height: 240,
+                menubar: false,
+                branding: false,
+                promotion: false,
+                plugins: 'lists link image code autolink',
+                toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | link image | removeformat code',
+                block_formats: 'Párrafo=p; Título 3=h3; Título 4=h4',
+                content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.6; } ul { padding-left: 22px; } img { max-width: 100%; height: auto; }',
+                paste_data_images: false,
+                convert_urls: false,
+                setup: function (editor) {
+                    editor.on('change', function () {
+                        editor.save();
+                    });
+                }
+            });
         }
 
         let counter = document.querySelectorAll('.actividad-bloque').length;
@@ -671,7 +733,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                 </div>
                 <div class="actividad-campo">
                     <label>Descripción de la actividad:</label>
-                    <textarea name="detalles[${idx}][descripcion]" placeholder="Describa detalladamente las actividades realizadas..." rows="4"></textarea>
+                    <textarea class="actividad-editor" id="actividad_editor_${idx}" name="detalles[${idx}][descripcion]" placeholder="Describa detalladamente las actividades realizadas..."></textarea>
                 </div>
                 <div class="upload-section">
                     <label>📸 Añadir Fotos <span class="indicator"></span></label>
@@ -682,6 +744,12 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                 </div>
             `;
             container.appendChild(div);
+
+            const total = container.querySelectorAll('.actividad-bloque').length;
+            const titulo = div.querySelector('.actividad-header h4');
+            if (titulo) titulo.textContent = 'Actividad ' + total;
+
+            inicializarEditorActividad(div.querySelector('textarea.actividad-editor'));
         }
 
         function eliminarActividad(btn) {
@@ -779,7 +847,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                     labelElement.innerHTML = '<span class="comprimiendo-text">(Comprimiendo, espere...)</span>';
                 }
 
-                const submitBtns = document.querySelectorAll('.btn-save, .btn-send');
+                const submitBtns = document.querySelectorAll('.btn-save, .btn-send, .btn-version');
                 submitBtns.forEach(btn => btn.disabled = true);
 
                 for (let i = 0; i < files.length; i++) {
@@ -907,6 +975,121 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
             }, 'image/jpeg', 1.0);
         }
     </script>
+
+    <?php if ($esEditable): ?>
+        <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/vendor/tinymce/tinymce.min.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                if (window.tinymce) {
+                    tinymce.init({
+                        selector: '#contenido_html',
+                        license_key: 'gpl',
+                        height: 420,
+                        menubar: false,
+                        branding: false,
+                        promotion: false,
+                        plugins: 'lists link table image code fullscreen autolink',
+                        toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | alignleft aligncenter alignright | link table image | removeformat code fullscreen',
+                        block_formats: 'Párrafo=p; Título 2=h2; Título 3=h3; Título 4=h4',
+                        content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; } table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #cbd5e1; padding: 6px; } img { max-width: 100%; height: auto; }',
+                        paste_data_images: false,
+                        convert_urls: false,
+                        setup: function (editor) {
+                            editor.on('change', function () {
+                                editor.save();
+                            });
+                        }
+                    });
+
+                    tinymce.init({
+                        selector: 'textarea.actividad-editor',
+                        license_key: 'gpl',
+                        height: 240,
+                        menubar: false,
+                        branding: false,
+                        promotion: false,
+                        plugins: 'lists link image code autolink',
+                        toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | link image | removeformat code',
+                        block_formats: 'Párrafo=p; Título 3=h3; Título 4=h4',
+                        content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.6; } ul { padding-left: 22px; } img { max-width: 100%; height: auto; }',
+                        paste_data_images: false,
+                        convert_urls: false,
+                        setup: function (editor) {
+                            editor.on('change', function () {
+                                editor.save();
+                            });
+                        }
+                    });
+                }
+
+                const form = document.getElementById('form-informe');
+                if (!form) return;
+
+                const btnVersion = form.querySelector('button[value="guardar_version"]');
+                const modal = document.getElementById('modal-version');
+                const modalTexto = document.getElementById('comentario_version_modal');
+                const hiddenComentario = document.getElementById('comentario_version');
+                let versionConfirmada = false;
+
+                function abrirModalVersion() {
+                    if (!modal) return;
+                    modal.classList.add('is-open');
+                    if (modalTexto) {
+                        modalTexto.value = hiddenComentario ? hiddenComentario.value : '';
+                        modalTexto.focus();
+                    }
+                }
+
+                function cerrarModalVersion() {
+                    if (modal) modal.classList.remove('is-open');
+                }
+
+                if (btnVersion) {
+                    btnVersion.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        abrirModalVersion();
+                    });
+                }
+
+                const btnCancelar = document.getElementById('modal-version-cancelar');
+                if (btnCancelar) btnCancelar.addEventListener('click', cerrarModalVersion);
+
+                const btnConfirmar = document.getElementById('modal-version-confirmar');
+                if (btnConfirmar) {
+                    btnConfirmar.addEventListener('click', function () {
+                        if (hiddenComentario) hiddenComentario.value = modalTexto ? modalTexto.value : '';
+                        cerrarModalVersion();
+                        versionConfirmada = true;
+                        form.requestSubmit(btnVersion);
+                    });
+                }
+
+                if (modal) {
+                    modal.addEventListener('click', function (event) {
+                        if (event.target === modal) cerrarModalVersion();
+                    });
+                }
+
+                document.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape') cerrarModalVersion();
+                });
+
+                form.addEventListener('submit', function (event) {
+                    if (window.tinymce) {
+                        tinymce.triggerSave();
+                    }
+
+                    const submitter = event.submitter || document.activeElement;
+                    if (submitter && submitter.value === 'guardar_version' && !versionConfirmada) {
+                        event.preventDefault();
+                        abrirModalVersion();
+                        return;
+                    }
+                    versionConfirmada = false;
+                });
+            });
+        </script>
+    <?php endif; ?>
 </body>
 
 </html>

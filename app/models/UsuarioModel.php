@@ -2,6 +2,8 @@
 namespace App\Models;
 
 require_once __DIR__ . '/../../Config/Database.php';
+require_once __DIR__ . '/EmpresaModel.php';
+require_once __DIR__ . '/AsistenciaModel.php';
 use Config\Database;
 use PDO;
 
@@ -153,6 +155,17 @@ class UsuarioModel {
         $stmt = $this->conn->prepare($sql);
         $stmt->bindParam(':id', $id, PDO::PARAM_INT);
         return $stmt->execute();
+    }
+
+    /**
+     * Indica si el usuario tiene informes. Desde P4 las versiones de informe
+     * son inmutables, por lo que un usuario con informes no debe eliminarse:
+     * debe archivarse para conservar la trazabilidad.
+     */
+    public function tieneInformes(int $id): bool {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM informes WHERE id_usuario = :id");
+        $stmt->execute([':id' => $id]);
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     /**
@@ -440,6 +453,324 @@ WHERE r.nombre_rol != 'Admin'";
         $stmt->bindParam(':id', $id, PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    // ==================================================================
+    // ALTA Y EDICIÓN INTEGRAL (P3)
+    // ==================================================================
+
+    public function getConnection(): PDO
+    {
+        return $this->conn;
+    }
+
+    /**
+     * Devuelve el usuario con todas sus asociaciones para el formulario integral.
+     */
+    public function obtenerIntegral(int $id): ?array
+    {
+        $usuario = $this->obtenerUsuarioPorId($id);
+        if (!$usuario) {
+            return null;
+        }
+
+        // Nunca devolver credenciales al formulario.
+        unset($usuario['password_hash']);
+
+        $stmt = $this->conn->prepare(
+            "SELECT uc.id_cargo, c.nombre_cargo, uc.estado_cargo
+             FROM usuarios_cargos uc
+             INNER JOIN cargos c ON c.id_cargo = uc.id_cargo
+             WHERE uc.id_usuario = :id
+             ORDER BY CASE WHEN uc.estado_cargo = 'Activo' THEN 0 ELSE 1 END, c.nombre_cargo ASC"
+        );
+        $stmt->execute([':id' => $id]);
+        $cargos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmt = $this->conn->prepare(
+            "SELECT ua.id_area, a.nombre_area, ua.es_principal
+             FROM usuarios_areas ua
+             INNER JOIN areas_empresa a ON a.id_area = ua.id_area
+             WHERE ua.id_usuario = :id
+             ORDER BY ua.es_principal DESC, a.nombre_area ASC"
+        );
+        $stmt->execute([':id' => $id]);
+        $areas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmt = $this->conn->prepare(
+            "SELECT uh.id_usuario_horario, uh.id_tipo_horario, th.nombre,
+                    uh.fecha_inicio, uh.fecha_fin, uh.activo
+             FROM usuarios_horarios uh
+             INNER JOIN tipos_horario th ON th.id_tipo_horario = uh.id_tipo_horario
+             WHERE uh.id_usuario = :id
+             ORDER BY uh.activo DESC, uh.fecha_inicio DESC"
+        );
+        $stmt->execute([':id' => $id]);
+        $horarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmt = $this->conn->prepare(
+            "SELECT ap.id_proyecto, p.nombre_proyecto, ap.es_responsable
+             FROM asignaciones_proyecto ap
+             INNER JOIN proyectos p ON p.id_proyecto = ap.id_proyecto
+             WHERE ap.id_usuario = :id
+             ORDER BY p.nombre_proyecto ASC"
+        );
+        $stmt->execute([':id' => $id]);
+        $proyectos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $usuario['cargos'] = $cargos;
+        $usuario['cargo_activo'] = null;
+        foreach ($cargos as $cargo) {
+            if ($cargo['estado_cargo'] === 'Activo') {
+                $usuario['cargo_activo'] = $cargo;
+                break;
+            }
+        }
+
+        $usuario['areas'] = $areas;
+        $usuario['area_principal'] = null;
+        $usuario['areas_secundarias'] = [];
+        foreach ($areas as $area) {
+            if ((int) $area['es_principal'] === 1 && $usuario['area_principal'] === null) {
+                $usuario['area_principal'] = $area;
+            } else {
+                $usuario['areas_secundarias'][] = $area;
+            }
+        }
+
+        $usuario['horarios'] = $horarios;
+        $usuario['horario_activo'] = null;
+        foreach ($horarios as $horario) {
+            if ((int) $horario['activo'] === 1) {
+                $usuario['horario_activo'] = $horario;
+                break;
+            }
+        }
+
+        $usuario['proyectos'] = $proyectos;
+        $usuario['proyecto_actual'] = $proyectos[0] ?? null;
+
+        return $usuario;
+    }
+
+    /**
+     * Crea el usuario y todas sus asociaciones en una sola transacción.
+     *
+     * @throws \Throwable Si falla cualquier paso (rollback completo).
+     */
+    public function crearConAsignaciones(array $data): int
+    {
+        $this->conn->beginTransaction();
+
+        try {
+            $idUsuario = $this->insertarUsuarioCompleto($data);
+            $this->aplicarAsignaciones($idUsuario, $data, true);
+            $this->conn->commit();
+            return $idUsuario;
+        } catch (\Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Actualiza datos y asociaciones del usuario en una sola transacción.
+     * Solo se aplican las asociaciones indicadas; las demás se conservan.
+     *
+     * @throws \Throwable Si falla cualquier paso (rollback completo).
+     */
+    public function actualizarConAsignaciones(int $id, array $data): bool
+    {
+        $this->conn->beginTransaction();
+
+        try {
+            $this->actualizarUsuarioCompleto($id, $data);
+            $this->aplicarAsignaciones($id, $data, false);
+            $this->conn->commit();
+            return true;
+        } catch (\Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    private function insertarUsuarioCompleto(array $data): int
+    {
+        $sql = "INSERT INTO {$this->table}
+                (nombres, apellidos, genero, dni, id_rol, estado, password_hash,
+                 telefono, direccion, correo, profesion, foto_perfil)
+                VALUES
+                (:nombres, :apellidos, :genero, :dni, :id_rol, :estado, :password_hash,
+                 :telefono, :direccion, :correo, :profesion, :foto_perfil)";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindValue(':nombres', $data['nombres']);
+        $stmt->bindValue(':apellidos', $data['apellidos']);
+        $stmt->bindValue(':genero', $data['genero'] ?? 'Sin asignar');
+        $stmt->bindValue(':dni', $data['dni']);
+        $stmt->bindValue(':id_rol', (int) $data['id_rol'], PDO::PARAM_INT);
+        $stmt->bindValue(':estado', $data['estado'] ?? 'Activo');
+        $stmt->bindValue(':password_hash', password_hash($data['password'], PASSWORD_DEFAULT));
+        $stmt->bindValue(':telefono', ($data['telefono'] ?? '') ?: null);
+        $stmt->bindValue(':direccion', ($data['direccion'] ?? '') ?: null);
+        $stmt->bindValue(':correo', ($data['correo'] ?? '') ?: null);
+        $stmt->bindValue(':profesion', ($data['profesion'] ?? '') ?: null);
+        $stmt->bindValue(':foto_perfil', ($data['foto_perfil'] ?? '') ?: 'default_user.png');
+        $stmt->execute();
+
+        return (int) $this->conn->lastInsertId();
+    }
+
+    private function actualizarUsuarioCompleto(int $id, array $data): void
+    {
+        $sql = "UPDATE {$this->table}
+                SET nombres = :nombres,
+                    apellidos = :apellidos,
+                    genero = :genero,
+                    dni = :dni,
+                    id_rol = :id_rol,
+                    estado = :estado,
+                    telefono = :telefono,
+                    direccion = :direccion,
+                    correo = :correo,
+                    profesion = :profesion,
+                    foto_perfil = :foto_perfil";
+
+        if (!empty($data['password'])) {
+            $sql .= ", password_hash = :password_hash";
+        }
+
+        $sql .= " WHERE id_usuario = :id";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindValue(':nombres', $data['nombres']);
+        $stmt->bindValue(':apellidos', $data['apellidos']);
+        $stmt->bindValue(':genero', $data['genero'] ?? 'Sin asignar');
+        $stmt->bindValue(':dni', $data['dni']);
+        $stmt->bindValue(':id_rol', (int) $data['id_rol'], PDO::PARAM_INT);
+        $stmt->bindValue(':estado', $data['estado'] ?? 'Activo');
+        $stmt->bindValue(':telefono', ($data['telefono'] ?? '') ?: null);
+        $stmt->bindValue(':direccion', ($data['direccion'] ?? '') ?: null);
+        $stmt->bindValue(':correo', ($data['correo'] ?? '') ?: null);
+        $stmt->bindValue(':profesion', ($data['profesion'] ?? '') ?: null);
+        $stmt->bindValue(':foto_perfil', ($data['foto_perfil'] ?? '') ?: 'default_user.png');
+
+        if (!empty($data['password'])) {
+            $stmt->bindValue(':password_hash', password_hash($data['password'], PASSWORD_DEFAULT));
+        }
+
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+        $stmt->execute();
+    }
+
+    private function aplicarAsignaciones(int $idUsuario, array $data, bool $esNuevo): void
+    {
+        $empresa = new EmpresaModel($this->conn);
+        $asistencia = new AsistenciaModel($this->conn);
+
+        // --- Cargo ---
+        $idCargo = (int) ($data['id_cargo'] ?? 0);
+        if ($idCargo > 0) {
+            $empresa->asignarUsuarioACargoTx($idUsuario, $idCargo, 'Activo');
+        } elseif (!$esNuevo) {
+            $stmt = $this->conn->prepare(
+                "UPDATE usuarios_cargos SET estado_cargo = 'Inactivo'
+                 WHERE id_usuario = :id AND estado_cargo = 'Activo'"
+            );
+            $stmt->execute([':id' => $idUsuario]);
+        }
+
+        // --- Área principal ---
+        $idArea = (int) ($data['id_area'] ?? 0);
+        if ($idArea > 0) {
+            $empresa->asignarUsuarioAAreaTx($idUsuario, $idArea, 1);
+        } elseif (!$esNuevo) {
+            $stmt = $this->conn->prepare("UPDATE usuarios_areas SET es_principal = 0 WHERE id_usuario = :id");
+            $stmt->execute([':id' => $idUsuario]);
+        }
+
+        // --- Áreas secundarias ---
+        $secundarias = array_map('intval', (array) ($data['areas_secundarias'] ?? []));
+        $secundarias = array_values(array_unique(array_filter($secundarias)));
+        if ($idArea > 0) {
+            $secundarias = array_values(array_diff($secundarias, [$idArea]));
+        }
+
+        if (!$esNuevo) {
+            $sql = "DELETE FROM usuarios_areas WHERE id_usuario = :id AND es_principal = 0";
+            $params = [':id' => $idUsuario];
+            if (!empty($secundarias)) {
+                $placeholders = [];
+                foreach ($secundarias as $index => $area) {
+                    $key = ':area_' . $index;
+                    $placeholders[] = $key;
+                    $params[$key] = $area;
+                }
+                $sql .= " AND id_area NOT IN (" . implode(', ', $placeholders) . ")";
+            }
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute($params);
+        }
+
+        foreach ($secundarias as $areaSecundaria) {
+            $empresa->asignarUsuarioAAreaTx($idUsuario, $areaSecundaria, 0);
+        }
+
+        // --- Horario ---
+        $idHorario = (int) ($data['id_horario'] ?? 0);
+        $aplicarHorario = true;
+        if (!$esNuevo && $idHorario > 0) {
+            $stmt = $this->conn->prepare(
+                "SELECT id_tipo_horario FROM usuarios_horarios
+                 WHERE id_usuario = :id AND activo = 1
+                 ORDER BY fecha_inicio DESC LIMIT 1"
+            );
+            $stmt->execute([':id' => $idUsuario]);
+            $horarioActual = (int) $stmt->fetchColumn();
+            if ($horarioActual === $idHorario) {
+                $aplicarHorario = false;
+            }
+        }
+
+        if ($aplicarHorario) {
+            if ($idHorario > 0) {
+                $asistencia->asignarHorarioProyectoTx($idUsuario, $idHorario, null);
+            } elseif (!$esNuevo) {
+                $stmt = $this->conn->prepare(
+                    "UPDATE usuarios_horarios SET activo = 0, fecha_fin = CURDATE()
+                     WHERE id_usuario = :id AND activo = 1"
+                );
+                $stmt->execute([':id' => $idUsuario]);
+            }
+        }
+
+        // --- Proyecto ---
+        $idProyecto = (int) ($data['id_proyecto'] ?? 0);
+        $proyectoActual = 0;
+        if (!$esNuevo) {
+            $stmt = $this->conn->prepare(
+                "SELECT id_proyecto FROM asignaciones_proyecto WHERE id_usuario = :id LIMIT 1"
+            );
+            $stmt->execute([':id' => $idUsuario]);
+            $proyectoActual = (int) $stmt->fetchColumn();
+        }
+
+        if ($idProyecto !== $proyectoActual) {
+            $stmt = $this->conn->prepare("DELETE FROM asignaciones_proyecto WHERE id_usuario = :id");
+            $stmt->execute([':id' => $idUsuario]);
+
+            if ($idProyecto > 0) {
+                $stmt = $this->conn->prepare(
+                    "INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable)
+                     VALUES (:proyecto, :id, 0)"
+                );
+                $stmt->execute([':proyecto' => $idProyecto, ':id' => $idUsuario]);
+            }
+        }
     }
 }
 ?>

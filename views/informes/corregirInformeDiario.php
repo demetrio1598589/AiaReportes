@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina', 'Empleado', 'Practicante']);
 
@@ -56,7 +57,7 @@ $diarios = $controller->obtenerDiariosPorCorregir($usuario_id);
                         <tbody>
                             <?php foreach ($diarios as $d): ?>
                                 <tr style="border-bottom:1px solid #eee;">
-                                    <td style="padding:12px;"><?= date('d/m/Y', strtotime($d['fecha_target'])) ?></td>
+                                    <td style="padding:12px;"><?= FechaHelper::formatoCortoConDia($d['fecha_target']) ?></td>
                                     <td style="padding:12px; color:#ef4444;">
                                         <strong><?= htmlspecialchars($d['motivo']) ?></strong></td>
                                     <td style="padding:12px;"><?= htmlspecialchars($d['estado']) ?></td>

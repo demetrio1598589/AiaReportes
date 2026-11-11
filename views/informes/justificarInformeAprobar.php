@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Models\InformeModel;
+use App\Utils\FechaHelper;
 
 // Verificar sesión y rol
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Administrador_Oficina']);
@@ -190,12 +191,13 @@ $justificaciones = $informeModel->obtenerJustificacionesPendientes();
                                 </div>
                                 <div style="text-align: right;">
                                     <span class="badge-type"><?= strtoupper($just['tipo_informe'] ?? 'DIARIO') ?></span>
-                                    <div class="just-date"><?= date('d/m/Y H:i', strtotime($just['fecha_solicitud'])) ?></div>
+                                    <div class="just-date"><?= htmlspecialchars(FechaHelper::fechaHoraConDia($just['fecha_solicitud'])) ?></div>
                                 </div>
                             </div>
 
                             <div class="just-body">
-                                <p><strong>Informe de Fecha:</strong> <?= date('d/m/Y', strtotime($just['fecha_informe'])) ?>
+                                <p><strong>Informe de Fecha:</strong>
+                                    <?= htmlspecialchars(FechaHelper::conDiaSemana($just['fecha_informe'])) ?>
                                 </p>
                                 <p><strong>Proyecto:</strong> <?= htmlspecialchars($just['nombre_proyecto']) ?></p>
                                 <p><strong>Motivo:</strong></p>

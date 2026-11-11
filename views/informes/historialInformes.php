@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Administrador_Oficina']);
 $controller = new InformeController();
@@ -264,7 +265,7 @@ $total_pages = ceil($total_records / $limit);
                         <tbody>
                             <?php foreach ($informes as $inf): ?>
                                 <tr>
-                                    <td style="font-weight: 500;"><?= date('d/m/Y', strtotime($inf['fecha_informe'])) ?></td>
+                                    <td style="font-weight: 500;"><?= htmlspecialchars(FechaHelper::formatoCortoConDia($inf['fecha_informe'])) ?></td>
                                     <td>
                                         <div style="font-weight: 700; color: #2d3748;">
                                             <?= htmlspecialchars($inf['nombres'] . ' ' . $inf['apellidos']) ?>

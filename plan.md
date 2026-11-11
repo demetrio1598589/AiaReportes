@@ -5,7 +5,7 @@
 **Stack actual:** Vanilla PHP 8.x, MySQL/MariaDB, Apache, HTML/CSS/JS sin framework.
 **Fecha de elaboración:** 2026-11-10
 **Versión del plan:** 2.0
-**Estado:** propuesta para revisión. No ejecutar cambios hasta aprobación.
+**Estado:** en ejecución por paquetes. P0, P1, P2, P3 y P4 cerrados; P5 implementado con editor por secciones y pendiente de validación del usuario.
 
 **Cambios incorporados en esta versión:**
 
@@ -1021,7 +1021,305 @@ Una fase se considera terminada cuando:
 
 ---
 
-## 8. Próximos pasos sugeridos
+## 8. Paquetes de implementación
+
+El trabajo se ejecuta en paquetes cerrados. Cada paquete termina con verificación técnica, actualización del ESTADO FINAL y aprobación antes de iniciar el siguiente.
+
+| Paquete | Nombre | Depende de | Entregable | Estado |
+|---|---|---|---|---|
+| P0 | Base documental y preparación | — | ESTADO INICIAL y registro de migraciones | Hecho |
+| P1 | Sistema de diseño y layout responsive | P0 | Tokens, componentes base, menú móvil y layout moderno | Hecho |
+| P2 | Fechas con día de la semana | P1 | `FechaHelper` aplicado a informes y listados | Hecho |
+| P3 | Alta y edición integral de usuario | P1 | Vista única con carga de asociaciones y modales de emergencia | Hecho |
+| P4 | Esquema de informes, versiones y observaciones | P3 | Migraciones 001–010 y modelos de datos | Hecho |
+| P5 | Editor WYSIWYG y versiones manuales | P4 | Editor integrado, guardado normal y botón **Guardar versión** | En revisión |
+| P6 | Revisión, observaciones y versiones en interfaz | P5 | Panel del revisor, observaciones y comparador de versiones | Pendiente |
+| P7 | Días sin asistencia y trazabilidad | P6 | Generación retroactiva y expedientes por proyecto/usuario | Pendiente |
+| P8 | Centro de ayuda, auditoría visual y QA final | P7 | Ayuda contextual, auditoría responsive y acta de cierre | Pendiente |
+
+**Estado al 2026-11-10:** P0, P1, P2, P3 y P4 cerrados. P5 implementado y pendiente de validación del usuario. Se ejecutaron las migraciones 001–011 en la base local con respaldo previo, backfill de 458 informes y actualización del dump de reinstalación.
+
+### P0 — Base documental y preparación
+
+Alcance:
+
+- Registrar el ESTADO INICIAL en `docs/comparacion.md`.
+- Crear el registro de migraciones aplicadas en `migrations/README.md`.
+- Definir el protocolo de respaldo previo a cada migración.
+- Confirmar criterios generales de aceptación.
+
+Criterio de cierre:
+
+- `docs/comparacion.md` contiene el ESTADO INICIAL completo.
+- Existe una convención documentada para nombrar y registrar migraciones.
+- No se modificó código funcional ni base de datos en este paquete.
+
+### P1 — Sistema de diseño y layout responsive
+
+Alcance:
+
+- Crear `public/css/design-system.css` con tokens y componentes base.
+- Modernizar `public/css/styles.css` y el layout compartido.
+- Convertir el menú móvil en un panel deslizante que no reste ancho al contenido.
+- Actualizar `views/layout/header.php`, `menu.php` y `footer.php`.
+- Actualizar `public/js/menu.js` para escritorio y móvil.
+- Mantener compatibilidad con las 47 vistas que usan el layout.
+- Agregar arriba del menú un bloque rectangular del ancho del menú con el logo, el texto "Reportes" y enlace al dashboard del usuario.
+
+Criterio de cierre:
+
+- Todas las vistas con layout compartido cargan el sistema de diseño.
+- En móvil el contenido usa el ancho completo.
+- El menú abre y cierra sin romper la navegación.
+- El bloque de marca muestra el logo y el texto "Reportes", y lleva al dashboard del rol.
+- No hay errores de sintaxis ni regresiones visibles en escritorio.
+
+### P2 — Fechas con día de la semana
+
+**Estado:** cerrado el 2026-11-10 tras validación del usuario.
+
+Alcance:
+
+- Crear `app/utils/FechaHelper.php`.
+- Aplicarlo en informes diarios, semanales, listados y PDFs.
+- Mantener `YYYY-MM-DD` en base de datos y filtros.
+
+Criterio de cierre:
+
+- Las fechas visibles muestran el día de la semana.
+- El formato es consistente entre pantalla y PDF.
+- No hay desplazamientos por zona horaria.
+
+Implementación realizada:
+
+- `app/utils/FechaHelper.php` con `conDiaSemana`, `diaSemana`, `diaSemanaMayusculas`, `diaSemanaCorto`, `formatoCortoConDia`, `formatoMedioConDia`, `formatoDiaMesConDia`, `fechaCorta`, `fechaISO` y `fechaHoraConDia`.
+- Fechas de `informes` tratadas como fecha pura en zona `America/Lima`, sin desplazamiento por hora.
+- Aplicado en informes diarios, semanales, listados, correcciones, justificaciones, revisión y PDF semanal.
+- Corregido el texto fijo "Domingo," en `corregirInformeSemanal.php`.
+
+Verificación realizada:
+
+- `php -l` sin errores en `FechaHelper` y en las 12 vistas modificadas.
+- Listados reales verificados a 1366×950: historial, validación, correcciones y reporte semanal.
+- PDF semanal verificado: periodo y agrupación por día con nombre en español.
+- Las fechas cortas usan espacio duro para no partirse en dos líneas dentro de las tablas.
+
+Ajustes de revisión:
+
+- Tarjetas del dashboard ampliadas a un mínimo de 280 px.
+- En pantallas grandes se muestran como máximo 4 tarjetas por fila; la cantidad baja a 3, 2 y 1 de forma progresiva según el ancho.
+- Títulos, descripciones y espaciado interno de las tarjetas aumentaron para mejorar la legibilidad.
+- Verificado a 1600 px (4 columnas), 1200 px (3 columnas) y 800 px (2 columnas).
+
+### P3 — Alta y edición integral de usuario
+
+**Estado:** cerrado el 2026-11-10 tras validación del usuario.
+
+Alcance:
+
+- Migración para claves únicas de `usuarios_areas` y `usuarios_cargos`.
+- Vista `altaUsuario.php` en modo alta y edición.
+- Carga integral de datos y asociaciones.
+- Modales de emergencia para área, cargo, horario y proyecto.
+- Transacción única de alta y edición.
+- Auditoría de cambios.
+
+Criterio de cierre:
+
+- Alta completa en una sola pantalla.
+- Edición con todos los datos precargados.
+- Corrección selectiva sin perder otras asociaciones.
+- Rollback completo ante error.
+
+Implementación realizada:
+
+- `views/adminUsuarios/altaUsuario.php` con bloques de datos personales, cuenta, asignación laboral, resumen en vivo e historial de asociaciones en edición.
+- Modales de emergencia para área, cargo y horario, con validación de duplicados y selección automática del registro creado.
+- Modal de proyecto con nombre, ubicación y tipo de lugar; las coordenadas se registran en 0 y el proyecto queda seleccionado.
+- Generador de contraseña segura de 8 caracteres en alta y edición:
+  - rellena contraseña y confirmación;
+  - permite generar una nueva;
+  - muestra la contraseña generada y permite copiarla al portapapeles.
+- Áreas secundarias dentro de una sección opcional expandible; se abre automáticamente si el usuario ya tiene áreas secundarias o al crear una nueva.
+- Botón de guardado con efecto visual al presionar.
+- `UsuarioController::alta()`, `insertarIntegral` vía `procesarAltaIntegral`, `actualizarIntegral` vía `procesarEdicionIntegral`, `obtenerIntegral` y `crearCatalogoRapido`.
+- `UsuarioModel::obtenerIntegral()`, `crearConAsignaciones()` y `actualizarConAsignaciones()` con una única transacción y conexión PDO compartida.
+- Métodos `EmpresaModel::asignarUsuarioACargoTx()`, `asignarUsuarioAAreaTx()` y `AsistenciaModel::asignarHorarioProyectoTx()` sin transacción interna; los métodos anteriores se conservan como envoltorios.
+- Rutas `adminUsuarios/altaUsuario`, `procesarAltaIntegral`, `procesarEdicionIntegral`, `obtenerUsuarioIntegral` y `crearCatalogoRapido`; `agregarUsuario` redirige a la nueva vista.
+- Accesos actualizados en `crudUsuarios.php` y `gestionUsuarios.php`.
+- Registro de auditoría en `logs/auditoria_usuarios.log` para altas, ediciones y catálogos creados. La auditoría estructurada en base de datos queda para P4.
+- Los índices únicos `(id_usuario, id_cargo)` y `(id_usuario, id_area)` ya existían y no había duplicados; no fue necesaria una migración.
+
+Verificación realizada:
+
+- `php -l` sin errores en controlador, modelos, vista, rutas y vistas actualizadas.
+- Alta real por HTTP con datos personales, rol, cargo, área principal, dos áreas secundarias, horario y proyecto.
+- Edición selectiva real: cambio de cargo y teléfono conservando área, áreas secundarias, horario, proyecto e historial del cargo anterior.
+- Rollback verificado con una asignación inexistente: no quedó usuario parcial ni fotografía huérfana.
+- Validación de DNI/correo duplicado y de contraseña obligatoria en cliente y servidor.
+- Modales verificados: creación de área y horario, reutilización de área existente y selección automática.
+- Carga de fotografía verificada (JPG/PNG/WEBP, máximo 2 MB) y limpieza ante rollback.
+- Regresión verificada de login, POST directo al controlador antiguo y métodos de asignación individuales.
+- Revisión visual a 1366×2300 y 500×2000; sin desbordes horizontales ni errores de consola.
+- Generador verificado en alta y edición: 8 caracteres, ambos campos iguales, vista previa visible, regeneración y copia.
+- Creación rápida de proyecto verificada por HTTP y por la interfaz: se crea, se selecciona y se reutiliza si el nombre ya existe.
+- Alta real con contraseña generada verificada de extremo a extremo; el hash guardado valida la contraseña mostrada.
+- Sección opcional de áreas secundarias verificada cerrada por defecto y expandible; sin errores de consola.
+
+### P4 — Esquema de informes, versiones y observaciones
+
+**Estado:** cerrado el 2026-11-10 tras validación del usuario.
+
+Alcance:
+
+- Migraciones 001–010 según `plan.md`.
+- Tablas de versiones, observaciones, eventos, historial y cambios.
+- Vistas SQL de seguimiento y cumplimiento.
+- Backfill de la versión inicial de informes existentes.
+
+Criterio de cierre:
+
+- Todo informe existente tiene versión inicial.
+- Las FKs e índices quedan validados.
+- Las consultas de control no reportan duplicados ni huérfanos.
+
+Implementación realizada:
+
+- Migraciones `001` a `010` en `migrations/`, ejecutadas en la base local con respaldo previo:
+  - `001`: estados ampliados y columnas de contenido HTML, versión, revisor, área, fechas, hash y origen.
+  - `002`: índices de estado, proyecto/fecha y usuario/fecha.
+  - `003`: FKs de revisor actual y área.
+  - `004` a `009`: tablas `informe_versiones`, `informe_observaciones`, `informe_observacion_eventos`, `informe_historial_estados`, `informe_cambios` e `informe_adjuntos`.
+  - `010`: vistas `vw_informes_revision`, `vw_observaciones_seguimiento`, `vw_cumplimiento_observaciones` y `vw_versiones_informe`.
+- `app/models/InformeVersionModel.php` construye el snapshot completo (cabecera, textos, objetivos, actividades y fotos), lo serializa y calcula el hash SHA-256; también inserta versiones y registra historial de estados.
+- `migrations/backfill_versiones_iniciales.php` crea la versión 1 de cada informe existente de forma idempotente y transaccional, y registra su estado inicial en el historial.
+- `UsuarioModel::tieneInformes()` y el controlador impiden eliminar usuarios con informes; se sugiere archivarlos para conservar la trazabilidad de las versiones.
+- `migrations/migration.php` ejecuta las migraciones pendientes y los scripts de datos, y registra cada aplicación en `schema_migrations` para que sean idempotentes. Incluye `--status`, `--dry-run`, `--baseline`, `--force` y `--no-data`.
+- `aiaingen_appusers.sql` se actualizó con el esquema completo de P4 y la tabla `schema_migrations`, de modo que una reinstalación queda lista y solo requiere ejecutar el backfill.
+- `Config/Database.php` admite variables de entorno opcionales (`AIA_DB_HOST`, `AIA_DB_NAME`, `AIA_DB_USER`, `AIA_DB_PASS`) para probar migraciones en bases alternas sin editar el código.
+- Registro completo de migraciones y respaldo documentado en `migrations/README.md`.
+
+Verificación realizada:
+
+- Respaldo previo generado con `mysqldump --single-transaction --routines --triggers`.
+- Backfill: 458 informes, 458 versiones iniciales y 458 registros de historial.
+- Controles de integridad: 0 informes sin versión, 0 versiones duplicadas, 0 versiones huérfanas, 0 inconsistencias de `version_actual`, 0 hashes inválidos.
+- Hash SHA-256 recalculado en las 458 versiones: 0 diferencias; JSON decodificable y con estructura completa en todas.
+- Las 377 actividades de la base están presentes en los snapshots (377 en JSON).
+- Vistas operativas: 194 informes en revisión, 0 observaciones, 458 filas de cumplimiento y 458 versiones.
+- FKs de las siete tablas nuevas y de `informes` verificadas en `information_schema`; índices de `informes` verificados.
+- Regresión visual y funcional: dashboard, gestión de informes, visor de informe diario, listado de usuarios y edición integral sin errores de consola.
+- `php -l` sin errores en `InformeVersionModel`, backfill, controlador y modelo de usuarios.
+- `migration.php --status` lista las 10 migraciones y, en la base local ya migrada, se usó `--baseline` para registrarlas sin reejecutarlas.
+- Prueba completa en base limpia: se importó el dump original sin P4 y `migration.php` aplicó las 10 migraciones y creó 456 versiones más 456 registros de historial; una segunda ejecución reportó 0 migraciones y 0 versiones nuevas.
+- El dump actualizado se importó en una base de prueba: 26 tablas, 4 vistas, las columnas y FKs nuevas presentes, y 10 registros en `schema_migrations`.
+
+### P5 — Editor WYSIWYG y versiones manuales
+
+**Estado:** implementado el 2026-11-10 con editor por secciones y actividades enriquecidas; pendiente de validación del usuario.
+
+Alcance:
+
+- Integrar el editor elegido.
+- Sanitizar HTML en servidor.
+- Guardado normal sin crear versión.
+- Botón **Guardar versión** con snapshot manual.
+- Informe semanal: introducción y objetivos generales siempre visibles; checks para objetivos específicos, conclusiones, recomendaciones y lecciones aprendidas; título al final.
+- Informe diario: sin título opcional y con **Añadir actividad** dentro del editor, cada actividad enmarcada con descripción enriquecida.
+
+Implementación realizada:
+
+- **TinyMCE 7.9.3 autohospedado** en `public/vendor/tinymce`, licencia GPL, sin CDN ni build.
+- **Sanitización:** `app/utils/HtmlSanitizer.php` aplica listas blancas de etiquetas, atributos, estilos y esquemas de URL; elimina `script`, `iframe`, `svg`, eventos `on*` y `javascript:`.
+- **Informe semanal por secciones:** editores TinyMCE independientes para introducción, objetivos generales, objetivos específicos, conclusiones, recomendaciones y lecciones aprendidas. La introducción y los objetivos generales siempre se incluyen; las otras cuatro tienen un check **Incluir en el informe** que se guarda en `informe_textos`.
+- **Documento semanal compuesto:** al guardar se compone `contenido_html` con las secciones incluidas, sanitizado para versiones e impresión. El título queda fuera del contenido y se imprime como última sección separada.
+- **Impresión semanal:** renderiza introducción, objetivos generales, secciones incluidas, actividades diarias y el título al final.
+- **Informe diario sin título opcional:** se retiraron el check y el campo de título de `informeDiario.php` y de `editarInformeDiarioDeLaSemana.php`.
+- **Actividades del diario:** el botón **➕ Añadir actividad** vive en el encabezado de la sección y crea bloques enmarcados con título, descripción y fotos. Cada descripción usa TinyMCE y se guarda como HTML sanitizado con la bandera `descripcion_es_html`; las descripciones históricas en texto plano se convierten a HTML solo para el editor y se siguen mostrando como texto cuando la bandera es 0.
+- **Render enriquecido:** `verInformeDiario.php`, `validarInforme.php`, `informeSemanal.php` y `informeSemanalImprimir.php` muestran las descripciones HTML cuando corresponde.
+- **Guardado normal:** guarda el HTML sanitizado y no crea versiones.
+- **Guardar versión:** botón con modal propio (comentario opcional), snapshot inmutable `Manual`/`Autor`, hash SHA-256 y actualización de `version_actual`. El snapshot incluye los flags de secciones y la bandera `descripcion_es_html` de cada actividad.
+- **Panel de versiones:** lista número, tipo, autor, fecha, comentario y estado; disponible en el informe diario y en el semanal.
+- **Migración `011_add_campos_editor_secciones.sql`:** agrega los cuatro flags de inclusión a `informe_textos` y `descripcion_es_html` a `informe_detalles`; el backfill conserva visibles las secciones que ya tenían contenido y se replica en el dump de reinstalación.
+
+Verificación realizada:
+
+- **Semanal:** guardado de borrador con seis secciones, cuatro flags y título; `contenido_html` solo con secciones incluidas; **Guardar versión** creó la v1 `Manual` con snapshot completo; impresión con secciones incluidas, actividades y título final.
+- **Diario:** sin título opcional; **➕ Añadir actividad** creó un bloque con TinyMCE; el guardado almacenó la descripción HTML con bandera 1; el visor mostró el formato; **Guardar versión** creó la v2 con la actividad en el snapshot.
+- **Edición especial de la semana:** sin título opcional, con **Añadir actividad** y editores por actividad.
+- **Impresión semanal:** las actividades enriquecidas renderizaron negritas y listas.
+- **Sanitizador:** `<script>`, `<iframe>`, `onclick` y `javascript:` eliminados; se conservó el texto y el enlace seguro.
+- `php -l` sin errores en controlador, modelos y vistas modificadas; sin errores de consola en las vistas probadas.
+- La migración `011` se aplicó localmente y el dump se importó en una base temporal con las columnas y la fila de `schema_migrations`; la base temporal se eliminó.
+- Los datos temporales de prueba se eliminaron y la base quedó con 459 informes, 458 versiones y 377 actividades; el informe 458 se restauró a `version_actual = 1`.
+
+Criterio de cierre:
+
+- El informe se edita y guarda con formato.
+- El guardado normal no crea versiones.
+- El botón **Guardar versión** crea un snapshot consultable.
+- El informe semanal respeta las secciones marcadas y el título final.
+- El informe diario permite agregar y editar actividades con formato enriquecido.
+
+### P6 — Revisión, observaciones y versiones en interfaz
+
+Alcance:
+
+- Panel del revisor con observaciones por sección.
+- Versión oficial generada al guardar observaciones.
+- Consulta de versiones anteriores.
+- Comparador y estado de subsanación.
+- Bloqueo de aprobación con observaciones pendientes.
+
+Criterio de cierre:
+
+- El revisor registra observaciones y ve versiones previas.
+- El redactor ve observaciones y las marca como subsanadas.
+- La aprobación exige observaciones cerradas.
+
+### P7 — Días sin asistencia y trazabilidad
+
+Alcance:
+
+- Botón **Generar informe de este día**.
+- Modal con fecha, proyecto y motivo.
+- Validaciones de fecha, duplicados y rango.
+- Auditoría del origen.
+- Vistas por proyecto, usuario y periodo.
+
+Criterio de cierre:
+
+- Un día pasado sin asistencia permite generar el informe.
+- No se duplica ni se generan fechas futuras.
+- El origen y el motivo quedan auditados.
+
+### P8 — Centro de ayuda, auditoría visual y QA final
+
+Alcance:
+
+- Guías contextuales por rol.
+- Auditoría visual completa en todos los breakpoints.
+- Corrección de inconsistencias.
+- Pruebas funcionales, de regresión y usabilidad.
+- Actualización final de `docs/comparacion.md`.
+
+Criterio de cierre:
+
+- Todas las vistas son consistentes en escritorio, tablet y móvil.
+- No hay regresiones en login, asistencia, informes ni perfil.
+- El acta de cierre queda registrada.
+
+### Reglas de avance entre paquetes
+
+1. No iniciar un paquete sin cerrar el anterior.
+2. Verificar sintaxis PHP de cada archivo modificado.
+3. Ejecutar las pruebas del paquete y registrar evidencia.
+4. Actualizar el ESTADO FINAL en `docs/comparacion.md`.
+5. No declarar un paquete terminado sin validación del usuario.
+
+---
+
+## 9. Próximos pasos sugeridos
 
 1. Revisar y aprobar este plan.
 2. Completar el ESTADO INICIAL en `docs/comparacion.md`.

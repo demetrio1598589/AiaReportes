@@ -144,64 +144,134 @@ class EmpresaModel
 
     // --- ASIGNACIONES ---
 
+    public function getConnection(): PDO
+    {
+        return $this->conn;
+    }
+
+    /**
+     * Asignación de cargo con transacción propia (compatibilidad con vistas existentes).
+     */
     public function asignarUsuarioACargo($id_usuario, $id_cargo, $usuarioEstadoCargo = 'Activo')
     {
         try {
             $this->conn->beginTransaction();
-
-            // Si el nuevo estado es 'Activo', ponemos en 'Inactivo' cualquier otro cargo que tenga el usuario
-            if ($usuarioEstadoCargo === 'Activo') {
-                $sqlDeactivate = "UPDATE usuarios_cargos SET estado_cargo = 'Inactivo' WHERE id_usuario = :user";
-                $stmtDeactivate = $this->conn->prepare($sqlDeactivate);
-                $stmtDeactivate->execute([':user' => $id_usuario]);
-            }
-
-            // Insertar o actualizar el cargo específico
-            $sql = "INSERT INTO usuarios_cargos (id_usuario, id_cargo, estado_cargo) 
-                    VALUES (:user, :cargo, :estado) 
-                    ON DUPLICATE KEY UPDATE id_cargo = :cargo, estado_cargo = :estado";
-            $stmt = $this->conn->prepare($sql);
-            $result = $stmt->execute([
-                ':user' => $id_usuario, 
-                ':cargo' => $id_cargo,
-                ':estado' => $usuarioEstadoCargo
-            ]);
-
+            $this->asignarUsuarioACargoTx($id_usuario, $id_cargo, $usuarioEstadoCargo);
             $this->conn->commit();
-            return $result;
-        } catch (\Exception $e) {
-            $this->conn->rollBack();
+            return true;
+        } catch (\Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            error_log('Error en asignarUsuarioACargo: ' . $e->getMessage());
             return false;
         }
     }
 
+    /**
+     * Asignación de cargo sin transacción interna.
+     * Debe invocarse dentro de una transacción orquestada por el llamador.
+     */
+    public function asignarUsuarioACargoTx($id_usuario, $id_cargo, $usuarioEstadoCargo = 'Activo'): bool
+    {
+        // Si el nuevo estado es 'Activo', ponemos en 'Inactivo' cualquier otro cargo del usuario.
+        if ($usuarioEstadoCargo === 'Activo') {
+            $stmtDeactivate = $this->conn->prepare(
+                "UPDATE usuarios_cargos SET estado_cargo = 'Inactivo' WHERE id_usuario = :user"
+            );
+            $stmtDeactivate->execute([':user' => $id_usuario]);
+        }
+
+        $sql = "INSERT INTO usuarios_cargos (id_usuario, id_cargo, estado_cargo) 
+                VALUES (:user, :cargo, :estado) 
+                ON DUPLICATE KEY UPDATE id_cargo = :cargo, estado_cargo = :estado";
+        $stmt = $this->conn->prepare($sql);
+        return $stmt->execute([
+            ':user' => $id_usuario,
+            ':cargo' => $id_cargo,
+            ':estado' => $usuarioEstadoCargo
+        ]);
+    }
+
+    /**
+     * Asignación de área con transacción propia (compatibilidad con vistas existentes).
+     */
     public function asignarUsuarioAArea($id_usuario, $id_area, $es_principal = 1)
     {
         try {
             $this->conn->beginTransaction();
-
-            // Si es principal, primero quitar principal de otros
-            if ($es_principal) {
-                $stmt = $this->conn->prepare("UPDATE usuarios_areas SET es_principal = 0 WHERE id_usuario = ?");
-                $stmt->execute([$id_usuario]);
-            }
-
-            $sql = "INSERT INTO usuarios_areas (id_usuario, id_area, es_principal) 
-                    VALUES (:user, :area, :principal) 
-                    ON DUPLICATE KEY UPDATE id_area = :area, es_principal = :principal";
-            $stmt = $this->conn->prepare($sql);
-            $result = $stmt->execute([
-                ':user' => $id_usuario, 
-                ':area' => $id_area, 
-                ':principal' => $es_principal
-            ]);
-
+            $this->asignarUsuarioAAreaTx($id_usuario, $id_area, $es_principal);
             $this->conn->commit();
-            return $result;
-        } catch (\Exception $e) {
-            $this->conn->rollBack();
+            return true;
+        } catch (\Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            error_log('Error en asignarUsuarioAArea: ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Asignación de área sin transacción interna.
+     * Debe invocarse dentro de una transacción orquestada por el llamador.
+     */
+    public function asignarUsuarioAAreaTx($id_usuario, $id_area, $es_principal = 0): bool
+    {
+        if ($es_principal) {
+            $stmt = $this->conn->prepare("UPDATE usuarios_areas SET es_principal = 0 WHERE id_usuario = ?");
+            $stmt->execute([$id_usuario]);
+        }
+
+        $sql = "INSERT INTO usuarios_areas (id_usuario, id_area, es_principal) 
+                VALUES (:user, :area, :principal) 
+                ON DUPLICATE KEY UPDATE id_area = :area, es_principal = :principal";
+        $stmt = $this->conn->prepare($sql);
+        return $stmt->execute([
+            ':user' => $id_usuario,
+            ':area' => $id_area,
+            ':principal' => $es_principal
+        ]);
+    }
+
+    // --- CATÁLOGOS RÁPIDOS (alta unificada de usuario) ---
+
+    public function buscarCargoPorNombre(string $nombre): ?array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT * FROM cargos WHERE LOWER(TRIM(nombre_cargo)) = LOWER(TRIM(?)) LIMIT 1"
+        );
+        $stmt->execute([$nombre]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    public function crearCargoYDevolverId(string $nombre, ?string $descripcion): int
+    {
+        $stmt = $this->conn->prepare(
+            "INSERT INTO cargos (nombre_cargo, descripcion_cargo) VALUES (:nombre, :descripcion)"
+        );
+        $stmt->execute([':nombre' => $nombre, ':descripcion' => $descripcion]);
+        return (int) $this->conn->lastInsertId();
+    }
+
+    public function buscarAreaPorNombre(string $nombre): ?array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT * FROM areas_empresa WHERE LOWER(TRIM(nombre_area)) = LOWER(TRIM(?)) LIMIT 1"
+        );
+        $stmt->execute([$nombre]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    public function crearAreaYDevolverId(string $nombre, ?string $descripcion): int
+    {
+        $stmt = $this->conn->prepare(
+            "INSERT INTO areas_empresa (nombre_area, descripcion_area_empresa) VALUES (:nombre, :descripcion)"
+        );
+        $stmt->execute([':nombre' => $nombre, ':descripcion' => $descripcion]);
+        return (int) $this->conn->lastInsertId();
     }
 
     public function getUsuariosConCargos()

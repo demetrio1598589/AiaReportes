@@ -106,3 +106,74 @@
         width: 56px;
     }
 }
+
+/* ============================================================
+   P1 - Ajustes modernos del pie de página
+   ============================================================ */
+
+.app-footer {
+    background: linear-gradient(180deg, #071a55 0%, #030083 100%);
+    font-family: var(--aia-font);
+    margin-top: var(--aia-space-6);
+    padding: 18px 0 12px;
+}
+
+.footer-inner {
+    width: min(98%, var(--aia-container-max));
+    padding: 12px 16px 8px;
+}
+
+.footer-grid {
+    gap: var(--aia-space-5);
+    margin-bottom: 14px;
+}
+
+.footer-logo-img {
+    width: 120px;
+    border-radius: var(--aia-radius-md);
+    box-shadow: var(--aia-shadow-sm);
+}
+
+.footer-social h4 {
+    font-size: 0.85rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.footer-slogan p {
+    max-width: 320px;
+    font-size: var(--aia-text-sm);
+    line-height: 1.6;
+}
+
+.social-link {
+    width: 38px;
+    height: 38px;
+    transition: transform var(--aia-transition), background var(--aia-transition),
+        box-shadow var(--aia-transition);
+}
+
+.social-link:hover,
+.social-link:focus {
+    transform: translateY(-2px) scale(1.05);
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow: var(--aia-shadow-sm);
+}
+
+.footer-bottom p {
+    font-size: 0.8rem;
+}
+
+@media (max-width: 860px) {
+    .footer-grid {
+        gap: var(--aia-space-4);
+    }
+
+    .footer-logo-img {
+        width: 64px;
+    }
+
+    .footer-slogan p {
+        max-width: none;
+    }
+}

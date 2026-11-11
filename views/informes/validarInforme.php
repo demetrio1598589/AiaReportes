@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
+use App\Utils\FechaHelper;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Administrador_Oficina']);
 
@@ -311,7 +312,7 @@ if ($id_viendo) {
                             <tbody>
                                 <?php foreach ($informes as $inf): ?>
                                     <tr>
-                                        <td><?= date('d/m/Y', strtotime($inf['fecha_informe'])) ?></td>
+                                        <td><?= htmlspecialchars(FechaHelper::formatoCortoConDia($inf['fecha_informe'])) ?></td>
                                         <td><?= htmlspecialchars($inf['nombres'] . ' ' . $inf['apellidos']) ?> (DNI:
                                             <?= htmlspecialchars($inf['dni']) ?>)
                                         </td>
@@ -370,7 +371,8 @@ if ($id_viendo) {
                         <div class="info-grid">
                             <div><strong>Usuario:</strong>
                                 <?= htmlspecialchars($informe['nombres'] . ' ' . $informe['apellidos']) ?></div>
-                            <div><strong>Fecha de Informe:</strong> <?= date('d/m/Y', strtotime($informe['fecha_informe'])) ?>
+                            <div><strong>Fecha de Informe:</strong>
+                                <?= htmlspecialchars(FechaHelper::conDiaSemana($informe['fecha_informe'])) ?>
                             </div>
                             <div><strong>Título:</strong> <?= htmlspecialchars($informe['titulo_informe']) ?></div>
                         </div>
@@ -384,8 +386,11 @@ if ($id_viendo) {
                                     <h4 style="margin-top:0; color:#374151;">
                                         <?= ($idx + 1) . ". " . htmlspecialchars($d['titulo_actividad']) ?>
                                     </h4>
-                                    <p style="white-space: pre-wrap; color:#555;"><?= htmlspecialchars($d['descripcion_actividad']) ?>
-                                    </p>
+                                    <?php if (!empty($d['descripcion_es_html'])): ?>
+                                        <div class="informe-html"><?= $d['descripcion_actividad'] ?></div>
+                                    <?php else: ?>
+                                        <p style="white-space: pre-wrap; color:#555;"><?= htmlspecialchars($d['descripcion_actividad']) ?></p>
+                                    <?php endif; ?>
 
                                     <?php if (!empty($d['fotos'])): ?>
                                         <div class="fotos-grid">

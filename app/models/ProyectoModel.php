@@ -76,6 +76,44 @@ class ProyectoModel {
         $stmt = $this->db->prepare($sql);
         return $stmt->execute($data);
     }
+
+    /**
+     * Busca un proyecto por nombre sin distinguir mayúsculas.
+     */
+    public function buscarPorNombre($nombre)
+    {
+        $sql = "SELECT * FROM proyectos WHERE LOWER(nombre_proyecto) = LOWER(:nombre) LIMIT 1";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':nombre' => trim((string) $nombre)]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Crea un proyecto mínimo desde el alta integral y devuelve su ID.
+     * Las coordenadas quedan en 0 porque el alta rápida no las solicita.
+     */
+    public function crearRapidoYDevolverId($nombre, $ubicacion = null, $tipoLugar = 'Obra')
+    {
+        $tiposValidos = ['Obra', 'Oficina', 'Remoto'];
+        if (!in_array($tipoLugar, $tiposValidos, true)) {
+            $tipoLugar = 'Obra';
+        }
+
+        $sql = "INSERT INTO proyectos
+                    (nombre_proyecto, ubicacion_nombre, latitud_centro, longitud_centro,
+                     radio_permitido_metros, tipo_lugar, estado_proyecto)
+                VALUES (:nombre, :ubicacion, 0, 0, 100, :tipo_lugar, 'Activo')";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':nombre' => trim((string) $nombre),
+            ':ubicacion' => $ubicacion !== null && trim((string) $ubicacion) !== ''
+                ? trim((string) $ubicacion)
+                : null,
+            ':tipo_lugar' => $tipoLugar,
+        ]);
+
+        return (int) $this->db->lastInsertId();
+    }
     
     // Actualizar proyecto
     public function update($id, $data) {

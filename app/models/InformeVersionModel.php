@@ -1,0 +1,282 @@
+<?php
+
+namespace App\Models;
+
+require_once __DIR__ . '/../../Config/Database.php';
+
+use Config\Database;
+use PDO;
+use RuntimeException;
+
+/**
+ * Construye y persiste snapshots de informes (P4).
+ *
+ * El snapshot reúne la cabecera, los textos, los objetivos y las actividades
+ * con sus fotos. La versión inicial de los informes existentes se genera con
+ * el script migrations/backfill_versiones_iniciales.php.
+ */
+class InformeVersionModel
+{
+    private $conn;
+
+    public function __construct(?PDO $db = null)
+    {
+        date_default_timezone_set('America/Lima');
+        $this->conn = $db ?: (new Database())->getConnection();
+    }
+
+    /**
+     * Devuelve la estructura que se almacena en informe_versiones.contenido_json.
+     */
+    public function construirContenido(int $idInforme): array
+    {
+        $sql = "SELECT i.*, p.nombre_proyecto, a.nombre_area
+                FROM informes i
+                LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
+                LEFT JOIN areas_empresa a ON a.id_area = i.id_area
+                WHERE i.id_informe = :id
+                LIMIT 1";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':id' => $idInforme]);
+        $informe = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$informe) {
+            throw new RuntimeException('No existe el informe ' . $idInforme . '.');
+        }
+
+        $stmt = $this->conn->prepare("SELECT * FROM informe_textos WHERE id_informe = :id ORDER BY id_texto ASC LIMIT 1");
+        $stmt->execute([':id' => $idInforme]);
+        $textos = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        $objetivos = [];
+        if (!empty($textos['id_texto'])) {
+            $stmt = $this->conn->prepare("SELECT * FROM informe_objetivos WHERE id_texto = :id_texto ORDER BY id_objetivo ASC");
+            $stmt->execute([':id_texto' => (int) $textos['id_texto']]);
+            $objetivos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        $objetivosGenerales = [];
+        $objetivosEspecificos = [];
+        foreach ($objetivos as $objetivo) {
+            $descripcion = (string) ($objetivo['descripcion_objetivo'] ?? '');
+            if (($objetivo['tipo_objetivo'] ?? '') === 'General') {
+                $objetivosGenerales[] = $descripcion;
+            } else {
+                $objetivosEspecificos[] = $descripcion;
+            }
+        }
+
+        $stmt = $this->conn->prepare("SELECT * FROM informe_detalles WHERE id_informe = :id ORDER BY orden ASC, id_detalle ASC");
+        $stmt->execute([':id' => $idInforme]);
+        $detalles = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmtFotos = $this->conn->prepare("SELECT ruta_archivo, comentario FROM informe_fotos WHERE id_detalle = :id_detalle ORDER BY id_foto ASC");
+        $actividades = [];
+        foreach ($detalles as $detalle) {
+            $stmtFotos->execute([':id_detalle' => (int) $detalle['id_detalle']]);
+            $fotos = [];
+            foreach ($stmtFotos->fetchAll(PDO::FETCH_ASSOC) as $foto) {
+                $fotos[] = [
+                    'ruta' => (string) ($foto['ruta_archivo'] ?? ''),
+                    'comentario' => $foto['comentario'] !== null ? (string) $foto['comentario'] : null,
+                ];
+            }
+
+            $actividades[] = [
+                'id_detalle' => (int) $detalle['id_detalle'],
+                'titulo' => $detalle['titulo_actividad'] !== null ? (string) $detalle['titulo_actividad'] : null,
+                'descripcion' => $detalle['descripcion_actividad'] !== null ? (string) $detalle['descripcion_actividad'] : null,
+                'descripcion_es_html' => (int) ($detalle['descripcion_es_html'] ?? 0),
+                'orden' => (int) ($detalle['orden'] ?? 1),
+                'fotos' => $fotos,
+            ];
+        }
+
+        return [
+            'meta' => [
+                'id_informe' => (int) $informe['id_informe'],
+                'tipo_informe' => $informe['tipo_informe'] ?? null,
+                'id_asistencia' => $informe['id_asistencia'] !== null ? (int) $informe['id_asistencia'] : null,
+                'id_proyecto' => (int) $informe['id_proyecto'],
+                'nombre_proyecto' => $informe['nombre_proyecto'] ?? null,
+                'fecha_informe' => $informe['fecha_informe'] ?? null,
+                'id_area' => $informe['id_area'] !== null ? (int) $informe['id_area'] : null,
+                'nombre_area' => $informe['nombre_area'] ?? null,
+                'estado_informe' => $informe['estado_informe'] ?? null,
+                'origen_informe' => $informe['origen_informe'] ?? 'Normal',
+            ],
+            'titulo' => $informe['titulo_informe'] !== null ? (string) $informe['titulo_informe'] : null,
+            'contenido_html' => $informe['contenido_html'] !== null ? (string) $informe['contenido_html'] : null,
+            'textos' => [
+                'introduccion' => $textos['introduccion'] ?? null,
+                'objetivos_generales' => $textos['objetivos_generales'] ?? null,
+                'objetivos_especificos' => $textos['objetivos_especificos'] ?? null,
+                'conclusiones' => $textos['conclusiones'] ?? null,
+                'recomendaciones' => $textos['recomendaciones'] ?? null,
+                'lecciones_aprendidas' => $textos['lecciones_aprendidas'] ?? null,
+                'incluir_objetivos_especificos' => (int) ($textos['incluir_objetivos_especificos'] ?? 0),
+                'incluir_conclusiones' => (int) ($textos['incluir_conclusiones'] ?? 0),
+                'incluir_recomendaciones' => (int) ($textos['incluir_recomendaciones'] ?? 0),
+                'incluir_lecciones_aprendidas' => (int) ($textos['incluir_lecciones_aprendidas'] ?? 0),
+            ],
+            'objetivos' => [
+                'generales' => $objetivosGenerales,
+                'especificos' => $objetivosEspecificos,
+            ],
+            'actividades' => $actividades,
+        ];
+    }
+
+    /**
+     * Serializa el snapshot de forma estable para almacenarlo y calcular su hash.
+     */
+    public function serializar(array $contenido): string
+    {
+        $json = json_encode(
+            $contenido,
+            JSON_UNESCAPED_UNICODE
+            | JSON_UNESCAPED_SLASHES
+            | JSON_INVALID_UTF8_SUBSTITUTE
+            | JSON_PRETTY_PRINT
+        );
+
+        if ($json === false) {
+            throw new RuntimeException('No se pudo serializar el contenido del informe.');
+        }
+
+        return $json;
+    }
+
+    public function calcularHash(string $contenidoJson): string
+    {
+        return hash('sha256', $contenidoJson);
+    }
+
+    public function siguienteNumero(int $idInforme): int
+    {
+        $stmt = $this->conn->prepare("SELECT COALESCE(MAX(numero_version), 0) + 1 FROM informe_versiones WHERE id_informe = :id");
+        $stmt->execute([':id' => $idInforme]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Inserta una versión inmutable. No modifica la cabecera del informe.
+     */
+    public function insertarVersion(
+        int $idInforme,
+        int $numeroVersion,
+        int $idAutor,
+        string $tipoVersion,
+        string $origen,
+        string $estadoVersion,
+        string $contenidoJson,
+        string $hashContenido,
+        ?string $comentarioCambio = null,
+        ?int $idVersionOrigen = null,
+        ?string $fechaCreacion = null
+    ): int {
+        $sql = "INSERT INTO informe_versiones
+                    (id_informe, numero_version, id_autor, tipo_version, origen,
+                     estado_version, contenido_json, hash_contenido, comentario_cambio,
+                     id_version_origen, fecha_creacion)
+                VALUES
+                    (:id_informe, :numero_version, :id_autor, :tipo_version, :origen,
+                     :estado_version, :contenido_json, :hash_contenido, :comentario_cambio,
+                     :id_version_origen, COALESCE(:fecha_creacion, CURRENT_TIMESTAMP))";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            ':id_informe' => $idInforme,
+            ':numero_version' => $numeroVersion,
+            ':id_autor' => $idAutor,
+            ':tipo_version' => $tipoVersion,
+            ':origen' => $origen,
+            ':estado_version' => $estadoVersion,
+            ':contenido_json' => $contenidoJson,
+            ':hash_contenido' => $hashContenido,
+            ':comentario_cambio' => $comentarioCambio,
+            ':id_version_origen' => $idVersionOrigen,
+            ':fecha_creacion' => $fechaCreacion,
+        ]);
+
+        return (int) $this->conn->lastInsertId();
+    }
+
+    /**
+     * Adapta el estado del informe al enum permitido por la versión.
+     */
+    public static function estadoVersionParaInforme(?string $estadoInforme): string
+    {
+        $permitidos = ['Borrador', 'Enviado', 'En Revision', 'Observado', 'En Correccion', 'Aprobado'];
+        if (in_array($estadoInforme, $permitidos, true)) {
+            return $estadoInforme;
+        }
+        return $estadoInforme === 'Archivado' ? 'Aprobado' : 'Borrador';
+    }
+
+    public function registrarHistorialEstado(
+        int $idInforme,
+        ?string $estadoAnterior,
+        string $estadoNuevo,
+        int $idUsuario,
+        ?string $motivo = null,
+        ?string $fechaCambio = null
+    ): int {
+        $sql = "INSERT INTO informe_historial_estados
+                    (id_informe, estado_anterior, estado_nuevo, id_usuario, motivo, fecha_cambio)
+                VALUES
+                    (:id_informe, :estado_anterior, :estado_nuevo, :id_usuario, :motivo,
+                     COALESCE(:fecha_cambio, CURRENT_TIMESTAMP))";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            ':id_informe' => $idInforme,
+            ':estado_anterior' => $estadoAnterior,
+            ':estado_nuevo' => $estadoNuevo,
+            ':id_usuario' => $idUsuario,
+            ':motivo' => $motivo,
+            ':fecha_cambio' => $fechaCambio,
+        ]);
+
+        return (int) $this->conn->lastInsertId();
+    }
+
+    public function getConnection(): PDO
+    {
+        return $this->conn;
+    }
+
+    /**
+     * Lista las versiones de un informe, de la más reciente a la más antigua.
+     */
+    public function listarVersiones(int $idInforme, int $limite = 10): array
+    {
+        $limite = max(1, min(100, $limite));
+        $sql = "SELECT v.id_version, v.numero_version, v.tipo_version, v.origen,
+                       v.estado_version, v.comentario_cambio, v.fecha_creacion,
+                       CONCAT_WS(' ', u.nombres, u.apellidos) AS autor
+                FROM informe_versiones v
+                JOIN usuarios u ON u.id_usuario = v.id_autor
+                WHERE v.id_informe = :id
+                ORDER BY v.numero_version DESC
+                LIMIT " . $limite;
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':id' => $idInforme]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Devuelve el id de la última versión registrada o null si no existe.
+     */
+    public function obtenerUltimaVersionId(int $idInforme): ?int
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id_version FROM informe_versiones
+             WHERE id_informe = :id
+             ORDER BY numero_version DESC
+             LIMIT 1"
+        );
+        $stmt->execute([':id' => $idInforme]);
+        $id = $stmt->fetchColumn();
+        return $id !== false ? (int) $id : null;
+    }
+}
