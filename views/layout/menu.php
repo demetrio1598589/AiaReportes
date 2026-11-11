@@ -31,7 +31,7 @@ $rolesAdmin = ['admin', 'gerente_general', 'administrador_oficina'];
 <aside class="menu" id="sidebarMenu" aria-label="Menú principal">
     <a class="menu-brand" href="<?= $baseUrl ?><?= $dashboardPath ?>" title="Ir al dashboard"
         <?= $isActive(['/dashboard']) ? 'aria-current="page"' : '' ?>>
-        <img class="menu-brand-logo" src="<?= BASE_PATH ?>Public/img/logoByN.png"
+        <img class="menu-brand-logo" src="<?= BASE_PATH ?>public/img/logoByN.png"
             alt="AIA Consultores y Constructores" loading="lazy">
         <span class="menu-brand-text">Reportes</span>
     </a>

@@ -26,11 +26,11 @@ $areasSecundariasIds = array_map(
 );
 
 $fotoActual = trim((string) ($usuario['foto_perfil'] ?? 'default_user.png'));
-$fotoUrl = BASE_PATH . 'Public/img/user-icon.png';
+$fotoUrl = BASE_PATH . 'public/img/user-icon.png';
 if ($fotoActual !== '' && $fotoActual !== 'default_user.png' && $fotoActual !== 'user-icon.png') {
-    $rutaFisica = dirname(__DIR__, 2) . '/Public/Uploads/perfiles/' . $fotoActual;
+    $rutaFisica = dirname(__DIR__, 2) . '/public/Uploads/perfiles/' . $fotoActual;
     if (is_file($rutaFisica)) {
-        $fotoUrl = BASE_PATH . 'Public/Uploads/perfiles/' . rawurlencode($fotoActual);
+        $fotoUrl = BASE_PATH . 'public/Uploads/perfiles/' . rawurlencode($fotoActual);
     }
 }
 
@@ -46,12 +46,12 @@ $endpoint = $esEdicion
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $esEdicion ? 'Editar usuario' : 'Alta integral de usuario' ?> - AiaReportes</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>Public/css/footer.css">
-    <script defer src="<?= BASE_PATH ?>Public/js/header.js"></script>
-    <script defer src="<?= BASE_PATH ?>Public/js/footer.js"></script>
-    <script defer src="<?= BASE_PATH ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
+    <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
+    <script defer src="<?= BASE_PATH ?>public/js/footer.js"></script>
+    <script defer src="<?= BASE_PATH ?>public/js/menu.js"></script>
     <script>
         window.BASE_PATH = '<?= BASE_PATH ?>';
     </script>

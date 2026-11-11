@@ -2,7 +2,7 @@
 namespace App\Controller;
 
 // Usamos realpath para asegurar que encuentre el modelo sin importar desde donde se llame
-require_once __DIR__ . '/../Models/RolModel.php';
+require_once __DIR__ . '/../models/RolModel.php';
 use App\Models\RolModel;
 
 class RolController {

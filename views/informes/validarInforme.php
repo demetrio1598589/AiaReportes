@@ -2,7 +2,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
@@ -95,12 +95,12 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 <head>
     <meta charset="UTF-8">
     <title>Validar Informes</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
     <style>
         .list-container {
             background: #fff;
@@ -659,7 +659,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                     <?php if (!empty($d['fotos'])): ?>
                                         <div class="fotos-grid">
                                             <?php foreach ($d['fotos'] as $f):
-                                                $ruta = (defined('BASE_PATH') ? BASE_PATH : '') . 'Public/Uploads/informes/' . $f['ruta_archivo'];
+                                                $ruta = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . $f['ruta_archivo'];
                                                 ?>
                                                 <img src="<?= $ruta ?>" loading="lazy" onclick="window.open(this.src)">
                                             <?php endforeach; ?>
@@ -692,7 +692,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                                 <?php foreach (explode(',', (string) $item['fotos']) as $foto):
                                                     $foto = trim($foto);
                                                     if ($foto === '') continue;
-                                                    $ruta = (defined('BASE_PATH') ? BASE_PATH : '') . 'Public/Uploads/informes/' . $foto;
+                                                    $ruta = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . $foto;
                                                     ?>
                                                     <img src="<?= $ruta ?>" loading="lazy" onclick="window.open(this.src)">
                                                 <?php endforeach; ?>

@@ -26,7 +26,7 @@ class ProyectoController {
             'data' => $data
         ];
         
-        require_once __DIR__ . '/../../Views/adminEmpresa/crudProyectos.php';
+        require_once __DIR__ . '/../../views/adminEmpresa/crudProyectos.php';
     }
 
     // Guardar proyecto (crear o actualizar)

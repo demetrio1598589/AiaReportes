@@ -3,7 +3,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require_once __DIR__ . '/../../autoload.php';
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
 
@@ -19,12 +19,12 @@ $usuario = $_SESSION['user'] ?? null;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestión de Empresa - Sistema de Asistencia</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 </head>
 
 <body>
@@ -44,7 +44,7 @@ $usuario = $_SESSION['user'] ?? null;
                 <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudCargos"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeCargo.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeCargo.jpg" class="card-img"
                             alt="Cargos">
                         <div class="card-info">
                             <h3>Gestión de Cargos</h3>
@@ -57,7 +57,7 @@ $usuario = $_SESSION['user'] ?? null;
                 <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudAreas"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeAreas.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeAreas.jpg" class="card-img"
                             alt="Áreas">
                         <div class="card-info">
                             <h3>Gestión de Áreas</h3>
@@ -70,7 +70,7 @@ $usuario = $_SESSION['user'] ?? null;
                 <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudProyectos"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeProyectos.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeProyectos.jpg" class="card-img"
                             alt="Proyectos">
                         <div class="card-info">
                             <h3>Gestión de Proyectos</h3>
@@ -83,7 +83,7 @@ $usuario = $_SESSION['user'] ?? null;
                 <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/rolUsuarios"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/rolesUsuarios.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/rolesUsuarios.jpg" class="card-img"
                             alt="Roles">
                         <div class="card-info">
                             <h3>Roles de Usuarios</h3>

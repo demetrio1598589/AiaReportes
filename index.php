@@ -6,23 +6,6 @@ ob_start();
 
 require_once __DIR__ . '/autoload.php';
 
-spl_autoload_register(function ($class) {
-    $prefix = "App\\";
-    $baseDir = __DIR__ . "/App/";
-    $len = strlen($prefix);
-
-    if (strncmp($prefix, $class, $len) !== 0) {
-        return;
-    }
-
-    $relativeClass = substr($class, $len);
-    $file = $baseDir . str_replace("\\", "/", $relativeClass) . ".php";
-
-    if (file_exists($file)) {
-        require $file;
-    }
-});
-
 // Calcular base path
 $base_path = dirname($_SERVER['SCRIPT_NAME']);
 $base_path = str_replace('\\', '/', $base_path); // Normalizar para Windows/Linux
@@ -81,4 +64,4 @@ if (session_status() === PHP_SESSION_ACTIVE) {
 }
 
 // Cargar rutas
-require_once __DIR__ . '/Routes/web.php';
+require_once __DIR__ . '/routes/web.php';

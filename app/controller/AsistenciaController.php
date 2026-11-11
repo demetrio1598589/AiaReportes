@@ -390,8 +390,8 @@ class AsistenciaController
             // Subir archivo
             $evidencia_ruta = '';
             if (isset($_FILES['evidencia']) && $_FILES['evidencia']['error'] === UPLOAD_ERR_OK) {
-                // Configurar ruta Public/Uploads/justificaciones
-                $uploadDir = __DIR__ . '/../../Public/Uploads/justificaciones/';
+                // Configurar ruta public/Uploads/justificaciones
+                $uploadDir = __DIR__ . '/../../public/Uploads/justificaciones/';
                 if (!is_dir($uploadDir)) {
                     mkdir($uploadDir, 0777, true);
                 }

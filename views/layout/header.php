@@ -30,14 +30,14 @@ if (session_status() === PHP_SESSION_NONE) {
         $baseUrl = rtrim(defined('BASE_PATH') ? BASE_PATH : '/', '/');
 
         // Imagen por defecto
-        $fotoPath = $baseUrl . '/Public/img/user-icon.png';
+        $fotoPath = $baseUrl . '/public/img/user-icon.png';
 
         if (!empty($foto) && $foto !== 'default_user.png' && $foto !== 'user-icon.png') {
             // Verificamos existencia física de forma absoluta
-            $rutaFisica = dirname(__DIR__, 2) . '/Public/Uploads/perfiles/' . $foto;
+            $rutaFisica = dirname(__DIR__, 2) . '/public/Uploads/perfiles/' . $foto;
 
             if (file_exists($rutaFisica)) {
-                $fotoPath = $baseUrl . '/Public/Uploads/perfiles/' . $foto;
+                $fotoPath = $baseUrl . '/public/Uploads/perfiles/' . $foto;
             }
         }
 

@@ -5,7 +5,7 @@
     <div class="footer-inner">
         <div class="footer-grid">
             <div class="footer-item footer-logo">
-                <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>Public/img/logoByN.png" alt="Logo empresa"
+                <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>public/img/logoByN.png" alt="Logo empresa"
                     class="footer-logo-img" loading="lazy">
                 <!-- <p>AIA INGENIEROS</p> -->
             </div>

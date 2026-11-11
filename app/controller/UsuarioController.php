@@ -1,11 +1,11 @@
 <?php
 namespace App\Controller;
 
-require_once __DIR__ . '/../Models/UsuarioModel.php';
-require_once __DIR__ . '/../Models/EmpresaModel.php';
-require_once __DIR__ . '/../Models/AsistenciaModel.php';
-require_once __DIR__ . '/../Models/RolModel.php';
-require_once __DIR__ . '/../Models/ProyectoModel.php';
+require_once __DIR__ . '/../models/UsuarioModel.php';
+require_once __DIR__ . '/../models/EmpresaModel.php';
+require_once __DIR__ . '/../models/AsistenciaModel.php';
+require_once __DIR__ . '/../models/RolModel.php';
+require_once __DIR__ . '/../models/ProyectoModel.php';
 use App\Models\UsuarioModel;
 use App\Models\EmpresaModel;
 use App\Models\AsistenciaModel;
@@ -39,7 +39,7 @@ class UsuarioController
         }
 
         // Esta ruta debe coincidir con tu estructura de carpetas
-        require __DIR__ . '/../../Views/adminUsuarios/crudUsuarios.php';
+        require __DIR__ . '/../../views/adminUsuarios/crudUsuarios.php';
     }
 
     /**
@@ -428,7 +428,7 @@ class UsuarioController
                     throw new \RuntimeException('Formato de fotografía no permitido. Use JPG, PNG o WEBP.');
                 }
 
-                $directorio = dirname(__DIR__, 2) . '/Public/Uploads/perfiles/';
+                $directorio = dirname(__DIR__, 2) . '/public/Uploads/perfiles/';
                 if (!is_dir($directorio) && !mkdir($directorio, 0775, true) && !is_dir($directorio)) {
                     throw new \RuntimeException('No se pudo preparar el directorio de fotografías.');
                 }
@@ -647,7 +647,7 @@ class UsuarioController
         $message = $_SESSION['message'] ?? null;
         $message_type = $_SESSION['message_type'] ?? null;
         unset($_SESSION['message'], $_SESSION['message_type']);
-        require __DIR__ . '/../../Views/adminUsuarios/suspenderUsuarios.php';
+        require __DIR__ . '/../../views/adminUsuarios/suspenderUsuarios.php';
     }
 
     public function toggleStatus()
@@ -688,7 +688,7 @@ class UsuarioController
 }
 
 // Auto-ejecución solo cuando el archivo se invoca directamente
-// (crudUsuarios.php postea a App/Controller/UsuarioController.php de forma directa).
+// (crudUsuarios.php postea a app/controller/UsuarioController.php de forma directa).
 $scriptActual = $_SERVER['SCRIPT_FILENAME'] ?? '';
 if ($scriptActual !== '' && realpath($scriptActual) === realpath(__FILE__)) {
     $controller = new UsuarioController();

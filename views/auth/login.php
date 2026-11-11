@@ -33,7 +33,7 @@ if (basename($_SERVER['SCRIPT_NAME']) !== 'index.php') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AIA Ingenieros - Login</title>
-    <link rel="stylesheet" href="<?php echo BASE_PATH; ?>Public/css/login.css">
+    <link rel="stylesheet" href="<?php echo BASE_PATH; ?>public/css/login.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
 
@@ -41,7 +41,7 @@ if (basename($_SERVER['SCRIPT_NAME']) !== 'index.php') {
     <div class="overlay"></div>
     <div class="login-container">
         <div class="logo-container">
-            <img src="<?php echo BASE_PATH; ?>Public/img/logo.png" alt="AIA Ingenieros" class="logo">
+            <img src="<?php echo BASE_PATH; ?>public/img/logo.png" alt="AIA Ingenieros" class="logo">
             <h2 class="title">Registro de Asistencia e Informes</h2>
         </div>
 

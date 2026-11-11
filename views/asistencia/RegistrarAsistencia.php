@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 use App\Middleware\AuthMiddleware;
 use App\Controller\AsistenciaController;
 
@@ -27,12 +27,12 @@ $fecha = $datos['fecha'];
 <head>
     <meta charset="UTF-8">
     <title>Registro Grupal de Asistencia</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <style>
@@ -370,7 +370,7 @@ $fecha = $datos['fecha'];
                 row.innerHTML = `
                     <td>
                         <div class="user-info">
-                            <img src="${p.foto_perfil ? appPath + 'Public/Uploads/perfiles/' + p.foto_perfil : 'https://ui-avatars.com/api/?name=' + p.nombres + '+' + p.apellidos + '&background=random'}" class="avatar">
+                            <img src="${p.foto_perfil ? appPath + 'public/Uploads/perfiles/' + p.foto_perfil : 'https://ui-avatars.com/api/?name=' + p.nombres + '+' + p.apellidos + '&background=random'}" class="avatar">
                             <div class="user-details">
                                 <h4>${p.nombres} ${p.apellidos}</h4>
                                 <span>${p.nombre_rol}</span>

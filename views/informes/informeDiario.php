@@ -2,7 +2,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
@@ -36,12 +36,12 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
 <head>
     <meta charset="UTF-8">
     <title>Informe Diario</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
     <style>
         /* Estilos específicos para informe diario dentro de .content */
         .content .actividad-bloque {
@@ -551,7 +551,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                                         <label>📸 Fotos (<?= count($det['fotos']) ?>)</label>
                                         <div class="fotos-grid">
                                             <?php foreach ($det['fotos'] as $foto):
-                                                $ruta_foto = (defined('BASE_PATH') ? BASE_PATH : '') . 'Public/Uploads/informes/' . $foto['ruta_archivo'];
+                                                $ruta_foto = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . $foto['ruta_archivo'];
                                                 ?>
                                                 <div class="foto-item" onclick="abrirLightbox('<?= $ruta_foto ?>')">
                                                     <img src="<?= $ruta_foto ?>" alt="Foto" loading="lazy">
@@ -1000,7 +1000,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
     </script>
 
     <?php if ($esEditable): ?>
-        <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/vendor/tinymce/tinymce.min.js"></script>
+        <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/vendor/tinymce/tinymce.min.js"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 if (window.tinymce) {

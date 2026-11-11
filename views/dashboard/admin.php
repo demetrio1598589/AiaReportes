@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
 
@@ -21,12 +21,12 @@ $baseUrl = rtrim($script, '/') . '?uri=';
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sistema de Asistencia</title>
-<link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-<link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-<link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+<link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+<link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+<link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 </head>
 
 <body>
@@ -45,7 +45,7 @@ $baseUrl = rtrim($script, '/') . '?uri=';
                 <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/gestionUsuarios"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeUsuarios.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeUsuarios.jpg" class="card-img"
                             alt="Usuarios">
                         <div class="card-info">
                             <h3>Gestión de Usuarios</h3>
@@ -57,7 +57,7 @@ $baseUrl = rtrim($script, '/') . '?uri=';
                 <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/gestionEmpresa"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeEmpresa.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeEmpresa.jpg" class="card-img"
                             alt="Unidades">
                         <div class="card-info">
                             <h3>Gestión de Empresa</h3>
@@ -69,7 +69,7 @@ $baseUrl = rtrim($script, '/') . '?uri=';
                 <a href="<?= BASE_PATH ?>index.php?uri=asistencia/gestionAsistencias"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeAsistencias.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeAsistencias.jpg" class="card-img"
                             alt="Asistencias">
                         <div class="card-info">
                             <h3>Gestión de Asistencias</h3>
@@ -81,7 +81,7 @@ $baseUrl = rtrim($script, '/') . '?uri=';
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/gestionInformes"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeInformes.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeInformes.jpg" class="card-img"
                             alt="Informes">
                         <div class="card-info">
                             <h3>Gestión de Informes</h3>
@@ -93,7 +93,7 @@ $baseUrl = rtrim($script, '/') . '?uri=';
                 <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudProyectos"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeProyectos.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeProyectos.jpg" class="card-img"
                             alt="Unidades">
                         <div class="card-info">
                             <h3>Gestión de Proyectos</h3>

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
 
@@ -20,12 +20,12 @@ if (!$usuario) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Asistencia - Gestión de Usuarios</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 </head>
 
 <body>
@@ -45,7 +45,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/altaUsuario"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeUsuarios.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeUsuarios.jpg" class="card-img"
                             alt="Alta integral de usuario">
                         <div class="card-info">
                             <h3>Alta integral de usuario</h3>
@@ -58,7 +58,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/gestionDeUsuarios.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/gestionDeUsuarios.jpg" class="card-img"
                             alt="Gestión de Usuarios">
                         <div class="card-info">
                             <h3>Gestión de Usuarios</h3>
@@ -71,7 +71,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/suspenderUsuarios"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/admin1.jpeg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/admin1.jpeg" class="card-img"
                             alt="Suspender Usuarios">
                         <div class="card-info">
                             <h3>Suspender Usuarios</h3>
@@ -84,7 +84,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/asignarArea"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/asignarArea.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/asignarArea.jpg" class="card-img"
                             alt="Asignar Área">
                         <div class="card-info">
                             <h3>Asignar Área</h3>
@@ -97,7 +97,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/asignarCargo"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/asignarCargo.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/asignarCargo.jpg" class="card-img"
                             alt="Asignar Cargo">
                         <div class="card-info">
                             <h3>Asignar Cargo</h3>
@@ -110,7 +110,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/AsignacionHorario"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/asignacionHorarioProyecto.jpg"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/asignacionHorarioProyecto.jpg"
                             class="card-img" alt="Proyectos">
                         <div class="card-info">
                             <h3>Asignacion de Proyectos y horarios</h3>

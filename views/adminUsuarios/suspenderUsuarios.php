@@ -2,8 +2,8 @@
 // ==========================================
 // 1. Cargar dependencias y verificar sesión
 // ==========================================
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
-require_once __DIR__ . '/../../App/Models/UsuarioModel.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/models/UsuarioModel.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Models\UsuarioModel;
@@ -80,12 +80,12 @@ unset($_SESSION['message'], $_SESSION['message_type']);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Suspender Usuarios - Sistema de Asistencia</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
     <style>
         /* Tus estilos (igual que antes) */
         .btn-suspend { background-color: #dc3545; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }

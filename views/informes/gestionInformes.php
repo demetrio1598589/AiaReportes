@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
 
@@ -21,12 +21,12 @@ if (!$usuario) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Asistencia - Gestion de Informes</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 </head>
 
 <body>
@@ -46,7 +46,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/informeDiario.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/informeDiario.jpg" class="card-img"
                             alt="Informe Diario">
                         <div class="card-info">
                             <h3>Informe Diario</h3>
@@ -58,7 +58,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/informeSemanal.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/informeSemanal.jpg" class="card-img"
                             alt="Informe semanal">
                         <div class="card-info">
                             <h3>Informe semanal</h3>
@@ -70,7 +70,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/justificarInforme"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/justificarInformes.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/justificarInformes.jpg" class="card-img"
                             alt="Justificar Informe">
                         <div class="card-info">
                             <h3>Justificar Informe</h3>
@@ -86,7 +86,7 @@ if (!$usuario) {
                     <a href="<?= BASE_PATH ?>index.php?uri=informes/validarInforme"
                         style="text-decoration: none; color: inherit;">
                         <article class="card">
-                            <img src="<?= BASE_PATH ?>Public/img/dashboardCard/validarInformes.jpg" class="card-img"
+                            <img src="<?= BASE_PATH ?>public/img/dashboardCard/validarInformes.jpg" class="card-img"
                                 alt="Validar Informes">
                             <div class="card-info">
                                 <h3>Validar Informes</h3>
@@ -99,7 +99,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/corregirInformeDiario"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/corregirDiarios.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/corregirDiarios.jpg" class="card-img"
                             alt="Corregir Diarios">
                         <div class="card-info">
                             <h3>Corregir Diarios</h3>
@@ -111,7 +111,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/corregirInformeSemanal"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/corregirSemanales.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/corregirSemanales.jpg" class="card-img"
                             alt="Corregir Semanales">
                         <div class="card-info">
                             <h3>Corregir Semanales</h3>
@@ -123,7 +123,7 @@ if (!$usuario) {
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/misInformes"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/misInformes.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/misInformes.jpg" class="card-img"
                             alt="Mis Informes">
                         <div class="card-info">
                             <h3>Mis Informes</h3>
@@ -137,7 +137,7 @@ if (!$usuario) {
                     <a href="<?= BASE_PATH ?>index.php?uri=informes/historialInformes"
                         style="text-decoration: none; color: inherit;">
                         <article class="card">
-                            <img src="<?= BASE_PATH ?>Public/img/dashboardCard/historialGeneral.jpg" class="card-img"
+                            <img src="<?= BASE_PATH ?>public/img/dashboardCard/historialGeneral.jpg" class="card-img"
                                 alt="Historial General">
                             <div class="card-info">
                                 <h3>Historial General</h3>
@@ -149,7 +149,7 @@ if (!$usuario) {
                     <a href="<?= BASE_PATH ?>index.php?uri=informes/justificarInformeAprobar"
                         style="text-decoration: none; color: inherit;">
                         <article class="card">
-                            <img src="<?= BASE_PATH ?>Public/img/dashboardCard/validarInformes.jpg" class="card-img"
+                            <img src="<?= BASE_PATH ?>public/img/dashboardCard/validarInformes.jpg" class="card-img"
                                 alt="Aprobar Justificaciones">
                             <div class="card-info">
                                 <h3>Aprobar Justificaciones</h3>

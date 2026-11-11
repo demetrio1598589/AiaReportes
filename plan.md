@@ -1196,7 +1196,7 @@ Implementación realizada:
 - `UsuarioModel::tieneInformes()` y el controlador impiden eliminar usuarios con informes; se sugiere archivarlos para conservar la trazabilidad de las versiones.
 - `migrations/migration.php` ejecuta las migraciones pendientes y los scripts de datos, y registra cada aplicación en `schema_migrations` para que sean idempotentes. Incluye `--status`, `--dry-run`, `--baseline`, `--force` y `--no-data`.
 - `aiaingen_appusers.sql` se actualizó con el esquema completo de P4 y la tabla `schema_migrations`, de modo que una reinstalación queda lista y solo requiere ejecutar el backfill.
-- `Config/Database.php` admite variables de entorno opcionales (`AIA_DB_HOST`, `AIA_DB_NAME`, `AIA_DB_USER`, `AIA_DB_PASS`) para probar migraciones en bases alternas sin editar el código.
+- `config/Database.php` admite variables de entorno opcionales (`AIA_DB_HOST`, `AIA_DB_NAME`, `AIA_DB_USER`, `AIA_DB_PASS`) para probar migraciones en bases alternas sin editar el código.
 - Registro completo de migraciones y respaldo documentado en `migrations/README.md`.
 
 Verificación realizada:

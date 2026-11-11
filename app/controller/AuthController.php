@@ -1,7 +1,7 @@
 <?php
 namespace App\Controller;
-require_once __DIR__ . '/../Models/UsuarioModel.php';
-require_once __DIR__ . '/../Models/SessionModel.php';
+require_once __DIR__ . '/../models/UsuarioModel.php';
+require_once __DIR__ . '/../models/SessionModel.php';
 
 use App\Models\UsuarioModel;
 use App\Models\SessionModel;
@@ -195,7 +195,7 @@ class AuthController
         }
         session_destroy();
         // mostrar la vista de logout en lugar de redirigir inmediatamente
-        require_once __DIR__ . '/../../Views/auth/logout.php';
+        require_once __DIR__ . '/../../views/auth/logout.php';
         exit();
     }
 

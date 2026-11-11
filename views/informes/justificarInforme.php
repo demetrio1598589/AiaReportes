@@ -3,7 +3,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require_once __DIR__ . '/../../autoload.php';
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Models\InformeModel;
@@ -50,10 +50,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['justificar_btn'])) {
         if (!empty($evidencia['name']) && $evidencia['error'] === UPLOAD_ERR_OK) {
             $nombre_archivo = time() . "_" . basename($evidencia['name']);
 
-            // Ruta relativa desde Public/Uploads/informes/
+            // Ruta relativa desde public/Uploads/informes/
             $rel_path = "{$usuario_id}/justificaciones/";
             // Ruta absoluta en el servidor
-            $upload_dir = __DIR__ . "/../../Public/Uploads/informes/" . $rel_path;
+            $upload_dir = __DIR__ . "/../../public/Uploads/informes/" . $rel_path;
 
             if (!is_dir($upload_dir)) {
                 mkdir($upload_dir, 0777, true);
@@ -95,12 +95,12 @@ $asistenciasEInformes = $informeModel->obtenerInformesParaJustificar($usuario_id
 <head>
     <meta charset="UTF-8">
     <title>Justificar Informe - Sistema de Asistencia</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
     <style>
         .form-group {
             margin-bottom: 20px;

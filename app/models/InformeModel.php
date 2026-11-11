@@ -179,7 +179,7 @@ class InformeModel
 
         // Eliminar el archivo físico si existe
         if ($foto && !empty($foto['ruta_archivo'])) {
-            $ruta_completa = __DIR__ . "/../../Public/Uploads/informes/" . $foto['ruta_archivo'];
+            $ruta_completa = __DIR__ . "/../../public/Uploads/informes/" . $foto['ruta_archivo'];
             if (file_exists($ruta_completa)) {
                 unlink($ruta_completa);
             }

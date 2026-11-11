@@ -15,7 +15,7 @@ if (PHP_SAPI !== 'cli') {
     exit('Este script solo puede ejecutarse por consola.');
 }
 
-require_once __DIR__ . '/../Config/Database.php';
+require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../app/models/InformeVersionModel.php';
 
 use App\Models\InformeVersionModel;

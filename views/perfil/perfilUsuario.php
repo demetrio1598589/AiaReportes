@@ -28,11 +28,11 @@ $foto = trim($userData['foto_perfil'] ?? '');
 $baseUrl = rtrim(defined('BASE_PATH') ? BASE_PATH : '/', '/');
 
 // Imagen por defecto
-$fotoPath = $baseUrl . '/Public/img/user-icon.png';
+$fotoPath = $baseUrl . '/public/img/user-icon.png';
 
 if (!empty($foto) && $foto !== 'default_user.png' && $foto !== 'user-icon.png') {
     // Verificamos existencia física de forma absoluta
-    $fileRelativePath = 'Public/Uploads/perfiles/' . $foto;
+    $fileRelativePath = 'public/Uploads/perfiles/' . $foto;
     $fileAbsolutePath = dirname(__DIR__, 2) . '/' . $fileRelativePath;
 
     if (file_exists($fileAbsolutePath)) {
@@ -47,12 +47,12 @@ if (!empty($foto) && $foto !== 'default_user.png' && $foto !== 'user-icon.png') 
 <head>
     <meta charset="UTF-8">
     <title>Perfil de Colaborador</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>public/js/menu.js"></script>
     <style>
         .profile-card {
             background: #fff;
@@ -335,7 +335,7 @@ if (!empty($foto) && $foto !== 'default_user.png' && $foto !== 'user-icon.png') 
                     <?php if (!empty($userData['firma_digital'])): ?>
                         <div style="margin-top: 15px; border-top: 1px solid #eee; padding-top: 15px;">
                             <span class="data-label" style="display: block; margin-bottom: 10px;">Firma Digital:</span>
-                            <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>Public/Uploads/firmas/<?= $userData['firma_digital'] ?>"
+                            <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>public/Uploads/firmas/<?= $userData['firma_digital'] ?>"
                                 alt="Firma Digital" style="max-height: 80px; border: 1px solid #eee; background: #fff;">
                         </div>
                     <?php endif; ?>

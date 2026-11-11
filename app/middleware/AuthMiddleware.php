@@ -8,7 +8,7 @@ class AuthMiddleware {
         $host = $_SERVER['HTTP_HOST'];
         $base = dirname($_SERVER['SCRIPT_NAME']);
         $base = ($base === '\\') ? '/' : $base;
-        return $protocol . '://' . $host . $base;
+        return $protocol . '://' . $host . rtrim($base, '/');
     }
 
     /**
@@ -17,7 +17,7 @@ class AuthMiddleware {
     public static function check(){
         if (!isset($_SESSION['user']) || !isset($_SESSION['id_usuario'])) {
             $_SESSION['error'] = 'Debe iniciar sesión para continuar.';
-            header('Location: ' . self::getBaseUrl() . 'index.php?uri=login');
+            header('Location: ' . rtrim(self::getBaseUrl(), '/') . '/index.php?uri=login');
             exit();
         }
     }

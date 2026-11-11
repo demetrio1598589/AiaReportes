@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
-require_once __DIR__ . '/../../App/Models/AsistenciaModel.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/models/AsistenciaModel.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Models\AsistenciaModel;
@@ -26,12 +26,12 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Asistencia - Gestion de Asistencias</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 </head>
 
 <body>
@@ -59,7 +59,7 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
                 <a href="<?= BASE_PATH ?>index.php?uri=asistencia/marcarAsistencia"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/marcarAsistencia.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/marcarAsistencia.jpg" class="card-img"
                             alt="Marcar Asistencia">
                         <div class="card-info">
                             <h3>Marcar Asistencia</h3>
@@ -77,7 +77,7 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
                 ?>
                 <a href="<?= BASE_PATH ?>index.php?uri=<?= $link_mis ?>" style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/miHistorialDeAsistencia.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/miHistorialDeAsistencia.jpg" class="card-img"
                             alt="Mi Historial">
                         <div class="card-info">
                             <h3>Mi Historial de Asistencia</h3>
@@ -90,7 +90,7 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
                 <a href="<?= BASE_PATH ?>index.php?uri=asistencia/justificarAsistencia"
                     style="text-decoration: none; color: inherit;">
                     <article class="card">
-                        <img src="<?= BASE_PATH ?>Public/img/dashboardCard/justificarAsistencia.jpg" class="card-img"
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/justificarAsistencia.jpg" class="card-img"
                             alt="Justificar Asistencia">
                         <div class="card-info">
                             <h3>Justificar Asistencia</h3>
@@ -104,7 +104,7 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
                     <a href="<?= BASE_PATH ?>index.php?uri=asistencia/historialAsistenciaEmpleado&modo=global"
                         style="text-decoration: none; color: inherit;">
                         <article class="card">
-                            <img src="<?= BASE_PATH ?>Public/img/dashboardCard/historialGlobal.jpg" class="card-img"
+                            <img src="<?= BASE_PATH ?>public/img/dashboardCard/historialGlobal.jpg" class="card-img"
                                 alt="Historial Global">
                             <div class="card-info">
                                 <h3>Historial Global</h3>
@@ -119,7 +119,7 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
                     <a href="<?= BASE_PATH ?>index.php?uri=asistencia/RegistrarAsistencia"
                         style="text-decoration: none; color: inherit;">
                         <article class="card">
-                            <img src="<?= BASE_PATH ?>Public/img/dashboardCard/registrarAsistenciaEquipo.jpg"
+                            <img src="<?= BASE_PATH ?>public/img/dashboardCard/registrarAsistenciaEquipo.jpg"
                                 class="card-img" alt="Registro Masivo">
                             <div class="card-info">
                                 <h3>Registrar Asistencia</h3>
@@ -134,7 +134,7 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
                     <a href="<?= BASE_PATH ?>index.php?uri=asistencia/HistorialAsistenciaMiEquipo"
                         style="text-decoration: none; color: inherit;">
                         <article class="card">
-                            <img src="<?= BASE_PATH ?>Public/img/dashboardCard/historialGeneral.jpg" class="card-img"
+                            <img src="<?= BASE_PATH ?>public/img/dashboardCard/historialGeneral.jpg" class="card-img"
                                 alt="Historial Equipo">
                             <div class="card-info">
                                 <h3>Historial de Equipo</h3>

@@ -38,7 +38,7 @@ Opciones adicionales:
 - `--no-data`: omite los scripts de datos.
 - `--help`: muestra la ayuda.
 
-La conexión puede apuntarse a otra base sin editar `Config/Database.php` mediante las variables de entorno `AIA_DB_HOST`, `AIA_DB_NAME`, `AIA_DB_USER` y `AIA_DB_PASS`.
+La conexión puede apuntarse a otra base sin editar `config/Database.php` mediante las variables de entorno `AIA_DB_HOST`, `AIA_DB_NAME`, `AIA_DB_USER` y `AIA_DB_PASS`.
 
 ## Dump de reinstalación
 

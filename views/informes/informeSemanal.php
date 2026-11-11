@@ -2,7 +2,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
@@ -35,12 +35,12 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
 <head>
     <meta charset="UTF-8">
     <title>Informe Semanal | AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
     <style>
         :root {
             --primary-blue: #0056b3;
@@ -603,7 +603,7 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                                                             $fotos_arr = explode(',', $it['fotos']); 
                                                             foreach ($fotos_arr as $f): 
                                                                 $f = trim($f); if(empty($f)) continue;
-                                                                $r = (defined('BASE_PATH') ? BASE_PATH : '') . 'Public/Uploads/informes/' . $f;
+                                                                $r = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . $f;
                                                             ?>
                                                                 <img src="<?= $r ?>" class="foto-thumb" onclick="openLightbox('<?= $r ?>')" loading="lazy">
                                                             <?php endforeach; ?>
@@ -761,7 +761,7 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
     </script>
 
     <?php if ($esEditable): ?>
-        <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/vendor/tinymce/tinymce.min.js"></script>
+        <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/vendor/tinymce/tinymce.min.js"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 if (window.tinymce) {

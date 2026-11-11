@@ -7,13 +7,15 @@
 use App\Controller\AuthController;
 use App\Middleware\AuthMiddleware;
 
+$viewsDir = __DIR__ . '/../views';
+
 // Ruta Raíz: mostrar el formulario de login
 if ($uri === '' || $uri === '/') {
     if (isset($_SESSION['user']) && isset($_SESSION['user_role'])) {
         header('Location: ' . BASE_PATH . 'dashboard');
         exit();
     }
-    require_once './Views/auth/login.php';
+    require_once $viewsDir . '/auth/login.php';
     exit();
 }
 
@@ -23,7 +25,7 @@ if ($uri === '/login' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         header('Location: ' . BASE_PATH . 'dashboard');
         exit();
     }
-    require_once './Views/auth/login.php';
+    require_once $viewsDir . '/auth/login.php';
     exit();
 }
 
@@ -84,11 +86,11 @@ if (strpos($uri, '/asistencia') === 0) {
         exit();
     }
 
-    if (file_exists("./Views/asistencia/{$asistencia_route}.php")) {
-        require_once "./Views/asistencia/{$asistencia_route}.php";
+    if (file_exists($viewsDir . "/asistencia/{$asistencia_route}.php")) {
+        require_once $viewsDir . "/asistencia/{$asistencia_route}.php";
     } else {
         header('HTTP/1.0 404 Not Found');
-        require_once('./Views/layout/404.php');
+        require_once $viewsDir . '/layout/404.php';
     }
     exit();
 }
@@ -113,11 +115,11 @@ if (strpos($uri, '/informes') === 0) {
         exit();
     }
 
-    if (file_exists("./Views/informes/{$informes_route}.php")) {
-        require_once "./Views/informes/{$informes_route}.php";
+    if (file_exists($viewsDir . "/informes/{$informes_route}.php")) {
+        require_once $viewsDir . "/informes/{$informes_route}.php";
     } else {
         header('HTTP/1.0 404 Not Found');
-        require_once('./Views/layout/404.php');
+        require_once $viewsDir . '/layout/404.php';
     }
     exit();
 }
@@ -199,11 +201,11 @@ if (strpos($uri, '/adminUsuarios') === 0) {
         exit();
     }
 
-    if (file_exists("./Views/adminUsuarios/{$admin_route}.php")) {
-        require_once "./Views/adminUsuarios/{$admin_route}.php";
+    if (file_exists($viewsDir . "/adminUsuarios/{$admin_route}.php")) {
+        require_once $viewsDir . "/adminUsuarios/{$admin_route}.php";
     } else {
         header('HTTP/1.0 404 Not Found');
-        require_once('./Views/layout/404.php');
+        require_once $viewsDir . '/layout/404.php';
     }
     exit();
 }
@@ -252,11 +254,11 @@ if (strpos($uri, '/adminEmpresa') === 0) {
         AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
     }
 
-    if (file_exists("./Views/adminEmpresa/{$empresa_route}.php")) {
-        require_once "./Views/adminEmpresa/{$empresa_route}.php";
+    if (file_exists($viewsDir . "/adminEmpresa/{$empresa_route}.php")) {
+        require_once $viewsDir . "/adminEmpresa/{$empresa_route}.php";
     } else {
         header('HTTP/1.0 404 Not Found');
-        require_once('./Views/layout/404.php');
+        require_once $viewsDir . '/layout/404.php';
     }
     exit();
 }
@@ -276,11 +278,11 @@ if (strpos($uri, '/dashboard') === 0) {
     }
 
     // Cargar dashboard específico del rol
-    if (file_exists("./Views/dashboard/{$dashboard_route}.php")) {
-        require_once "./Views/dashboard/{$dashboard_route}.php";
+    if (file_exists($viewsDir . "/dashboard/{$dashboard_route}.php")) {
+        require_once $viewsDir . "/dashboard/{$dashboard_route}.php";
     } else {
         header('HTTP/1.0 404 Not Found');
-        require_once('./Views/layout/404.php');
+        require_once $viewsDir . '/layout/404.php';
     }
     exit();
 }
@@ -302,14 +304,14 @@ if (strpos($uri, '/perfil') === 0) {
         $archivo = $partes[0];
     }
 
-    $ruta_vista = __DIR__ . "/../Views/perfil/{$archivo}.php";
+    $ruta_vista = $viewsDir . "/perfil/{$archivo}.php";
 
     if (file_exists($ruta_vista)) {
         require_once $ruta_vista;
     } else {
         header('HTTP/1.0 404 Not Found');
-        if (file_exists('./Views/layout/404.php')) {
-            require_once('./Views/layout/404.php');
+        if (file_exists($viewsDir . '/layout/404.php')) {
+            require_once $viewsDir . '/layout/404.php';
         } else {
             echo "404 Not Found";
         }
@@ -334,14 +336,14 @@ if (strpos($uri, '/ayudas') === 0) {
         $archivo = $partes[0];
     }
 
-    $ruta_vista = __DIR__ . "/../Views/ayudas/{$archivo}.php";
+    $ruta_vista = $viewsDir . "/ayudas/{$archivo}.php";
 
     if (file_exists($ruta_vista)) {
         require_once $ruta_vista;
     } else {
         header('HTTP/1.0 404 Not Found');
-        if (file_exists('./Views/layout/404.php')) {
-            require_once('./Views/layout/404.php');
+        if (file_exists($viewsDir . '/layout/404.php')) {
+            require_once $viewsDir . '/layout/404.php';
         } else {
             echo "404 Not Found";
         }
@@ -351,4 +353,4 @@ if (strpos($uri, '/ayudas') === 0) {
 
 // 404 - Ruta no encontrada
 header('HTTP/1.0 404 Not Found');
-require_once './Views/layout/404.php';
+require_once $viewsDir . '/layout/404.php';

@@ -285,7 +285,7 @@ class InformeController
                         $ext = pathinfo($files[$file_input]['name'][$key], PATHINFO_EXTENSION);
                         $nombre = time() . "_" . uniqid() . "." . $ext;
 
-                        $uploadDir = __DIR__ . "/../../Public/Uploads/informes/" . $usuario_id . "/";
+                        $uploadDir = __DIR__ . "/../../public/Uploads/informes/" . $usuario_id . "/";
                         if (!is_dir($uploadDir))
                             mkdir($uploadDir, 0777, true);
 

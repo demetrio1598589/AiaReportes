@@ -2,7 +2,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
 
 use App\Middleware\AuthMiddleware;
@@ -87,12 +87,12 @@ if ($informe && $error === '') {
 <head>
     <meta charset="UTF-8">
     <title>Versiones del Informe</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 </head>
 
 <body>
@@ -225,7 +225,7 @@ if ($informe && $error === '') {
                                         <?php if (!empty($actividad['fotos'])): ?>
                                             <div class="fotos-grid">
                                                 <?php foreach ($actividad['fotos'] as $foto): ?>
-                                                    <?php $ruta = BASE_PATH . 'Public/Uploads/informes/' . $foto['ruta']; ?>
+                                                    <?php $ruta = BASE_PATH . 'public/Uploads/informes/' . $foto['ruta']; ?>
                                                     <img src="<?= htmlspecialchars($ruta) ?>" loading="lazy" onclick="window.open(this.src)">
                                                 <?php endforeach; ?>
                                             </div>

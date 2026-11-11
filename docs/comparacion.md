@@ -334,7 +334,7 @@ Esta sección **ESTADO INICIAL** no debe modificarse ni sobrescribirse. Cualquie
 ### Cambios aplicados — Paquete 6
 
 - Se creó `app/models/InformeRevisionModel.php` con la lógica de observaciones por sección, eventos de auditoría, subsanación, cierre, reapertura, historial de estados y aprobación.
-- Se creó `app/controller/RevisionController.php` y se interceptaron las acciones POST `informes/procesarRevision`, `informes/procesarObservacion` e `informes/aprobarInforme` en `Routes/web.php`.
+- Se creó `app/controller/RevisionController.php` y se interceptaron las acciones POST `informes/procesarRevision`, `informes/procesarObservacion` e `informes/aprobarInforme` en `routes/web.php`.
 - **Panel del revisor:** `validarInforme.php` ahora muestra el contenido completo del informe (diario o semanal), las actividades y fotos, las versiones, el historial de estados y un formulario para registrar una o varias observaciones por sección con prioridad.
 - **Versión oficial:** al guardar una revisión se crea una versión `Revision`/`Revisor` con snapshot completo, se ligan las observaciones a esa versión y el informe pasa a `Observado`.
 - **Aprobación:** crea una versión `Aprobacion`/`Revisor` y pasa el informe a `Aprobado`. El botón queda deshabilitado mientras existan observaciones `Pendiente` o `En Proceso`.
@@ -364,4 +364,3 @@ Esta sección **ESTADO INICIAL** no debe modificarse ni sobrescribirse. Cualquie
 - En el paquete 5 se aplicó la migración `011_add_campos_editor_secciones.sql`: flags de inclusión de secciones en `informe_textos`, bandera `descripcion_es_html` en `informe_detalles` y backfill de visibilidad. El dump de reinstalación incluye el esquema y la fila `011` de `schema_migrations`.
 - En el paquete 6 se aplicó la migración `012_extend_observaciones_secciones.sql`, que amplía el enum `informe_observaciones.seccion` con `Titulo` y `Lecciones`. El dump de reinstalación incluye el enum actualizado y la fila `012` de `schema_migrations`.
 - La auditoría estructurada de usuarios ya utiliza las tablas de historial creadas en P4 y la interfaz de revisión de P6.
-

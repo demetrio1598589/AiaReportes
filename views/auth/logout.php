@@ -12,7 +12,7 @@ $loginUrl = $baseUrl . '?uri=login';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="refresh" content="10;url=<?= $loginUrl ?>" />
     <title>Sesión Cerrada</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <style>
         body {
             background-color: #f8fafc;

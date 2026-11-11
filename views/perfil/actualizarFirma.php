@@ -6,7 +6,7 @@ use App\Models\UsuarioModel;
 
 $id_usuario = $_SESSION['user']['id_usuario'];
 $mensaje = '';
-$uploadDir = __DIR__ . '/../../Public/Uploads/firmas/';
+$uploadDir = __DIR__ . '/../../public/Uploads/firmas/';
 
 if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0777, true);
@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['firma_archivo'])) {
         $allowed = ['jpg', 'jpeg', 'png'];
 
         if (in_array($ext, $allowed)) {
-            $logoPath = __DIR__ . '/../../Public/img/logoFirma.png';
+            $logoPath = __DIR__ . '/../../public/img/logoFirma.png';
             $newName = 'firma_' . $id_usuario . '_' . time() . '.png';
             $destination = $uploadDir . $newName;
             $gdAvailable = extension_loaded('gd');
@@ -170,12 +170,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['firma_archivo'])) {
 <head>
     <meta charset="UTF-8">
     <title>Actualizar Firma Digital</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/header.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>Public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 
     <style>
         .profile-card {
@@ -310,7 +310,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['firma_archivo'])) {
                 <div class="current-signature">
                     <p style="margin-bottom: 10px; font-weight: bold; color: #374151;">Firma Actual:</p>
                     <?php if (!empty($userData['firma_digital'])): ?>
-                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>Public/Uploads/firmas/<?= $userData['firma_digital'] ?>"
+                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>public/Uploads/firmas/<?= $userData['firma_digital'] ?>"
                             alt="Firma Digital">
                         <form method="POST" style="margin-top: 10px;"
                             onsubmit="return confirm('¿Está seguro de eliminar su firma actual?');">

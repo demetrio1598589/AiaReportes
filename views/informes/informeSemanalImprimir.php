@@ -3,7 +3,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 if (!class_exists('App\Controller\InformeController')) {
-    require_once __DIR__ . '/../../App/Middleware/AuthMiddleware.php';
+    require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
     require_once __DIR__ . '/../../autoload.php';
 }
 
@@ -339,7 +339,7 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                 <div class="titulo-principal">
                     INFORME DE <?= $esPracticante ? 'PRÁCTICAS PRE-PROFESIONALES' : 'TRABAJO SEMANAL' ?>
                 </div>
-                <img src="<?= rtrim(defined('BASE_PATH') ? BASE_PATH : '/', '/') ?>/Public/img/logo.png" alt="AIA Ingenieros"
+                <img src="<?= rtrim(defined('BASE_PATH') ? BASE_PATH : '/', '/') ?>/public/img/logo.png" alt="AIA Ingenieros"
                     class="logo-empresa">
                 <div class="subtitulo">
                     <?= htmlspecialchars($informe['nombre_proyecto'] ?? $nombreProyectoPersonalizado) ?>
@@ -447,7 +447,7 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                                 ?>
                                 <div class="foto-grid" <?= $num_fotos === 1 ? 'style="grid-template-columns: 1fr;"' : '' ?>>
                                     <?php foreach ($fotos_mostrar as $f): ?>
-                                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>Public/Uploads/informes/<?= $f ?>"
+                                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>public/Uploads/informes/<?= $f ?>"
                                             class="foto-print" <?= $num_fotos === 1 ? 'style="height: 300px;"' : '' ?>>
                                     <?php endforeach; ?>
                                 </div>
@@ -469,7 +469,7 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
             <div class="signature-container">
                 <div class="signature-image-wrapper">
                     <?php if (!empty($usuario['firma_digital'])): ?>
-                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>Public/Uploads/firmas/<?= $usuario['firma_digital'] ?>"
+                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>public/Uploads/firmas/<?= $usuario['firma_digital'] ?>"
                             alt="Firma Digital">
                     <?php else: ?>
                         &nbsp;

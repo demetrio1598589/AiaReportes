@@ -1,7 +1,7 @@
 <?php
 namespace App\Models;
 
-require_once __DIR__ . '/../../Config/Database.php';
+require_once __DIR__ . '/../../config/Database.php';
 require_once __DIR__ . '/EmpresaModel.php';
 require_once __DIR__ . '/AsistenciaModel.php';
 use Config\Database;
