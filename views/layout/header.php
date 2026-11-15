@@ -62,11 +62,11 @@ if (session_status() === PHP_SESSION_NONE) {
                 <span class="icon">🏠</span>
                 <span>Dashboard</span>
             </a>
-            <a href="<?= $baseUri ?>asistencia/gestionAsistencias" class="action-btn" title="Asistencia">
+            <a href="<?= $baseUri ?>asistencia/marcarAsistencia" class="action-btn" title="Marcar asistencia">
                 <span class="icon">⏱️</span>
                 <span>Asistencia</span>
             </a>
-            <a href="<?= $baseUri ?>informes/gestionInformes" class="action-btn" title="Informes">
+            <a href="<?= $baseUri ?>informes/informeDiario" class="action-btn" title="Informe Diario">
                 <span class="icon">📊</span>
                 <span>Informes</span>
             </a>

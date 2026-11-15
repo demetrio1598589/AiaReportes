@@ -142,15 +142,8 @@ if (!$data) {
             <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario"
                 style="color: #3b82f6; text-decoration: none;">&larr; Volver al Informe de Hoy</a>
 
-            <?php if (isset($_GET['revision_ok'])): ?>
-                <div class="aia-alert aia-alert-success" style="margin-top:16px;">
-                    <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
-                </div>
-            <?php elseif (isset($_GET['revision_error'])): ?>
-                <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
-                    <?= htmlspecialchars((string) $_GET['revision_error']) ?>
-                </div>
-            <?php endif; ?>
+            <!-- Los avisos de revisión (revision_ok / revision_error) se muestran
+                dentro del panel de observaciones, arriba de la tarjeta. -->
 
             <h2 style="margin-top:20px;">Informe Diario - <?= htmlspecialchars(FechaHelper::conDiaSemana($data['fecha_informe'])) ?></h2>
             <p>Estado: <strong><?= strtoupper($data['estado_informe']) ?></strong>

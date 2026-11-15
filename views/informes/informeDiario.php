@@ -120,6 +120,67 @@ for ($i = 0; $i < 7; $i++) {
         'actual' => $fechaDia === $fechaVista,
     ];
 }
+
+// La navegación por días es una columna más del informe, por eso se prepara antes.
+ob_start();
+?>
+<div class="dia-nav">
+    <div class="dia-nav-header">
+        <h3><span>📅</span> Días de la semana</h3>
+        <form method="GET" class="dia-nav-buscar">
+            <input type="hidden" name="uri" value="informes/informeDiario">
+            <label for="dia-nav-fecha">Buscar otro día</label>
+            <input type="date" id="dia-nav-fecha" name="fecha"
+                value="<?= htmlspecialchars($fechaVista) ?>"
+                max="<?= htmlspecialchars($fechaMaximaGeneracion) ?>" required>
+            <button type="submit">Ir</button>
+        </form>
+    </div>
+
+    <div class="dia-tiles">
+        <?php foreach ($diasSemanaVista as $dia): ?>
+            <div class="dia-celda">
+                <?php if ($dia['futuro']): ?>
+                    <span class="dia-tile futuro" title="Fecha futura">
+                        <span class="dia-nombre"><?= htmlspecialchars($dia['etiqueta']) ?></span>
+                        <span class="dia-numero"><?= (int) $dia['numero'] ?></span>
+                        <span class="dia-estado">—</span>
+                    </span>
+                <?php else: ?>
+                    <a class="dia-tile <?= htmlspecialchars($dia['clase']) ?> <?= $dia['actual'] ? 'activo' : '' ?>"
+                        href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $dia['fecha'] ?>"
+                        title="<?= htmlspecialchars($dia['etiqueta'] . ' ' . $dia['numero'] . ': ' . $dia['estado']) ?>">
+                        <span class="dia-nombre"><?= htmlspecialchars($dia['etiqueta']) ?></span>
+                        <span class="dia-numero"><?= (int) $dia['numero'] ?></span>
+                        <span class="dia-estado"><?= htmlspecialchars($dia['estado']) ?></span>
+                    </a>
+                <?php endif; ?>
+                <?php if ($es_sede_central && !empty($dia['informe'])): ?>
+                    <a class="dia-editar"
+                        href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= (int) $dia['informe']['id_informe'] ?>"
+                        title="Editar informe del día">
+                        ✏️ Editar
+                    </a>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="dia-nav-semana">
+        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaAnterior ?>">
+            ‹ Semana anterior
+        </a>
+        <?php if ($semanaSiguiente <= $fechaMaximaGeneracion): ?>
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaSiguiente ?>">
+                Semana siguiente ›
+            </a>
+        <?php else: ?>
+            <span>Semana siguiente ›</span>
+        <?php endif; ?>
+    </div>
+</div>
+<?php
+$navDiasHtml = ob_get_clean();
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -127,7 +188,7 @@ for ($i = 0; $i < 7; $i++) {
 <head>
     <meta charset="UTF-8">
     <title>Informe Diario</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116e">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -773,6 +834,32 @@ for ($i = 0; $i < 7; $i++) {
             color: #cbd5e1;
         }
 
+        /* Columna de estado: bloque de estado + acceso al informe semanal */
+        .content .estado-bloque {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .content .btn-ir-semanal {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: #fc7f00;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.92rem;
+            padding: 11px 16px;
+            border-radius: 8px;
+            text-decoration: none;
+            transition: background 0.15s;
+        }
+
+        .content .btn-ir-semanal:hover {
+            background: #e67300;
+        }
+
         @media (max-width: 720px) {
             .dia-tiles {
                 grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -810,61 +897,9 @@ for ($i = 0; $i < 7; $i++) {
                     title="Ver la guía del Informe Diario">? Ayuda</a>
             </h2>
 
-            <div class="dia-nav">
-                <div class="dia-nav-header">
-                    <h3><span>📅</span> Días de la semana</h3>
-                    <form method="GET" class="dia-nav-buscar">
-                        <input type="hidden" name="uri" value="informes/informeDiario">
-                        <label for="dia-nav-fecha">Buscar otro día</label>
-                        <input type="date" id="dia-nav-fecha" name="fecha"
-                            value="<?= htmlspecialchars($fechaVista) ?>"
-                            max="<?= htmlspecialchars($fechaMaximaGeneracion) ?>" required>
-                        <button type="submit">Ir</button>
-                    </form>
-                </div>
-
-                <div class="dia-tiles">
-                    <?php foreach ($diasSemanaVista as $dia): ?>
-                        <div class="dia-celda">
-                            <?php if ($dia['futuro']): ?>
-                                <span class="dia-tile futuro" title="Fecha futura">
-                                    <span class="dia-nombre"><?= htmlspecialchars($dia['etiqueta']) ?></span>
-                                    <span class="dia-numero"><?= (int) $dia['numero'] ?></span>
-                                    <span class="dia-estado">—</span>
-                                </span>
-                            <?php else: ?>
-                                <a class="dia-tile <?= htmlspecialchars($dia['clase']) ?> <?= $dia['actual'] ? 'activo' : '' ?>"
-                                    href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $dia['fecha'] ?>"
-                                    title="<?= htmlspecialchars($dia['etiqueta'] . ' ' . $dia['numero'] . ': ' . $dia['estado']) ?>">
-                                    <span class="dia-nombre"><?= htmlspecialchars($dia['etiqueta']) ?></span>
-                                    <span class="dia-numero"><?= (int) $dia['numero'] ?></span>
-                                    <span class="dia-estado"><?= htmlspecialchars($dia['estado']) ?></span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($es_sede_central && !empty($dia['informe'])): ?>
-                                <a class="dia-editar"
-                                    href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= (int) $dia['informe']['id_informe'] ?>"
-                                    title="Editar informe del día">
-                                    ✏️ Editar
-                                </a>
-                            <?php endif; ?>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-
-                <div class="dia-nav-semana">
-                    <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaAnterior ?>">
-                        ‹ Semana anterior
-                    </a>
-                    <?php if ($semanaSiguiente <= $fechaMaximaGeneracion): ?>
-                        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaSiguiente ?>">
-                            Semana siguiente ›
-                        </a>
-                    <?php else: ?>
-                        <span>Semana siguiente ›</span>
-                    <?php endif; ?>
-                </div>
-            </div>
+            <?php if (!$tieneInforme): ?>
+                <?= $navDiasHtml ?>
+            <?php endif; ?>
 
             <?php if (isset($_GET['generacion_ok'])): ?>
                 <div class="aia-alert aia-alert-success" style="margin:16px 0;">
@@ -873,22 +908,6 @@ for ($i = 0; $i < 7; $i++) {
             <?php elseif (isset($_GET['generacion_error'])): ?>
                 <div class="aia-alert aia-alert-danger" style="margin:16px 0;">
                     <?= htmlspecialchars((string) $_GET['generacion_error']) ?>
-                </div>
-            <?php endif; ?>
-
-            <?php if ($generadoSinAsistencia): ?>
-                <div class="sin-asistencia-banner">
-                    <strong>Informe generado sin asistencia.</strong>
-                    Este día no tiene marcación de asistencia.
-                    <?php if (!empty($data['fecha_generacion'])): ?>
-                        Generado el <?= htmlspecialchars(date('d/m/Y H:i', strtotime((string) $data['fecha_generacion']))) ?>
-                        <?php if (!empty($data['generador_nombre'])): ?>
-                            por <strong><?= htmlspecialchars((string) $data['generador_nombre']) ?></strong>
-                        <?php endif; ?>.
-                    <?php endif; ?>
-                    <?php if (!empty($data['motivo_generacion'])): ?>
-                        <br><span>Motivo: <?= htmlspecialchars((string) $data['motivo_generacion']) ?></span>
-                    <?php endif; ?>
                 </div>
             <?php endif; ?>
 
@@ -903,15 +922,33 @@ for ($i = 0; $i < 7; $i++) {
                         <?php else: ?>
                             <strong>Atención:</strong> Debe marcar su asistencia de hoy para poder generar el informe.
                             <br>
-                            <small>Si desea ver informes de otros días, selecciónelos en la lista superior.</small>
+                            <small>Si desea ver informes de otros días, selecciónelos en la lista de días.</small>
                         <?php endif; ?>
                     </div>
                 </div>
             <?php endif; ?>
 
             <?php if ($tieneInforme): ?>
-            <div class="revision-layout">
+            <div class="revision-layout revision-layout-3">
+                <div class="revision-nav"><?= $navDiasHtml ?></div>
+
                 <div class="revision-main">
+                    <?php if ($generadoSinAsistencia): ?>
+                        <div class="sin-asistencia-banner">
+                            <strong>Informe generado sin asistencia.</strong>
+                            Este día no tiene marcación de asistencia.
+                            <?php if (!empty($data['fecha_generacion'])): ?>
+                                Generado el <?= htmlspecialchars(date('d/m/Y H:i', strtotime((string) $data['fecha_generacion']))) ?>
+                                <?php if (!empty($data['generador_nombre'])): ?>
+                                    por <strong><?= htmlspecialchars((string) $data['generador_nombre']) ?></strong>
+                                <?php endif; ?>.
+                            <?php endif; ?>
+                            <?php if (!empty($data['motivo_generacion'])): ?>
+                                <br><span>Motivo: <?= htmlspecialchars((string) $data['motivo_generacion']) ?></span>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+
                     <form action="" method="POST" enctype="multipart/form-data" id="form-informe">
                         <input type="hidden" name="informe_id" value="<?= htmlspecialchars($data['id_informe'] ?? '') ?>">
                         <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
@@ -963,16 +1000,8 @@ for ($i = 0; $i < 7; $i++) {
                             <?= htmlspecialchars((string) $_GET['error']) ?>
                         </div>
                     <?php endif; ?>
-
-                    <?php if (isset($_GET['revision_ok'])): ?>
-                        <div class="aia-alert aia-alert-success" style="margin-top:16px;">
-                            <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
-                        </div>
-                    <?php elseif (isset($_GET['revision_error'])): ?>
-                        <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
-                            <?= htmlspecialchars((string) $_GET['revision_error']) ?>
-                        </div>
-                    <?php endif; ?>
+                    <!-- Los avisos de revisión (revision_ok / revision_error) se muestran
+                        dentro del panel de observaciones, arriba de la tarjeta. -->
                 </div> <!-- .revision-main -->
 
                 <aside class="revision-side">
@@ -980,9 +1009,17 @@ for ($i = 0; $i < 7; $i++) {
                     $idInforme = (int) ($data['id_informe'] ?? 0);
                     $estadoTexto = strtoupper($data['estado_informe'] ?? 'BORRADOR');
                     ?>
-                    <div class="estado-panel">
-                        <span class="estado-panel-titulo">Estado del informe</span>
-                        <span class="estado-panel-valor"><?= htmlspecialchars($estadoTexto) ?></span>
+                    <div class="estado-bloque">
+                        <div class="estado-panel">
+                            <span class="estado-panel-titulo">Estado del informe</span>
+                            <span class="estado-panel-valor"><?= htmlspecialchars($estadoTexto) ?></span>
+                        </div>
+
+                        <a class="btn-ir-semanal"
+                            href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($fechaVista) ?>"
+                            title="Abrir el informe semanal de esta semana">
+                            🗓️ Ir a informe semanal
+                        </a>
                     </div>
 
                     <?php

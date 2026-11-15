@@ -52,7 +52,7 @@ body {
 .menu-brand {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: 8px;
     width: 100%;
     margin-bottom: var(--aia-space-3);
@@ -72,16 +72,12 @@ body {
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
 }
 
-.menu-brand[aria-current="page"] {
-    border-color: var(--aia-accent);
-}
-
 .menu-brand-logo {
     display: block;
     width: 100%;
     max-height: 72px;
     object-fit: contain;
-    object-position: left center;
+    object-position: center;
 }
 
 .menu-brand-text {
@@ -90,6 +86,8 @@ body {
     font-weight: 800;
     line-height: 1.1;
     letter-spacing: 0.02em;
+    text-align: center;
+    width: 100%;
 }
 
 .menu.collapsed .menu-brand {
@@ -1027,6 +1025,54 @@ body {
 @media (max-width: 1100px) {
     .revision-layout {
         grid-template-columns: 1fr;
+    }
+}
+
+/* -------------------------------------------------------------
+   Informe diario y semanal: la navegación (días o semanas) queda
+   encima del documento, dentro de la misma columna, y la columna de
+   estado sube hasta ese nivel en lugar de empezar debajo.
+   ------------------------------------------------------------- */
+.revision-layout-3 {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 390px);
+    grid-template-rows: auto auto;
+}
+
+.revision-nav {
+    min-width: 0;
+}
+
+.revision-layout-3>.revision-nav {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.revision-layout-3>.revision-main {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+.revision-layout-3>.revision-side {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+/* La tarjeta de navegación va pegada al inicio de su columna. */
+.revision-nav .dia-nav,
+.revision-nav .semana-nav {
+    margin-top: 0;
+}
+
+@media (max-width: 1100px) {
+    .revision-layout-3 {
+        grid-template-columns: 1fr;
+    }
+
+    .revision-layout-3>.revision-nav,
+    .revision-layout-3>.revision-main,
+    .revision-layout-3>.revision-side {
+        grid-column: 1;
+        grid-row: auto;
     }
 }
 

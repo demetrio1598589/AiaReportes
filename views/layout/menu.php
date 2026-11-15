@@ -29,8 +29,8 @@ $rolesAdmin = ['admin', 'gerente_general', 'administrador_oficina'];
 ?>
 <div class="menu-backdrop" id="menuBackdrop" aria-hidden="true"></div>
 <aside class="menu" id="sidebarMenu" aria-label="Menú principal">
-    <a class="menu-brand" href="<?= $baseUrl ?><?= $dashboardPath ?>" title="Ir al dashboard"
-        <?= $isActive(['/dashboard']) ? 'aria-current="page"' : '' ?>>
+    <!-- El logo lleva al dashboard, pero no se marca como activo: eso le toca a "Dashboard". -->
+    <a class="menu-brand" href="<?= $baseUrl ?><?= $dashboardPath ?>" title="Ir al dashboard">
         <img class="menu-brand-logo" src="<?= BASE_PATH ?>public/img/logoByN.png"
             alt="AIA Consultores y Constructores" loading="lazy">
         <span class="menu-brand-text">Reportes</span>

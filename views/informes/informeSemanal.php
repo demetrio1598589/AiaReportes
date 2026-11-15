@@ -31,6 +31,50 @@ $tituloEfectivo = trim((string) ($data['titulo'] ?? '')) !== ''
 $fechaInicio = FechaHelper::formatoCortoConDia($data['rango']['inicio']);
 $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
 $semanasNav = $data['semanas'] ?? [];
+
+// La navegación por semanas es una columna más del informe, por eso se prepara antes.
+ob_start();
+?>
+<div class="semana-nav">
+    <div class="semana-nav-header">
+        <h3><span>📅</span> Semanas del periodo de edición <small>(4 semanas · 30 días)</small></h3>
+        <form method="GET" class="semana-nav-buscar">
+            <input type="hidden" name="uri" value="informes/informeSemanal">
+            <label for="semana-nav-fecha">Buscar otra semana</label>
+            <input type="date" id="semana-nav-fecha" name="fecha"
+                value="<?= htmlspecialchars($data['rango']['inicio']) ?>" max="<?= date('Y-m-d') ?>"
+                required>
+            <button type="submit">Ir</button>
+        </form>
+    </div>
+
+    <div class="semana-tiles">
+        <?php foreach ($semanasNav as $semana): ?>
+            <a class="semana-tile <?= htmlspecialchars($semana['clase']) ?> <?= $semana['actual'] ? 'activo' : '' ?>"
+                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($semana['inicio']) ?>"
+                title="Semana <?= (int) $semana['numero'] ?>: <?= htmlspecialchars($semana['estado']) ?>">
+                <span class="semana-etiqueta">Sem <?= (int) $semana['numero'] ?></span>
+                <span class="semana-rango"><?= htmlspecialchars($semana['rango']) ?></span>
+                <span class="semana-estado"><?= htmlspecialchars($semana['estado']) ?></span>
+            </a>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="semana-nav-links">
+        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['semanas_anterior']) ?>">
+            ‹ 4 semanas anteriores
+        </a>
+        <?php if (!empty($data['semanas_siguiente'])): ?>
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['semanas_siguiente']) ?>">
+                4 semanas siguientes ›
+            </a>
+        <?php else: ?>
+            <span>4 semanas siguientes ›</span>
+        <?php endif; ?>
+    </div>
+</div>
+<?php
+$navSemanasHtml = ob_get_clean();
 ?>
 
 <!DOCTYPE html>
@@ -39,7 +83,7 @@ $semanasNav = $data['semanas'] ?? [];
 <head>
     <meta charset="UTF-8">
     <title>Informe Semanal | AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116e">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -639,45 +683,6 @@ $semanasNav = $data['semanas'] ?? [];
                         title="Ver la guía del Informe Semanal">? Ayuda</a>
                 </h2>
 
-                <div class="semana-nav">
-                    <div class="semana-nav-header">
-                        <h3><span>📅</span> Semanas del periodo de edición <small>(4 semanas · 30 días)</small></h3>
-                        <form method="GET" class="semana-nav-buscar">
-                            <input type="hidden" name="uri" value="informes/informeSemanal">
-                            <label for="semana-nav-fecha">Buscar otra semana</label>
-                            <input type="date" id="semana-nav-fecha" name="fecha"
-                                value="<?= htmlspecialchars($data['rango']['inicio']) ?>" max="<?= date('Y-m-d') ?>"
-                                required>
-                            <button type="submit">Ir</button>
-                        </form>
-                    </div>
-
-                    <div class="semana-tiles">
-                        <?php foreach ($semanasNav as $semana): ?>
-                            <a class="semana-tile <?= htmlspecialchars($semana['clase']) ?> <?= $semana['actual'] ? 'activo' : '' ?>"
-                                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($semana['inicio']) ?>"
-                                title="Semana <?= (int) $semana['numero'] ?>: <?= htmlspecialchars($semana['estado']) ?>">
-                                <span class="semana-etiqueta">Sem <?= (int) $semana['numero'] ?></span>
-                                <span class="semana-rango"><?= htmlspecialchars($semana['rango']) ?></span>
-                                <span class="semana-estado"><?= htmlspecialchars($semana['estado']) ?></span>
-                            </a>
-                        <?php endforeach; ?>
-                    </div>
-
-                    <div class="semana-nav-links">
-                        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['semanas_anterior']) ?>">
-                            ‹ 4 semanas anteriores
-                        </a>
-                        <?php if (!empty($data['semanas_siguiente'])): ?>
-                            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['semanas_siguiente']) ?>">
-                                4 semanas siguientes ›
-                            </a>
-                        <?php else: ?>
-                            <span>4 semanas siguientes ›</span>
-                        <?php endif; ?>
-                    </div>
-                </div>
-
                 <?php if (isset($_GET['success'])): ?>
                     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: 600;">
                         ✓ <?= $_GET['success'] === 'saved' ? 'Borrador guardado correctamente.' : 'Informe entregado con éxito.' ?>
@@ -690,7 +695,9 @@ $semanasNav = $data['semanas'] ?? [];
                     </div>
                 <?php endif; ?>
 
-                <div class="revision-layout">
+                <div class="revision-layout revision-layout-3">
+                    <div class="revision-nav"><?= $navSemanasHtml ?></div>
+
                     <div class="revision-main">
                 <form action="" method="POST" id="mainForm">
                     <input type="hidden" name="id_informe" value="<?= $informe['id_informe'] ?? '' ?>">
@@ -907,16 +914,8 @@ $semanasNav = $data['semanas'] ?? [];
                         <?= htmlspecialchars((string) $_GET['error']) ?>
                     </div>
                 <?php endif; ?>
-
-                <?php if (isset($_GET['revision_ok'])): ?>
-                    <div class="aia-alert aia-alert-success" style="margin-top:16px;">
-                        <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
-                    </div>
-                <?php elseif (isset($_GET['revision_error'])): ?>
-                    <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
-                        <?= htmlspecialchars((string) $_GET['revision_error']) ?>
-                    </div>
-                <?php endif; ?>
+                <!-- Los avisos de revisión (revision_ok / revision_error) se muestran
+                    dentro del panel de observaciones, arriba de la tarjeta. -->
                     </div> <!-- .revision-main -->
 
                     <aside class="revision-side">

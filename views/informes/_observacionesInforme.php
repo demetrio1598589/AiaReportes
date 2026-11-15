@@ -49,6 +49,18 @@ $claseEstado = static function (string $estado): string {
     }
 };
 ?>
+<?php if ($modoPanel !== 'revisor' && (isset($_GET['revision_ok']) || isset($_GET['revision_error']))): ?>
+    <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/alertas-autocierre.js"></script>
+    <?php if (isset($_GET['revision_ok'])): ?>
+        <div class="aia-alert aia-alert-success" style="margin-bottom:16px;">
+            <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
+        </div>
+    <?php else: ?>
+        <div class="aia-alert aia-alert-danger" style="margin-bottom:16px;">
+            <?= htmlspecialchars((string) $_GET['revision_error']) ?>
+        </div>
+    <?php endif; ?>
+<?php endif; ?>
 <section class="observaciones-panel" id="observaciones">
     <div class="observaciones-header">
         <div>

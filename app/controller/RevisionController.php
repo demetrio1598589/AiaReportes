@@ -99,7 +99,10 @@ class RevisionController
 
         try {
             if ($accion === 'subsanar') {
-                $esAutor = $idUsuario === (int) $observacion['id_usuario'];
+                // El autor real es el dueño del informe (id_autor_informe); el id_usuario de la
+                // observación es el revisor que la registró.
+                $esAutor = $idUsuario === (int) $observacion['id_usuario']
+                    || $idUsuario === (int) ($observacion['id_autor_informe'] ?? 0);
                 $esAdmin = in_array(
                     strtolower((string) ($_SESSION['user_role'] ?? '')),
                     ['admin', 'gerente_general'],

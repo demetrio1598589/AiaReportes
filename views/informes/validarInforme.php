@@ -207,13 +207,22 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
         }
 
         .validation-actions {
-            margin-top: 30px;
-            padding-top: 20px;
-            border-top: 2px solid #eee;
+            margin-top: 24px;
+            padding: 18px 20px;
+            background: #fff;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
             display: flex;
             gap: 15px;
             justify-content: center;
             flex-wrap: wrap;
+        }
+
+        .validation-actions h3 {
+            width: 100%;
+            margin: 0 0 4px;
+            font-size: 1.05rem;
+            color: #1e3a8a;
         }
 
         .btn-aprobar {
@@ -510,6 +519,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
         .revision-side .obs-nueva-caja,
         .revision-side .validation-actions {
             margin-top: 0;
+            flex-shrink: 0;
         }
 
         .revision-side .obs-fila {
@@ -518,6 +528,34 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 
         .revision-side .validation-actions {
             padding-top: 16px;
+        }
+
+        /* Textarea de aprobación: mismo tratamiento que el comentario general. */
+        .validation-actions label {
+            display: block;
+            margin-bottom: 6px;
+            color: #334155;
+        }
+
+        .validation-actions textarea {
+            display: block;
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            resize: vertical;
+            font: inherit;
+        }
+
+        /* Check que despliega las filas de observaciones específicas. */
+        .obs-desplegar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 10px 0;
+            font-weight: 600;
+            color: #1e3a8a;
+            cursor: pointer;
         }
 
         @media (max-width: 1100px) {
@@ -550,6 +588,9 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                         href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=revision"
                         title="Ver la guía de revisión de informes">? Ayuda</a>
                 </h2>
+
+                <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/alertas-autocierre.js"
+                    onload="aiaAutoCerrarAlertas()"></script>
 
                 <?php if (isset($_GET['revision_ok'])): ?>
                     <div class="aia-alert aia-alert-success"><?= htmlspecialchars((string) $_GET['revision_ok']) ?></div>
@@ -685,6 +726,9 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                 </div>
             <?php else: ?>
                 <a href="?uri=informes/validarInforme" class="back-link">← Volver a la lista</a>
+
+                <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/alertas-autocierre.js"
+                    onload="aiaAutoCerrarAlertas()"></script>
 
                 <?php if (isset($_GET['revision_ok'])): ?>
                     <div class="aia-alert aia-alert-success"><?= htmlspecialchars((string) $_GET['revision_ok']) ?></div>
@@ -843,14 +887,18 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 
                                     <div class="obs-fila" style="grid-template-columns: 1fr;">
                                         <div>
-                                            <label for="comentario_revision"><strong>Comentario general
-                                                    (opcional)</strong></label>
+                                            <label for="comentario_revision"><strong>Comentario general</strong></label>
                                             <textarea id="comentario_revision" name="comentario_revision" rows="3"
-                                                placeholder="Resumen de la revisión. Se registrará como observación General."></textarea>
+                                                placeholder="Resumen de la revisión (opcional). Se registrará como observación General."></textarea>
                                         </div>
                                     </div>
 
-                                    <div id="obs-filas">
+                                    <label class="obs-desplegar">
+                                        <input type="checkbox" id="chk-especificar" onchange="desplegarEspecificar(this)">
+                                        Especificar por sección y prioridad
+                                    </label>
+
+                                    <div id="obs-filas" hidden>
                                         <div class="obs-fila">
                                             <select name="observaciones[0][seccion]">
                                                 <?php foreach ($seccionesObservacion as $valor => $etiqueta): ?>
@@ -885,12 +933,16 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                         <?php endif; ?>
 
                         <div class="validation-actions">
+                            <h3>Aprobación del informe</h3>
                             <?php if ($puedeRevisar): ?>
                                 <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/aprobarInforme"
-                                    style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center;">
+                                    style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center; width:100%;">
                                     <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
-                                    <input type="text" name="comentario_aprobacion" placeholder="Comentario de aprobación (opcional)"
-                                        style="padding:10px 12px; border:1px solid #cbd5e1; border-radius:6px; min-width:240px;">
+                                    <div style="width:100%;">
+                                        <label for="comentario_aprobacion"><strong>Comentario de aprobación</strong></label>
+                                        <textarea id="comentario_aprobacion" name="comentario_aprobacion" rows="3"
+                                            placeholder="Comentario de aprobación (opcional)"></textarea>
+                                    </div>
                                     <button type="submit" class="btn-aprobar" <?= $puedeAprobar ? '' : 'disabled' ?>
                                         onclick="return confirm('¿Aprobar el informe y registrar la versión final?')">
                                         Aprobar Informe
@@ -950,9 +1002,30 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                     <script>
                         let contadorObservaciones = 1;
 
+                        function desplegarEspecificar(checkbox) {
+                            const filas = document.getElementById('obs-filas');
+                            if (filas) filas.hidden = !checkbox.checked;
+                        }
+
+                        // Si el revisor ya agregó filas, se muestra el área desplegada.
+                        (function () {
+                            const filas = document.getElementById('obs-filas');
+                            const chk = document.getElementById('chk-especificar');
+                            if (filas && chk && filas.querySelectorAll('.obs-fila').length > 1) {
+                                chk.checked = true;
+                                filas.hidden = false;
+                            }
+                        })();
+
                         function agregarFilaObservacion() {
                             const contenedor = document.getElementById('obs-filas');
                             if (!contenedor) return;
+
+                            const chk = document.getElementById('chk-especificar');
+                            if (chk && !chk.checked) {
+                                chk.checked = true;
+                                contenedor.hidden = false;
+                            }
 
                             const fila = document.createElement('div');
                             fila.className = 'obs-fila';
