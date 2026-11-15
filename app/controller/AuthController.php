@@ -26,7 +26,11 @@ class AuthController
     {
         // logging entry
         file_put_contents(__DIR__ . '/../../logs/login.log', "login called, method={$_SERVER['REQUEST_METHOD']}, uri={$_SERVER['REQUEST_URI']}\n", FILE_APPEND);
-        file_put_contents(__DIR__ . '/../../logs/login.log', "POST=" . json_encode($_POST) . "\n", FILE_APPEND);
+        $registroLogin = $_POST;
+        if (isset($registroLogin['password'])) {
+            $registroLogin['password'] = '***';
+        }
+        file_put_contents(__DIR__ . '/../../logs/login.log', "POST=" . json_encode($registroLogin) . "\n", FILE_APPEND);
         // Validar método POST
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             $_SESSION['error'] = 'Método de solicitud inválido.';
@@ -119,6 +123,12 @@ class AuthController
             }
 
             $fecha = date('Y-m-d');
+
+            // La asistencia automática solo aplica de lunes a viernes.
+            // Sábado y domingo quedan para marcación manual si el colaborador labora.
+            if ((int) date('N', strtotime($fecha)) >= 6) {
+                return false;
+            }
 
             // Si hoy ya tiene registro, no duplicarlo
             if ($asistenciaModel->buscarAsistenciaHoy($usuario['id_usuario'], $fecha)) {
@@ -230,9 +240,9 @@ class AuthController
         $target = rtrim($script, '/');
         switch (strtolower($rol)) {
             case 'admin':
+            case 'gerente_general':
                 $target .= '?uri=dashboard/superAdmin';
                 break;
-            case 'gerente_general':
             case 'administrador_oficina':
                 $target .= '?uri=dashboard/admin';
                 break;

@@ -86,7 +86,9 @@ if (session_status() === PHP_SESSION_NONE) {
                 // Ruta por defecto si no tiene rol o algo falla
                 $homeUrl = '?uri=perfil/perfilUsuario';
 
-                if (in_array($rol, ['admin', 'administrador'])) {
+                if (in_array($rol, ['admin', 'administrador', 'gerente_general'], true)) {
+                    $homeUrl = '?uri=dashboard/superAdmin';
+                } elseif ($rol === 'administrador_oficina') {
                     $homeUrl = '?uri=dashboard/admin';
                 } elseif ($rol === 'empleado') {
                     $homeUrl = '?uri=dashboard/empleado';

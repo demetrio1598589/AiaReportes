@@ -775,8 +775,157 @@ body {
     }
 }
 
+/* Editor único del informe diario (P5 - revisión) */
+
+.documento-titulo {
+    min-width: 0;
+}
+
+.documento-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.documento-fecha {
+    color: #6b7280;
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+.editor-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.btn-editor {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #1e3a8a;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.btn-editor:hover {
+    background: #eef2ff;
+    border-color: #94a3b8;
+}
+
+.btn-editor:active {
+    transform: translateY(1px);
+}
+
+.editor-ayuda-inline {
+    color: #64748b;
+    font-size: 0.78rem;
+}
+
+.informe-html figure {
+    margin: 16px 0;
+}
+
+.informe-html figcaption {
+    margin-top: 6px;
+    color: #64748b;
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.doc-camara-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    padding: 18px;
+    background: rgba(15, 23, 42, 0.82);
+    align-items: center;
+    justify-content: center;
+}
+
+.doc-camara-modal.is-open {
+    display: flex;
+}
+
+.doc-camara-card {
+    width: min(560px, 100%);
+    max-height: calc(100vh - 36px);
+    overflow: auto;
+    padding: 18px;
+    border-radius: 10px;
+    background: #fff;
+    text-align: center;
+    box-shadow: 0 24px 60px -24px rgba(15, 23, 42, 0.6);
+}
+
+.doc-camara-card h3 {
+    margin: 0 0 12px;
+    color: #1e3a8a;
+    font-size: 1.05rem;
+}
+
+.doc-camara-card video {
+    display: block;
+    width: 100%;
+    max-height: 58vh;
+    margin-bottom: 14px;
+    border-radius: 8px;
+    background: #0f172a;
+    object-fit: contain;
+}
+
+.doc-camara-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+}
+
+.doc-camara-estado {
+    margin: 12px 0 0;
+    color: #64748b;
+    font-size: 0.84rem;
+    line-height: 1.45;
+}
+
+@media (max-width: 640px) {
+    .editor-acciones {
+        align-items: stretch;
+        padding: 8px;
+    }
+
+    .btn-editor {
+        flex: 1 1 calc(50% - 8px);
+        justify-content: center;
+        padding: 10px 8px;
+    }
+
+    .editor-ayuda-inline {
+        flex-basis: 100%;
+    }
+
+    .doc-camara-card {
+        padding: 14px;
+    }
+}
+
 /* ============================================================
-   P6 - Observaciones, revisi�n y comparador de versiones
+   P6 - Observaciones, revisi�n y comparador de versiones
    ============================================================ */
 
 .version-acciones {
@@ -816,6 +965,69 @@ body {
     border: 1px solid #e5e7eb;
     border-radius: 10px;
     padding: 18px 20px;
+}
+
+/* ============================================================
+   Documento + panel lateral (informe diario y revisión)
+   ============================================================ */
+
+.estado-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-left: 4px solid #1d4ed8;
+    border-radius: 10px;
+    padding: 12px 16px;
+}
+
+.estado-panel-titulo {
+    color: #475569;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.estado-panel-valor {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1e40af;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+
+.revision-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    gap: 20px;
+    align-items: start;
+}
+
+.revision-main {
+    min-width: 0;
+}
+
+.revision-side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+/* En la columna lateral los paneles no necesitan margen superior. */
+.revision-side .observaciones-panel,
+.revision-side .versiones-panel {
+    margin-top: 0;
+}
+
+@media (max-width: 1100px) {
+    .revision-layout {
+        grid-template-columns: 1fr;
+    }
 }
 
 .observaciones-header {
@@ -1281,5 +1493,62 @@ body {
 
     .versiones-consulta-lista {
         position: static;
+    }
+}
+
+/* Enlace contextual al Centro de Ayuda (P8) */
+.tabla-responsive {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.tabla-responsive table {
+    width: 100%;
+    min-width: 560px;
+}
+
+.tabla-responsive--wide table {
+    min-width: 820px;
+}
+
+.pagination {
+    flex-wrap: wrap;
+}
+.help-context-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 8px;
+    padding: 5px 12px;
+    border: 1px solid #c7d2fe;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: #1e3a8a;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    vertical-align: middle;
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.help-context-link:hover {
+    border-color: #a5b4fc;
+    background: #e0e7ff;
+    color: #1d4ed8;
+}
+
+.help-context-link:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+    .help-context-link {
+        margin-left: 0;
+        padding: 4px 10px;
+        font-size: 0.75rem;
     }
 }

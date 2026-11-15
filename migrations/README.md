@@ -42,10 +42,12 @@ La conexión puede apuntarse a otra base sin editar `config/Database.php` median
 
 ## Dump de reinstalación
 
-`aiaingen_appusers.sql` contiene la instalación base y, al final, el esquema de las migraciones `001`–`012` con la tabla `schema_migrations` marcada como aplicada. Incluye el backfill de visibilidad de secciones del informe semanal y las secciones ampliadas de observaciones. Para reinstalar:
+`aiaingen_appusers.sql` contiene la instalación base y, al final, el esquema de las migraciones `001`–`014` con la tabla `schema_migrations` marcada como aplicada. Incluye el backfill de visibilidad de secciones del informe semanal, las secciones ampliadas de observaciones, la auditoría de generación sin asistencia y la marca de última edición del documento (`contenido_actualizado_en`). Para reinstalar:
 
 1. Importar `aiaingen_appusers.sql`.
-2. Ejecutar `php migrations/migration.php` para generar las versiones iniciales de los informes existentes (si el dump no las incluye).
+2. Ejecutar `php migrations/migration.php`: aplica las migraciones pendientes y ejecuta los backfills (`backfill_versiones_iniciales.php` y `backfill_contenido_diario.php`). Ambos son idempotentes y pueden repetirse sin duplicar datos.
+
+El backfill `backfill_contenido_diario.php` construye `contenido_html` para los informes diarios que aún guardan su contenido en `informe_detalles`/`informe_fotos`; no modifica los informes semanales ni borra el legado.
 
 ## Registro de migraciones aplicadas
 
@@ -63,7 +65,12 @@ La conexión puede apuntarse a otra base sin editar `config/Database.php` median
 | 010 | `010_create_vistas_seguimiento.sql` | Vistas de revisión, observaciones, cumplimiento y versiones | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P4 | Aplicada |
 | 011 | `011_add_campos_editor_secciones.sql` | Flags de inclusión de secciones del informe semanal y descripciones HTML de actividades | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P5 | Aplicada (checksum `7f1834a778d4394e657b23e91b5df5beb6385587023e3f2b905b70b04a1d2732`) |
 | 012 | `012_extend_observaciones_secciones.sql` | Ampliar las secciones de observaciones con `Titulo` y `Lecciones` | 2026-11-11 | Local XAMPP / MariaDB 10.4.32 | Implementación P6 | Aplicada (checksum `d93d5389c4f39c365b2db470e551fcce7c4d0a0c9b887a9866a3f82c8c3f0c11`) |
-| Datos | `backfill_versiones_iniciales.php` | Versión inicial y estado inicial de informes existentes | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P4 | 458 versiones y 458 estados creados |
+| 013 | `013_add_auditoria_generacion.sql` | Auditoría de generación sin asistencia: `id_usuario_generador`, `fecha_generacion`, FK e índice por origen/fecha | 2026-11-15 | Local XAMPP / MariaDB 10.4.32 | Implementación P7 | Aplicada (checksum `149a7e0f7c488c8b682ced7e650c95be38e6df3256f56371170ce7c3b1172134`) |
+| 014 | `014_add_contenido_actualizado.sql` | Marca `contenido_actualizado_en` para auditar la última edición del documento sin crear versión | 2026-11-15 | Local XAMPP / MariaDB 10.4.32 | Implementación P5 (revisión) | Aplicada (checksum `98643905ac9e8a62d711af4263776f9dcab7707271e24cecc26040c654ec76f8`) |
+| Datos | `backfill_versiones_iniciales.php` | Versión inicial y estado inicial de informes existentes | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P4 | 456 versiones y 456 estados creados; idempotente |
+| Datos | `backfill_contenido_diario.php` | Construir `contenido_html` de informes diarios desde `informe_detalles`/`informe_fotos` | 2026-11-15 | Local XAMPP / MariaDB 10.4.32 | Implementación P5 (revisión) | 300 informes actualizados; idempotente |
+
+Respaldo previo P5 (revisión): `backup_aiaingen_appusers_pre_p5_revision.sql` (generado con `mysqldump --single-transaction --routines --triggers`).
 
 Respaldo previo: `backup_aiaingen_appusers_pre_p4.sql` (generado con `mysqldump --single-transaction --routines --triggers`).
 

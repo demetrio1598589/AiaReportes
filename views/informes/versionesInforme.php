@@ -8,11 +8,12 @@ require_once __DIR__ . '/../../autoload.php';
 use App\Middleware\AuthMiddleware;
 use App\Models\InformeVersionModel;
 use App\Models\InformeRevisionModel;
+use App\Models\AsistenciaModel;
 use App\Utils\FechaHelper;
 
 AuthMiddleware::check();
 
-$rolesRevisor = ['admin', 'gerente_general', 'jefe_proyectos', 'administrador_oficina'];
+$rolesRevisor = ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'administrador_oficina'];
 $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
 $esRevisor = in_array($rolActual, $rolesRevisor, true);
 $idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
@@ -44,6 +45,11 @@ if ($idInforme <= 0) {
         $error = 'El informe no existe.';
     } elseif (!$esRevisor && (int) $informe['id_usuario'] !== $idUsuario) {
         $error = 'No tiene permisos para consultar las versiones de este informe.';
+    } elseif ($esRevisor && $rolActual === 'residente_obra') {
+        $proyectoUsuario = (int) ((new AsistenciaModel())->obtenerProyectoActual($idUsuario) ?? 0);
+        if ($proyectoUsuario <= 0 || (int) $informe['id_proyecto'] !== $proyectoUsuario) {
+            $error = 'No tiene permisos para consultar las versiones de informes de otro proyecto.';
+        }
     }
 }
 
@@ -87,7 +93,7 @@ if ($informe && $error === '') {
 <head>
     <meta charset="UTF-8">
     <title>Versiones del Informe</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -106,7 +112,11 @@ if ($informe && $error === '') {
                 ← Volver
             </a>
 
-            <h2>Historial de versiones</h2>
+            <h2>Historial de versiones
+                <a class="help-context-link"
+                    href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=versiones"
+                    title="Ver la guía de versiones">? Ayuda</a>
+            </h2>
 
             <?php if ($error !== ''): ?>
                 <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
@@ -212,7 +222,7 @@ if ($informe && $error === '') {
                                 <?php endforeach; ?>
                             <?php endif; ?>
 
-                            <?php if (!empty($contenido['actividades'])): ?>
+                            <?php if (empty($contenido['contenido_html']) && !empty($contenido['actividades'])): ?>
                                 <h4>Actividades</h4>
                                 <?php foreach ($contenido['actividades'] as $indice => $actividad): ?>
                                     <div class="actividad-bloque">

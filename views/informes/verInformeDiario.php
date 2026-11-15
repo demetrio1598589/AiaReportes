@@ -26,7 +26,7 @@ if (!$data) {
 <head>
     <meta charset="UTF-8">
     <title>Ver Informe Diario</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -161,12 +161,11 @@ if (!$data) {
             <?php if (!empty($data['contenido_html'])): ?>
                 <div class="informe-editor">
                     <div class="informe-editor-header">
-                        <h3>Contenido del informe</h3>
+                        <h3>Documento del informe</h3>
                     </div>
                     <div class="informe-html"><?= $data['contenido_html'] ?></div>
                 </div>
-            <?php endif; ?>
-
+            <?php else: ?>
             <div class="documento-actividades">
                 <div class="informe-editor-header">
                     <h3>Actividades del informe</h3>
@@ -222,6 +221,7 @@ if (!$data) {
                 ?>
                 </div>
             </div>
+            <?php endif; ?>
             </div>
 
             <?php

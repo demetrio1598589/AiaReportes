@@ -15,9 +15,13 @@ $controller = new InformeController();
 $filtros = [
     'search' => $_GET['search'] ?? null,
     'tipo_informe' => $_GET['tipo'] ?? null,
+    'id_proyecto' => $_GET['proyecto'] ?? null,
+    'origen' => $_GET['origen'] ?? null,
     'fecha_desde' => $_GET['desde'] ?? null,
     'fecha_hasta' => $_GET['hasta'] ?? null
 ];
+
+$proyectosFiltro = (new \App\Models\ProyectoModel())->getAll();
 
 $page = isset($_GET['page']) ? (int) $_GET['page'] : 1;
 if ($page < 1)
@@ -36,7 +40,7 @@ $total_pages = ceil($total_records / $limit);
 <head>
     <meta charset="UTF-8">
     <title>Historial General de Informes - AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -153,6 +157,7 @@ $total_pages = ceil($total_records / $limit);
 
         .pagination {
             display: flex;
+            flex-wrap: wrap;
             justify-content: center;
             gap: 8px;
             margin-top: 25px;
@@ -200,8 +205,12 @@ $total_pages = ceil($total_records / $limit);
         <?php require __DIR__ . '/../layout/menu.php'; ?>
         <main class="content">
             <div class="title" style="margin-bottom: 30px;">
-                <h2 style="font-size: 1.75rem; color: #1a202c;">Historial Maestro de Informes</h2>
-                <p style="color: #718096;">Administración y consulta de reportes semanales y mensuales de todo el
+                <h2 style="font-size: 1.75rem; color: #1a202c;">Historial Maestro de Informes
+                    <a class="help-context-link"
+                        href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=historial"
+                        title="Ver la guía de historial y reportes">? Ayuda</a>
+                </h2>
+                <p style="color: #718096;">Administración y consulta de reportes diarios, semanales y mensuales de todo el
                     personal.</p>
             </div>
 
@@ -220,10 +229,37 @@ $total_pages = ceil($total_records / $limit);
                         <label>📂 Tipo</label>
                         <select name="tipo">
                             <option value="">Todos los tipos</option>
+                            <option value="Diario" <?= $filtros['tipo_informe'] === 'Diario' ? 'selected' : '' ?>>Diario
+                            </option>
                             <option value="Semanal" <?= $filtros['tipo_informe'] === 'Semanal' ? 'selected' : '' ?>>Semanal
                             </option>
                             <option value="Mensual" <?= $filtros['tipo_informe'] === 'Mensual' ? 'selected' : '' ?>>Mensual
                             </option>
+                        </select>
+                    </div>
+
+                    <div class="filter-group">
+                        <label>🏗️ Proyecto / Obra</label>
+                        <select name="proyecto">
+                            <option value="">Todos los proyectos</option>
+                            <?php foreach ($proyectosFiltro as $proyecto): ?>
+                                <option value="<?= (int) $proyecto['id_proyecto'] ?>"
+                                    <?= (string) ($filtros['id_proyecto'] ?? '') === (string) $proyecto['id_proyecto'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string) $proyecto['nombre_proyecto']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="filter-group">
+                        <label>🔖 Origen</label>
+                        <select name="origen">
+                            <option value="">Todos los orígenes</option>
+                            <option value="Normal" <?= $filtros['origen'] === 'Normal' ? 'selected' : '' ?>>Normal</option>
+                            <option value="Retroactivo" <?= $filtros['origen'] === 'Retroactivo' ? 'selected' : '' ?>>
+                                Retroactivo</option>
+                            <option value="Sin Asistencia" <?= $filtros['origen'] === 'Sin Asistencia' ? 'selected' : '' ?>>
+                                Sin asistencia</option>
                         </select>
                     </div>
 
@@ -251,6 +287,7 @@ $total_pages = ceil($total_records / $limit);
                         <p>No se encontraron resultados para los criterios seleccionados.</p>
                     </div>
                 <?php else: ?>
+                    <div class="tabla-responsive tabla-responsive--wide">
                     <table>
                         <thead>
                             <tr>
@@ -259,6 +296,7 @@ $total_pages = ceil($total_records / $limit);
                                 <th>Reporte</th>
                                 <th>Título / Proyecto</th>
                                 <th>Estado</th>
+                                <th>Origen</th>
                                 <th>Acción</th>
                             </tr>
                         </thead>
@@ -293,15 +331,39 @@ $total_pages = ceil($total_records / $limit);
                                         </span>
                                     </td>
                                     <td>
-                                        <a href="?uri=informes/informeSemanalImprimir&fecha=<?= $inf['fecha_informe'] ?>&id_usuario=<?= $inf['id_usuario'] ?>"
-                                            target="_blank" class="btn-view">
-                                            <span>🖨️</span> PDF
-                                        </a>
+                                        <?php $origen = $inf['origen_informe'] ?? 'Normal'; ?>
+                                        <?php if ($origen === 'Sin Asistencia'): ?>
+                                            <span
+                                                style="display:inline-block; padding:3px 8px; border-radius:999px; background:#fef3c7; color:#92400e; font-size:11px; font-weight:700;">
+                                                Sin asistencia
+                                            </span>
+                                            <?php if (!empty($inf['generador'])): ?>
+                                                <div style="font-size:11px; color:#a0aec0; margin-top:3px;">
+                                                    Generó: <?= htmlspecialchars((string) $inf['generador']) ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <span style="font-size:12px; color:#4b5563;"><?= htmlspecialchars($origen) ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if (($inf['tipo_informe'] ?? '') === 'Diario'): ?>
+                                            <a href="?uri=informes/verInformeDiario&id=<?= (int) $inf['id_informe'] ?>"
+                                                target="_blank" class="btn-view">
+                                                <span>👁️</span> Ver
+                                            </a>
+                                        <?php else: ?>
+                                            <a href="?uri=informes/informeSemanalImprimir&fecha=<?= $inf['fecha_informe'] ?>&id_usuario=<?= $inf['id_usuario'] ?>"
+                                                target="_blank" class="btn-view">
+                                                <span>🖨️</span> PDF
+                                            </a>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
 
                     <?php if ($total_pages > 1): ?>
                         <div class="pagination">

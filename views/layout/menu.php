@@ -18,9 +18,9 @@ $linkState = static function (array $prefixes) use ($isActive): string {
 };
 
 // Determinar el dashboard según el rol del usuario
-if ($currentRole === 'admin') {
+if (in_array($currentRole, ['admin', 'gerente_general'], true)) {
     $dashboardPath = 'dashboard/superAdmin';
-} elseif (in_array($currentRole, ['gerente_general', 'administrador_oficina'], true)) {
+} elseif ($currentRole === 'administrador_oficina') {
     $dashboardPath = 'dashboard/admin';
 } else {
     $dashboardPath = 'dashboard/empleado';

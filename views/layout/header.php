@@ -50,9 +50,9 @@ if (session_status() === PHP_SESSION_NONE) {
             $rolUsuario = strtolower($_SESSION['user_role'] ?? '');
             $rolesAdmin = ['admin', 'gerente_general', 'administrador_oficina'];
 
-            if ($rolUsuario === 'admin') {
+            if (in_array($rolUsuario, ['admin', 'gerente_general'], true)) {
                 $dashboardPath = 'dashboard/superAdmin';
-            } elseif (in_array($rolUsuario, ['gerente_general', 'administrador_oficina'])) {
+            } elseif ($rolUsuario === 'administrador_oficina') {
                 $dashboardPath = 'dashboard/admin';
             } else {
                 $dashboardPath = 'dashboard/empleado';

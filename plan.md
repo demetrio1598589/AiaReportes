@@ -5,7 +5,7 @@
 **Stack actual:** Vanilla PHP 8.x, MySQL/MariaDB, Apache, HTML/CSS/JS sin framework.
 **Fecha de elaboración:** 2026-11-10
 **Versión del plan:** 2.0
-**Estado:** en ejecución por paquetes. P0, P1, P2, P3 y P4 cerrados; P5 implementado con editor por secciones y pendiente de validación del usuario.
+**Estado:** en ejecución por paquetes. P0, P1, P2, P3, P4, P6, P7 y P8 cerrados y validados; P5 implementado con editor único por informe (documento, imágenes y cámara) y pendiente de aprobación final del usuario.
 
 **Cambios incorporados en esta versión:**
 
@@ -624,12 +624,12 @@ El flujo actual exige asistencia para crear el informe del día. Si el colaborad
 
 #### Criterios de aceptación
 
-- [ ] Un día pasado sin asistencia permite generar el informe con motivo.
-- [ ] El informe generado se abre en el editor y se puede guardar.
-- [ ] No se puede generar dos veces el mismo día.
-- [ ] No se generan informes con fechas futuras.
-- [ ] El motivo y el usuario generador quedan auditados.
-- [ ] El informe se distingue como “Sin asistencia” en los listados.
+- [x] Un día pasado sin asistencia permite generar el informe con motivo.
+- [x] El informe generado se abre en el editor y se puede guardar.
+- [x] No se puede generar dos veces el mismo día.
+- [x] No se generan informes con fechas futuras.
+- [x] El motivo y el usuario generador quedan auditados.
+- [x] El informe se distingue como “Sin asistencia” en los listados.
 
 ### 2.13 Fecha con día de la semana
 
@@ -1033,11 +1033,11 @@ El trabajo se ejecuta en paquetes cerrados. Cada paquete termina con verificaci�
 | P3 | Alta y edición integral de usuario | P1 | Vista única con carga de asociaciones y modales de emergencia | Hecho |
 | P4 | Esquema de informes, versiones y observaciones | P3 | Migraciones 001–010 y modelos de datos | Hecho |
 | P5 | Editor WYSIWYG y versiones manuales | P4 | Editor integrado, guardado normal y botón **Guardar versión** | En revisión |
-| P6 | Revisión, observaciones y versiones en interfaz | P5 | Panel del revisor, observaciones y comparador de versiones | En revisión |
-| P7 | Días sin asistencia y trazabilidad | P6 | Generación retroactiva y expedientes por proyecto/usuario | Pendiente |
-| P8 | Centro de ayuda, auditoría visual y QA final | P7 | Ayuda contextual, auditoría responsive y acta de cierre | Pendiente |
+| P6 | Revisión, observaciones y versiones en interfaz | P5 | Panel del revisor, observaciones y comparador de versiones | Hecho |
+| P7 | Días sin asistencia y trazabilidad | P6 | Generación retroactiva y expedientes por proyecto/usuario | Hecho |
+| P8 | Centro de ayuda, auditoría visual y QA final | P7 | Ayuda contextual, auditoría responsive y acta de cierre | Hecho |
 
-**Estado al 2026-11-11:** P0, P1, P2, P3 y P4 cerrados. P5 implementado y pendiente de validación del usuario. P6 implementado y pendiente de validación del usuario. Se ejecutaron las migraciones 001–012 en la base local con respaldo previo, backfill de los informes existentes y actualización del dump de reinstalación.
+**Estado al 2026-11-15:** P0, P1, P2, P3, P4, P6, P7 y P8 cerrados y validados. P5 implementado con editor único por informe (texto, actividades como títulos, imágenes y cámara) y pendiente de aprobación final. Se ejecutaron las migraciones 001–014 en la base local con respaldo previo, backfill de los informes existentes y actualización del dump de reinstalación.
 
 ### P0 — Base documental y preparación
 
@@ -1224,7 +1224,7 @@ Alcance:
 - Sanitizar HTML en servidor.
 - Guardado normal sin crear versión.
 - Botón **Guardar versión** con snapshot manual.
-- Informe semanal: introducción y objetivos generales siempre visibles; checks para objetivos específicos, conclusiones, recomendaciones y lecciones aprendidas; título al final.
+- Informe semanal: introducción y objetivos generales siempre visibles; checks para objetivos específicos, conclusiones, recomendaciones y lecciones aprendidas; título al inicio del editor (hasta la revisión del 2026-11-15 estuvo al final).
 - Informe diario: sin título opcional y con **Añadir actividad** dentro del editor, cada actividad enmarcada con descripción enriquecida.
 
 Implementación realizada:
@@ -1232,7 +1232,7 @@ Implementación realizada:
 - **TinyMCE 7.9.3 autohospedado** en `public/vendor/tinymce`, licencia GPL, sin CDN ni build.
 - **Sanitización:** `app/utils/HtmlSanitizer.php` aplica listas blancas de etiquetas, atributos, estilos y esquemas de URL; elimina `script`, `iframe`, `svg`, eventos `on*` y `javascript:`.
 - **Informe semanal por secciones:** editores TinyMCE independientes para introducción, objetivos generales, objetivos específicos, conclusiones, recomendaciones y lecciones aprendidas. La introducción y los objetivos generales siempre se incluyen; las otras cuatro tienen un check **Incluir en el informe** que se guarda en `informe_textos`.
-- **Documento semanal compuesto:** al guardar se compone `contenido_html` con las secciones incluidas, sanitizado para versiones e impresión. El título queda fuera del contenido y se imprime como última sección separada.
+- **Documento semanal compuesto:** al guardar se compone `contenido_html` con las secciones incluidas, sanitizado para versiones e impresión. El título queda fuera del contenido y se imprime como última sección separada; en el editor se ubica al inicio desde el 2026-11-15.
 - **Impresión semanal:** renderiza introducción, objetivos generales, secciones incluidas, actividades diarias y el título al final.
 - **Informe diario sin título opcional:** se retiraron el check y el campo de título de `informeDiario.php` y de `editarInformeDiarioDeLaSemana.php`.
 - **Actividades del diario:** el botón **➕ Añadir actividad** vive en el encabezado de la sección y crea bloques enmarcados con título, descripción y fotos. Cada descripción usa TinyMCE y se guarda como HTML sanitizado con la bandera `descripcion_es_html`; las descripciones históricas en texto plano se convierten a HTML solo para el editor y se siguen mostrando como texto cuando la bandera es 0.
@@ -1261,6 +1261,102 @@ Criterio de cierre:
 - El informe semanal respeta las secciones marcadas y el título final.
 - El informe diario permite agregar y editar actividades con formato enriquecido.
 
+#### Revisión P5 — Documento único con imágenes y cámara (2026-11-15)
+
+**Estado:** implementado y validado funcionalmente; pendiente de aprobación final del usuario.
+
+Decisiones aprobadas:
+
+- **Caso 1, Opción B:** un solo editor por informe diario. Las actividades pasan a ser títulos dentro del texto y las fotos se insertan en el flujo del documento.
+- **Caso 2, Opción A + B con fallback C:** subida nativa de TinyMCE contra un endpoint propio, botón de cámara con `getUserMedia` y respaldo con input `capture` del dispositivo.
+
+Implementación realizada:
+
+- **Migración `014_add_contenido_actualizado.sql`:** agrega `informes.contenido_actualizado_en` para auditar la última edición sin crear versión. Aplicada localmente y replicada en `aiaingen_appusers.sql`.
+- **Backfill `backfill_contenido_diario.php`:** construye `contenido_html` para informes diarios con contenido solo en `informe_detalles`/`informe_fotos`. Idempotente: 300 informes actualizados, 0 omitidos; los semanales no se tocan.
+- **Partial compartido `views/informes/_editorInformeDiario.php`:** editor único con botones **Insertar actividad**, **Insertar imagen** y **Tomar foto**; compresión en cliente, cámara `getUserMedia`, respaldo con input `capture` y subida vía `images_upload_handler`.
+- **Vistas migradas:** `informeDiario.php` y `editarInformeDiarioDeLaSemana.php` usan el partial; se retiraron los bloques de actividades, la galería, la webcam/lightbox, el JS heredado y su CSS asociado.
+- **Endpoint `informes/subirImagenEditor`:** valida método, sesión, tamaño (8 MB), MIME real con `getimagesize` (JPG/PNG/WEBP) y `is_uploaded_file`; redimensiona a 1600 px y responde `{location}` con ruta relativa `public/Uploads/informes/{usuario}/editor/{archivo}`.
+- **Compatibilidad con el legado:** `guardar()` solo elimina detalles si el formulario envía `detalles`; el editor unificado no los envía, por lo que `informe_detalles` e `informe_fotos` se conservan.
+- **Visores:** `verInformeDiario.php` y `validarInforme.php` muestran solo `contenido_html` cuando existe; `versionesInforme.php` no duplica actividades si el snapshot ya tiene HTML.
+- **Estilos:** acciones del editor, badges, fecha de edición, figuras del documento y modal de cámara, con ajuste responsive en `public/css/styles.css`.
+
+Verificación realizada:
+
+- **Subida real:** `POST` al endpoint con una imagen 900×600 devolvió `200` y `{location}`; el archivo se guardó como PNG válido, sin contenido PHP.
+- **Rechazos:** archivo de texto disfrazado de `.jpg` → `415`; petición sin archivo → `400`; `GET` → `405`.
+- **Guardado real:** el HTML con `<figure><img>` y `<figcaption>` persistió sanitizado; `contenido_actualizado_en` se actualizó; un detalle legado insertado a propósito sobrevivió al guardado.
+- **Sanitizador:** eliminó `script`, `iframe`, `onerror`, `javascript:` y `data:text/html`, y conservó `figure`, `img` relativa con `alt`/`loading` y `figcaption`.
+- **Visor, validador y versiones:** sin duplicar actividades, imagen visible y sin desborde horizontal.
+- **Cámara:** al denegarse `getUserMedia`, el modal ocultó el video y mostró **Cámara del dispositivo**; Escape, clic en el fondo y botones cierran el modal liberando el stream.
+- **Responsive:** sin desborde horizontal a 375, 640 y 1024 px; botones en dos filas en móvil y una en escritorio.
+- **Dump:** `aiaingen_appusers.sql` marcado con `001`–`014`; importado en base limpia (`30` tablas, `14` migraciones), `migration.php --status` sin pendientes y backfills idempotentes al repetir la ejecución.
+- `php -l` sin errores en los archivos modificados; sin errores de consola.
+- Los datos y archivos de prueba se eliminaron; el informe 462 quedó como Borrador vacío con `version_actual = 1`.
+
+#### Correcciones de interfaz del editor diario (2026-11-15)
+
+Correcciones solicitadas por el usuario y aplicadas sobre la revisión P5:
+
+- **Tercera columna igual que al revisar:** `informeDiario.php` ahora usa `.revision-layout` (contenido + panel lateral de 390 px). El panel lateral muestra primero las **observaciones de revisión** y debajo las **versiones guardadas**, replicando la vista del revisor. A menos de 1100 px el layout se apila en una sola columna.
+- **Idioma español:** se agregó el paquete oficial de TinyMCE en `public/vendor/tinymce/langs/es.js` y se configuró `language: 'es'` con `language_url`. Los diálogos nativos (enlace, tabla, código, etc.) se muestran en español.
+- **Insertar imagen por defecto desde el equipo:** el botón `image` del toolbar se reemplazó por un split button propio `insertarImagen`. La acción principal abre el selector de archivo del equipo; el menú ofrece **Subir desde el equipo** y **Desde una URL**.
+- **Diálogo de URL en español:** se implementó un diálogo propio con **URL de la imagen**, **Texto alternativo** y **Pie de foto (opcional)**. Valida `javascript:`/`vbscript:`/`file:` y `data:` que no sea imagen; inserta `<figure><img alt loading="lazy"><figcaption>`.
+- **Error `Failed path (data > src > value)`:** se producía porque el diálogo nativo de imagen abría en la pestaña General sin `src` y validaba antes de subir. Se sustituyó por el flujo propio de subida por defecto, que inserta la imagen después de recibir `{location}`.
+- **Menú del split button vacío:** los ítems deben declararse como `type: 'choiceitem'`; con `type: 'choice'` el menú renderizaba vacío.
+- **Cache busting:** `styles.css?v=20261116b` en `informeDiario.php`, `editarInformeDiarioDeLaSemana.php`, `verInformeDiario.php` y `validarInforme.php`.
+
+Verificación de las correcciones:
+
+- **Subida desde el equipo:** un JPG real de 800×500 se comprimió en cliente, se subió al endpoint (`200`) y se insertó en el editor con la ruta `public/Uploads/informes/1/editor/...`; el archivo quedó en disco.
+- **Layout:** a 1400 px se muestran dos columnas (contenido 679 px + panel 390 px) en el mismo renglón, con observaciones antes que versiones; a 1024, 640 y 375 px se apila sin desborde horizontal.
+- **Diálogo de enlace:** textos en español («Insertar/editar enlace», «Texto que mostrar», «Abrir enlace en...», «Ventana actual»).
+- **Diálogo de imagen por URL:** etiquetas en español; una URL `javascript:alert(1)` mostró «Ingrese una URL de imagen válida.» y mantuvo el diálogo abierto; una URL válida insertó la figura con pie de foto.
+- **Otras vistas:** `informeSemanal`, `verInformeDiario`, `validarInforme` y `versionesInforme` cargan sin errores de consola ni desborde; el nuevo CSS no altera su composición.
+- **Limpieza:** se eliminaron el archivo de prueba y las imágenes de editor no referenciadas; el informe 462 conserva `contenido_html` vacío y `version_actual = 1`.
+
+#### Ajustes de usabilidad del editor (2026-11-15)
+
+- **Estado del informe en la columna lateral:** la leyenda `Estado: BORRADOR` que estaba sobre **Días de la semana** se movió al panel lateral como una tarjeta compacta (`.estado-panel`), ubicada **arriba de las observaciones**. El orden del panel queda: estado → observaciones → versiones.
+- **Aviso de cambios sin guardar:** el partial `_editorInformeDiario.php` guarda una instantánea del contenido al inicializar TinyMCE y compara con el contenido actual. Si hay diferencias:
+  - Al cerrar o recargar la pestaña, `beforeunload` muestra el aviso nativo del navegador.
+  - Al pulsar enlaces internos (días de la semana, semana anterior/siguiente, editar, ayuda, menú) se muestra un `confirm` con el mensaje «Tiene cambios sin guardar en el informe. Si sale de esta página, se perderán.»; si se cancela, la navegación se detiene.
+  - Al enviar otros formularios de la página (buscador de días, generación de informe) se aplica el mismo aviso.
+  - Al enviar el formulario principal (`#form-informe`, incluido **Guardar Borrador**, **Guardar versión** y **Presentar Informe**) no se pregunta: se marca como guardado para no bloquear el envío.
+- Funciona igual en `informeDiario.php` y en `editarInformeDiarioDeLaSemana.php`, porque ambos comparten el partial.
+
+Verificación:
+
+- El panel lateral muestra `estado-panel`, `observaciones-panel` y `versiones-panel` en ese orden; la leyenda suelta sobre **Días de la semana** ya no existe.
+- Con el editor limpio, `beforeunload` no se cancela; con texto modificado sí se cancela.
+- Con cambios pendientes, un clic en un día dispara el `confirm` y no navega; sin cambios no pregunta.
+- Enviar el formulario principal no muestra confirmación y desactiva el aviso posterior.
+- En la edición especial de la semana el aviso también se activa solo cuando hay cambios.
+- Sin errores de consola; `php -l` sin errores.
+
+#### Auditoría de roles: gerente general y residente de obra (2026-11-15)
+
+Solicitud del usuario: la validación de informes la hace el **Gerente General** en todo el sistema; el **Residente de Obra** valida solo los informes de **su proyecto**; la cuenta **Admin es oculta** y el responsable visible es el gerente, por lo que los privilegios del admin deben verse en el gerente en todo el sistema.
+
+Cambios aplicados:
+
+- **Validar Informes:** la tarjeta de `gestionInformes.php` se muestra a `admin`, `gerente_general`, `jefe_proyectos` y `residente_obra`; `validarInforme.php` admite los mismos roles además de `administrador_oficina`.
+- **Alcance del residente:** `InformeController::obtenerValidaciones()` filtra por el proyecto actual del residente y devuelve `sin_proyecto` si no tiene asignación; `validarInforme.php` bloquea el detalle de informes de otro proyecto con un aviso explícito.
+- **Revisión y aprobación:** `RevisionController` incluye a `residente_obra` en `ROLES_REVISOR` y usa `puedeGestionarInforme()` para validar el proyecto antes de guardar revisión, aprobar, cerrar o reabrir observaciones. Gerente General y Admin mantienen alcance global.
+- **Versiones:** `versionesInforme.php` permite al residente consultar versiones solo de informes de su proyecto.
+- **Justificaciones:** `InformeModel::obtenerJustificacionesPendientes($proyectoId)` filtra por proyecto; `justificarInformeAprobar.php` valida el proyecto al evaluar y no muestra nada si el residente no tiene asignación. La tarjeta **Aprobar Justificaciones** se muestra también al residente; **Historial General** queda fuera de su alcance.
+- **Paridad admin/gerente:** la generación de informes de otro usuario ahora acepta `admin` y `gerente_general`; el cierre/reapertura de observaciones considera a ambos. El gerente general aterriza en `dashboard/superAdmin`, igual que el Admin (login, enlace **Dashboard** del menú y del encabezado, y botón de la página 404); el Administrador de Oficina mantiene `dashboard/admin`. Se revisaron todas las listas de roles del sistema: donde aparece `Admin` también aparece `Gerente_General`, salvo las protecciones de la cuenta oculta (no editable, no eliminable) y las vistas exclusivas de esa cuenta.
+- **Seguridad del registro de login:** `AuthController::login()` ya no escribe la contraseña en `logs/login.log`; el campo se registra como `***`. Las entradas anteriores del archivo contienen credenciales en texto plano y conviene rotarlas o purgarlas.
+- **Tarjetas por rol:** en `gestionInformes.php` se separaron los bloques para que **Historial General** (admin, gerente, jefe, administrador de oficina) y **Aprobar Justificaciones** (los mismos más residente de obra) tengan visibilidad independiente.
+
+Verificación con sesiones reales (usuarios temporales creados y eliminados al terminar):
+
+- **Gerente General:** mismas tarjetas y menú que el Admin en Gestión de Informes y Gestión de Asistencias; accede a Validar Informes, abre el informe 456 con botones de revisión, y entra a Gestión de Usuarios, Empresa, Asistencias, Ayudas e Historial Maestro.
+- **Residente en el proyecto 2:** Validar Informes muestra la lista vacía con el aviso de alcance; el informe 456 responde «No tiene permisos para revisar informes de otro proyecto»; `versionesInforme` bloquea el mismo informe; el `POST` a `procesarRevision` se rechaza sin escribir datos; no ve justificaciones de otros proyectos.
+- **Residente en el proyecto 1:** ve los informes pendientes, abre el detalle con botones de revisión, consulta versiones y ve las justificaciones de su proyecto.
+- **Residente sin asignación:** Validar Informes muestra «No tiene un proyecto asignado» y Aprobar Justificaciones queda vacío, sin exponer datos de otros proyectos.
+- **Admin:** conserva su sesión y las mismas tarjetas que el gerente; usuarios, asignaciones y sesiones de prueba se eliminaron (`0` restos).
+
 ### P6 — Revisión, observaciones y versiones en interfaz
 
 Alcance:
@@ -1276,6 +1372,32 @@ Criterio de cierre:
 - El revisor registra observaciones y ve versiones previas.
 - El redactor ve observaciones y las marca como subsanadas.
 - La aprobación exige observaciones cerradas.
+
+#### Informe semanal en tres columnas y navegador de 4 semanas (2026-11-15)
+
+Solicitud del usuario: vista similar a informe diario y validar, con observaciones y versiones en otra columna; mostrar arriba 4 semanas que corresponden a 30 días de edición; y título al inicio con el texto de ayuda `INFORME SEMANAL XX - SUPERVISION DE PROYECTO XX`.
+
+Implementación realizada:
+
+- **Navegador superior de semanas:** `informeSemanal.php` incorpora `.semana-nav` con 4 tiles: la semana consultada y las 3 anteriores (30 días de edición). Cada tile muestra `SEM xx` (semana ISO), el rango `dd/mm - dd/mm` y el estado del informe; la semana activa se resalta. Incluye buscador de fecha y enlaces **4 semanas anteriores / 4 semanas siguientes**, con el enlace siguiente deshabilitado cuando la ventana supera la fecha actual.
+- **Layout de tres columnas:** el editor usa `.revision-layout`; el documento y el formulario quedan en `.revision-main` y el panel `.revision-side` muestra estado → observaciones → versiones, reutilizando `_observacionesInforme.php` y `_versionesInforme.php`. Debajo de 1100 px el panel se apila.
+- **Título al inicio:** el bloque **Título del informe** se movió del final al inicio del formulario, con la etiqueta **Se muestra al inicio**, el texto de ayuda `INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX` solo como placeholder y el título sugerido precargado. Se guarda en `informes.titulo_informe` y no forma parte de `contenido_html`.
+- **Encabezado del documento:** el banner muestra primero el **proyecto** y debajo el **periodo**; se retiró el título en grande para no repetirlo con el campo que está justo debajo.
+- **Ancho completo:** el editor semanal usa el mismo ancho que el informe diario y la validación (sin `max-width` ni márgenes laterales propios); documento y panel lateral ocupan todo el espacio disponible.
+- **Controlador:** `InformeController::gestionarInformeSemanal()` devuelve `titulo_sugerido`, `proyecto`, `numero_semana`, `semanas`, `semanas_anterior` y `semanas_siguiente`; el proyecto sale de la asignación actual y, si no existe, del último informe.
+- **Guardado y versiones:** el guardado normal y la corrección no crean versiones; **Guardar versión** mantiene el modal y el snapshot manual. El título se persiste en cada guardado.
+- **Impresión:** `informeSemanalImprimir.php` no cambia; el título sigue al final junto a la firma.
+- **Estilos:** navegador responsive (4 columnas en escritorio, 2 en tablet, 1 en móvil) y contenedor ampliado a 1320 px.
+
+Verificación realizada:
+
+- **Guardado real:** un borrador temporal (informe 467) con título e introducción persistió `titulo_informe` y `informe_textos`, compuso `contenido_html` y no creó versiones, observaciones ni historial.
+- **Guardar versión:** creó la v1 `Manual`/`Autor` con snapshot que incluye título, HTML compuesto y textos; el estado siguió en `Borrador`.
+- **Título precargado:** un segundo borrador (informe 469) guardó el título sugerido sin editarlo; encabezado y campo conservaron `INFORME SEMANAL 46 - SUPERVISIÓN DE PROYECTO 01` y no se crearon versiones.
+- **Navegador:** las semanas 43 a 46 se mostraron con rango y estado; la activa resaltada; buscador y enlaces operativos.
+- **Layout:** el ancho del contenido coincide con el informe diario y la validación; a 1920 px → 1022 + 390 px en el mismo renglón, a 1400 px → 679 + 390 px y a 1280 px → 562 + 390 px; de 1100 px hacia abajo se apila sin desborde horizontal.
+- **Consola y sintaxis:** sin errores de consola; `php -l` sin errores.
+- **Limpieza:** se eliminaron los informes temporales 467 y 469, sus textos y sus versiones; el Admin quedó con 0 semanales y las 4 semanas volvieron a **Sin informe**.
 
 ### P7 — Días sin asistencia y trazabilidad
 
@@ -1293,6 +1415,17 @@ Criterio de cierre:
 - No se duplica ni se generan fechas futuras.
 - El origen y el motivo quedan auditados.
 
+Estado de implementación (2026-11-15):
+
+- Tarjeta **Sin informe para este día** y modal con fecha, proyecto y motivo en el editor diario; el editor se oculta cuando no existe informe.
+- Navegador **Días de la semana** en el editor diario: siete días con estado (con informe, crear, generar, fuera de rango), buscador de fecha y navegación entre semanas.
+- **Automatismo de lunes a viernes:** el login de sede central ya no marca asistencia en sábado ni domingo, y el informe diario no se crea automáticamente esos días. En fin de semana el colaborador marca asistencia manual y decide generar el informe con el botón de la tarjeta respectiva.
+- Ruta POST `informes/generarDesdeAsistencia` para crear el informe de un día que ya tiene asistencia, sin motivo y con origen `Normal`.
+- Ruta POST `informes/generarSinAsistencia` con validaciones de fecha, rango de 30 días, proyecto, motivo y duplicados.
+- `InformeModel::crearInformeSinAsistencia` guarda origen, motivo, generador y fecha; el evento inicial queda en `informe_historial_estados`.
+- Historial Maestro con filtros de proyecto, origen y tipo (incluye diarios), columna **Origen** y generador; distintivo **Sin asistencia** en **Mis Informes** y **Validar Informes**.
+- Migración `013_add_auditoria_generacion.sql` aplicada y dump de reinstalación actualizado.
+
 ### P8 — Centro de ayuda, auditoría visual y QA final
 
 Alcance:
@@ -1308,6 +1441,24 @@ Criterio de cierre:
 - Todas las vistas son consistentes en escritorio, tablet y móvil.
 - No hay regresiones en login, asistencia, informes ni perfil.
 - El acta de cierre queda registrada.
+
+Estado de implementación (2026-11-15):
+
+- **Centro de Ayuda por rol:** `gestionAyudas.php` se reorganizó en secciones de inicio, asistencia, justificaciones, informe diario, informe semanal, días sin informe, historial, versiones y preguntas frecuentes. **Revisión y observaciones** solo se muestra a Admin, Gerente General, Jefe de Proyectos, Residente de Obra y Supervisor de Campo; **Usuarios y proyectos** solo a Admin, Gerente General y Administrador de Oficina; **Versiones** queda disponible para todos porque el redactor también crea snapshots.
+- **Contenido nuevo:** flujo completo del informe diario y semanal, navegador por días, regla de fin de semana, generación sin asistencia y desde asistencia, estados del informe, observaciones por sección, cierre/reapertura, aprobación bloqueada, snapshots, comparador y administración de usuarios/proyectos.
+- **Búsqueda y navegación:** buscador insensible a mayúsculas y tildes, con coincidencia por varios términos; muestra título, sección y fragmento, y abre la guía o la pregunta frecuente seleccionada. Las guías se pueden abrir con `?seccion=` o con hash (`#faq`) y la URL se actualiza al navegar.
+- **Ayuda contextual:** enlace **? Ayuda** en Informe Diario, edición diaria de la semana, Informe Semanal, Validación de Informes, Historial Maestro, Mis Informes, Historial de versiones, Gestión de Asistencias y Marcar Asistencia. Cada enlace abre la sección correspondiente del Centro de Ayuda.
+- **Auditoría responsive:** navegación del Centro de Ayuda en tres columnas al apilarse y dos columnas en móvil; buscador y hero adaptados; tablas de Validación, Historial Maestro y Mis Informes envueltas en contenedores con desplazamiento horizontal; paginación con salto de línea; barras de TinyMCE en modo deslizante y carga de fotos con ajuste; versión de caché `?v=20261115` en las vistas modificadas.
+- **Verificación:** las diez vistas modificadas, incluidos el editor diario, la edición especial y el editor semanal, se auditaron con iframes en 360, 480, 768, 1024, 1366 y 1920 px sin desbordes horizontales; las tablas anchas desplazan dentro de su contenedor, la paginación se ajusta en móvil y las barras de herramientas no ensanchan la página.
+- **Sin cambios de base de datos:** P8 no requiere migración; se mantiene el esquema y el dump de P7.
+
+### Acta de cierre — P8
+
+- **Alcance entregado:** Centro de Ayuda por rol, ayuda contextual, auditoría responsive y pruebas de regresión.
+- **Criterios cumplidos:** todas las secciones de ayuda renderizan sin errores; la visibilidad por rol coincide con los permisos del sistema; no hay desbordes horizontales en los breakpoints auditados; los módulos principales cargan sin errores de PHP ni de consola.
+- **Validación del usuario:** aprobada el 2026-11-15; se revisaron el contenido por rol, la búsqueda, los enlaces contextuales y el comportamiento responsive.
+- **Paquete cerrado:** P8 pasa a estado **Hecho**.
+- **Fecha:** 2026-11-15.
 
 ### Reglas de avance entre paquetes
 

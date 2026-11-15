@@ -115,6 +115,13 @@ if (strpos($uri, '/informes') === 0) {
         exit();
     }
 
+    // Generación de informes de días sin asistencia o con asistencia sin informe (P7).
+    // Subida de imágenes del editor unificado (P5 revisión).
+    if (in_array($informes_route, ['generarSinAsistencia', 'generarDesdeAsistencia', 'subirImagenEditor'], true)) {
+        (new \App\Controller\InformeController())->{$informes_route}();
+        exit();
+    }
+
     if (file_exists($viewsDir . "/informes/{$informes_route}.php")) {
         require_once $viewsDir . "/informes/{$informes_route}.php";
     } else {

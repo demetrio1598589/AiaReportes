@@ -15,6 +15,14 @@ AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Reside
 $usuario_revisor = $_SESSION['user'] ?? null;
 $informeModel = new InformeModel();
 
+$rolRevisor = strtolower((string) ($_SESSION['user_role'] ?? ''));
+$esResidenteObra = $rolRevisor === 'residente_obra';
+$proyectoRevisor = 0;
+if ($esResidenteObra) {
+    $proyectoRevisor = (int) ((new \App\Models\AsistenciaModel())
+        ->obtenerProyectoActual((int) ($usuario_revisor['id_usuario'] ?? 0)) ?? 0);
+}
+
 $mensaje = "";
 $error = "";
 
@@ -26,6 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['evaluar_btn'])) {
 
     if (empty($id_justificacion) || empty($accion)) {
         $error = "Faltan datos para procesar la evaluación.";
+    } elseif ($esResidenteObra
+        && ($proyectoRevisor <= 0
+            || $informeModel->obtenerProyectoDeJustificacion((int) $id_justificacion) !== $proyectoRevisor)) {
+        $error = "Solo puede evaluar justificaciones de su proyecto asignado.";
     } else {
         if ($informeModel->evaluarJustificacionInforme($id_justificacion, $accion, $usuario_revisor['id_usuario'], $comentario)) {
             $mensaje = "Justificación " . ($accion === 'Aprobado' ? "aprobada" : "rechazada") . " correctamente.";
@@ -35,7 +47,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['evaluar_btn'])) {
     }
 }
 
-$justificaciones = $informeModel->obtenerJustificacionesPendientes();
+if ($esResidenteObra && $proyectoRevisor <= 0) {
+    // Sin proyecto asignado no debe ver justificaciones de otros proyectos.
+    $justificaciones = [];
+} else {
+    $justificaciones = $informeModel->obtenerJustificacionesPendientes($esResidenteObra ? $proyectoRevisor : null);
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">

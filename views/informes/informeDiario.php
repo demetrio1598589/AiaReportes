@@ -22,13 +22,104 @@ $fecha_req = $_GET['fecha'] ?? null;
 $data = $controller->gestionarInformeDiario($id_usuario, $fecha_req);
 
 $debeMarcarAsistencia = (isset($data['error']) && $data['error'] === 'debe_marcar_asistencia');
-$esEditable = (($data['estado_informe'] ?? 'Borrador') === 'Borrador' || ($data['estado_informe'] ?? '') === 'En Correccion' || ($data['estado_informe'] ?? '') === 'Observado') && !$debeMarcarAsistencia;
+$tieneInforme = !empty($data['id_informe']);
+$tieneAsistencia = !empty($data['tiene_asistencia']);
+$fechaVista = $data['fecha_informe'] ?? date('Y-m-d');
+$origenInforme = $data['origen_informe'] ?? 'Normal';
+$generadoSinAsistencia = $tieneInforme && (!empty($data['generado_sin_asistencia']) || $origenInforme === 'Sin Asistencia');
+$esEditable = $tieneInforme && (($data['estado_informe'] ?? 'Borrador') === 'Borrador' || ($data['estado_informe'] ?? '') === 'En Correccion' || ($data['estado_informe'] ?? '') === 'Observado') && !$debeMarcarAsistencia;
 $informes_semana = $data['informes_semana'] ?? [];
+
+$diasGeneracion = InformeController::DIAS_GENERACION_SIN_ASISTENCIA;
+$fechaMaximaGeneracion = date('Y-m-d');
+$fechaMinimaGeneracion = date('Y-m-d', strtotime('-' . $diasGeneracion . ' days'));
+$fechaEnRangoGeneracion = $fechaVista >= $fechaMinimaGeneracion && $fechaVista <= $fechaMaximaGeneracion;
+
+$puedeGenerarSinAsistencia = !$tieneInforme && !$debeMarcarAsistencia
+    && !$tieneAsistencia && $fechaEnRangoGeneracion;
+$puedeGenerarDesdeAsistencia = !$tieneInforme && !$debeMarcarAsistencia
+    && $tieneAsistencia && $fechaEnRangoGeneracion;
+$fechaFueraDeRango = !$tieneInforme && !$debeMarcarAsistencia && !$fechaEnRangoGeneracion;
+
+$proyectosGeneracion = [];
+if ($puedeGenerarSinAsistencia) {
+    $proyectoModel = new \App\Models\ProyectoModel();
+    $proyectosAsignados = array_values(array_filter(
+        $proyectoModel->getByUsuario((int) $id_usuario),
+        static fn(array $proyecto): bool => ($proyecto['estado_proyecto'] ?? 'Activo') === 'Activo'
+    ));
+    $proyectosGeneracion = $proyectosAsignados ?: $proyectoModel->obtenerProyectosActivos();
+}
 
 $db = (new \Config\Database())->getConnection();
 $checkSede = $db->prepare("SELECT 1 FROM asignaciones_proyecto WHERE id_usuario = ? AND id_proyecto = 1 LIMIT 1");
 $checkSede->execute([$id_usuario]);
 $es_sede_central = $checkSede->fetchColumn() ? true : false;
+
+// Navegación por días: semana de la fecha consultada.
+$diaSemanaVista = (int) date('N', strtotime($fechaVista));
+$lunesVista = date('Y-m-d', strtotime('-' . ($diaSemanaVista - 1) . ' days', strtotime($fechaVista)));
+$domingoVista = date('Y-m-d', strtotime('+6 days', strtotime($lunesVista)));
+$semanaAnterior = date('Y-m-d', strtotime('-7 days', strtotime($lunesVista)));
+$semanaSiguiente = date('Y-m-d', strtotime('+7 days', strtotime($lunesVista)));
+
+$stmtAsistSemana = $db->prepare(
+    "SELECT fecha FROM asistencias WHERE id_usuario = ? AND fecha BETWEEN ? AND ?"
+);
+$stmtAsistSemana->execute([$id_usuario, $lunesVista, $domingoVista]);
+$asistenciasSemana = [];
+foreach ($stmtAsistSemana->fetchAll(PDO::FETCH_ASSOC) as $filaAsist) {
+    $asistenciasSemana[$filaAsist['fecha']] = true;
+}
+
+$stmtInfSemana = $db->prepare(
+    "SELECT id_informe, fecha_informe, estado_informe, origen_informe
+     FROM informes
+     WHERE id_usuario = ? AND tipo_informe = 'Diario'
+       AND fecha_informe BETWEEN ? AND ?"
+);
+$stmtInfSemana->execute([$id_usuario, $lunesVista, $domingoVista]);
+$informesSemanaMap = [];
+foreach ($stmtInfSemana->fetchAll(PDO::FETCH_ASSOC) as $filaInf) {
+    $informesSemanaMap[$filaInf['fecha_informe']] = $filaInf;
+}
+
+$diasSemanaVista = [];
+for ($i = 0; $i < 7; $i++) {
+    $fechaDia = date('Y-m-d', strtotime('+' . $i . ' days', strtotime($lunesVista)));
+    $informeDia = $informesSemanaMap[$fechaDia] ?? null;
+    $asistenciaDia = isset($asistenciasSemana[$fechaDia]);
+    $esFuturo = $fechaDia > $fechaMaximaGeneracion;
+    $fueraRango = $fechaDia < $fechaMinimaGeneracion;
+
+    if ($esFuturo) {
+        $estadoDia = 'Futuro';
+        $claseEstado = 'futuro';
+    } elseif ($informeDia) {
+        $estadoDia = (string) $informeDia['estado_informe'];
+        $claseEstado = 'con-informe';
+    } elseif ($asistenciaDia) {
+        $estadoDia = 'Crear informe';
+        $claseEstado = 'pendiente';
+    } elseif (!$fueraRango) {
+        $estadoDia = 'Generar';
+        $claseEstado = 'sin-asistencia';
+    } else {
+        $estadoDia = 'Fuera de rango';
+        $claseEstado = 'fuera-rango';
+    }
+
+    $diasSemanaVista[] = [
+        'fecha' => $fechaDia,
+        'etiqueta' => FechaHelper::diaSemanaCorto($fechaDia),
+        'numero' => (int) date('j', strtotime($fechaDia)),
+        'informe' => $informeDia,
+        'estado' => $estadoDia,
+        'clase' => $claseEstado,
+        'futuro' => $esFuturo,
+        'actual' => $fechaDia === $fechaVista,
+    ];
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -36,7 +127,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
 <head>
     <meta charset="UTF-8">
     <title>Informe Diario</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -51,6 +142,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
             border-radius: 8px;
             background-color: #fff;
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            min-width: 0;
         }
 
         .content .actividad-header {
@@ -97,6 +189,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
         /* Campos de actividad */
         .content .actividad-campo {
             margin-bottom: 20px;
+            min-width: 0;
         }
 
         .content .actividad-campo label {
@@ -205,12 +298,14 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
 
         .content .upload-controls {
             display: flex;
+            flex-wrap: wrap;
             gap: 10px;
             align-items: center;
         }
 
         .content .upload-section input[type="file"] {
-            flex: 1;
+            flex: 1 1 200px;
+            min-width: 0;
             padding: 8px;
             border: 1px solid #d1d5db;
             border-radius: 6px;
@@ -298,86 +393,12 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
             border-radius: 6px;
         }
 
-        /* Modales */
-        .lightbox-modal,
-        .webcam-modal {
-            display: none;
-            position: fixed;
-            z-index: 9999;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.95);
-            justify-content: center;
-            align-items: center;
-        }
-
-        .lightbox-content {
-            max-width: 90%;
-            max-height: 90%;
-            object-fit: contain;
-        }
-
-        .lightbox-close {
-            position: absolute;
-            top: 20px;
-            right: 40px;
-            color: white;
-            font-size: 40px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-
-        .lightbox-close:hover {
-            color: #9ca3af;
-        }
-
-        /* Estilos específicos modal webcam */
-        .webcam-content {
-            background: #fff;
-            padding: 20px;
-            border-radius: 8px;
-            text-align: center;
-            max-width: 95%;
-        }
-
-        #webcam-video {
-            width: 100%;
-            max-width: 500px;
-            background: #000;
-            border-radius: 4px;
-            margin-bottom: 15px;
-        }
-
         /* Checkbox personalizado */
         .content .form-group label {
             display: flex;
             align-items: center;
             gap: 8px;
             cursor: pointer;
-        }
-
-        .comprimiendo-text {
-            color: #2563eb;
-            font-size: 0.9em;
-            font-weight: normal;
-            margin-left: 10px;
-            animation: pulse 1.5s infinite;
-        }
-
-        @keyframes pulse {
-            0% {
-                opacity: 1;
-            }
-
-            50% {
-                opacity: 0.5;
-            }
-
-            100% {
-                opacity: 1;
-            }
         }
 
         /* Botón Asistencia */
@@ -420,6 +441,349 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
             align-items: center;
             gap: 8px;
         }
+
+        /* P7 - Generación de informes sin asistencia */
+        .sin-asistencia-card {
+            background: #fff;
+            border: 1px solid #e5e7eb;
+            border-left: 5px solid #f59e0b;
+            border-radius: 12px;
+            padding: 24px 26px;
+            margin: 20px 0;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+        }
+
+        .sin-asistencia-card h3 {
+            margin: 0 0 8px;
+            color: #92400e;
+        }
+
+        .sin-asistencia-card p {
+            margin: 0 0 10px;
+            color: #4b5563;
+            line-height: 1.55;
+        }
+
+        .btn-generar-sin-asistencia {
+            margin-top: 8px;
+            background: #f59e0b;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 12px 20px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+
+        .btn-generar-sin-asistencia:hover {
+            background: #d97706;
+        }
+
+        .sin-asistencia-banner {
+            margin: 16px 0;
+            padding: 14px 18px;
+            border-radius: 10px;
+            border: 1px solid #fcd34d;
+            background: #fffbeb;
+            color: #92400e;
+            font-size: 0.92rem;
+            line-height: 1.5;
+        }
+
+        .generacion-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.55);
+            z-index: 1200;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .generacion-modal.abierto {
+            display: flex;
+        }
+
+        .generacion-modal-card {
+            background: #fff;
+            border-radius: 12px;
+            padding: 26px 28px;
+            width: min(520px, 100%);
+            max-height: 90vh;
+            overflow: auto;
+            box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+        }
+
+        .generacion-modal-card h3 {
+            margin: 0 0 6px;
+            color: #1f2937;
+        }
+
+        .generacion-modal-card label {
+            display: block;
+            margin: 14px 0 6px;
+            font-weight: 600;
+            color: #374151;
+            font-size: 0.9rem;
+        }
+
+        .generacion-modal-card input,
+        .generacion-modal-card select,
+        .generacion-modal-card textarea {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 0.92rem;
+            font-family: inherit;
+        }
+
+        .generacion-modal-card textarea {
+            min-height: 88px;
+            resize: vertical;
+        }
+
+        .generacion-modal-acciones {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .generacion-modal-acciones .btn-cancelar {
+            background: #e5e7eb;
+            color: #374151;
+            border: none;
+            border-radius: 8px;
+            padding: 11px 18px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .generacion-modal-acciones .btn-confirmar {
+            background: #f59e0b;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 11px 20px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .generacion-modal-acciones .btn-confirmar:hover {
+            background: #d97706;
+        }
+
+        /* P7 - Navegación por días de la semana */
+        .dia-nav {
+            background: #fff;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 16px 18px;
+            margin: 18px 0 8px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .dia-nav-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .dia-nav-header h3 {
+            margin: 0;
+            font-size: 1rem;
+            color: #374151;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dia-nav-buscar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .dia-nav-buscar label {
+            font-size: 0.82rem;
+            color: #6b7280;
+            font-weight: 600;
+        }
+
+        .dia-nav-buscar input[type="date"] {
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 0.88rem;
+        }
+
+        .dia-nav-buscar button {
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 9px 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .dia-nav-buscar button:hover {
+            background: #1d4ed8;
+        }
+
+        .dia-tiles {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .dia-celda {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .dia-tile {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            padding: 10px 6px;
+            border-radius: 10px;
+            text-decoration: none;
+            border: 1px solid #e5e7eb;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 0.75rem;
+            line-height: 1.2;
+            text-align: center;
+            transition: border-color 0.15s, background 0.15s;
+            box-sizing: border-box;
+        }
+
+        .dia-tile:hover {
+            border-color: #93c5fd;
+            background: #eff6ff;
+        }
+
+        .dia-tile .dia-nombre {
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            font-weight: 700;
+            color: #64748b;
+            font-size: 0.68rem;
+        }
+
+        .dia-tile .dia-numero {
+            font-size: 1.1rem;
+            font-weight: 800;
+        }
+
+        .dia-tile .dia-estado {
+            font-size: 0.66rem;
+            font-weight: 700;
+        }
+
+        .dia-tile.activo {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+            background: #eff6ff;
+        }
+
+        .dia-tile.con-informe .dia-estado {
+            color: #047857;
+        }
+
+        .dia-tile.pendiente {
+            background: #fffbeb;
+            border-color: #fde68a;
+        }
+
+        .dia-tile.pendiente .dia-estado {
+            color: #b45309;
+        }
+
+        .dia-tile.sin-asistencia {
+            background: #fff7ed;
+            border-color: #fdba74;
+        }
+
+        .dia-tile.sin-asistencia .dia-estado {
+            color: #c2410c;
+        }
+
+        .dia-tile.futuro,
+        .dia-tile.fuera-rango {
+            opacity: 0.55;
+        }
+
+        .dia-tile.futuro:hover,
+        .dia-tile.fuera-rango:hover {
+            border-color: #e5e7eb;
+            background: #f8fafc;
+        }
+
+        .dia-tile.futuro {
+            cursor: default;
+        }
+
+        .dia-editar {
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #b45309;
+            text-decoration: none;
+            text-align: center;
+        }
+
+        .dia-editar:hover {
+            text-decoration: underline;
+        }
+
+        .dia-nav-semana {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+        }
+
+        .dia-nav-semana a {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #2563eb;
+            text-decoration: none;
+        }
+
+        .dia-nav-semana a:hover {
+            text-decoration: underline;
+        }
+
+        .dia-nav-semana span {
+            font-size: 0.8rem;
+            color: #cbd5e1;
+        }
+
+        @media (max-width: 720px) {
+            .dia-tiles {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 420px) {
+            .dia-tiles {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
     </style>
 </head>
 
@@ -440,611 +804,382 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
             <?php endif; ?>
 
             <h2>Informe Diario -
-                <?= htmlspecialchars(FechaHelper::conDiaSemana($data['fecha_informe'] ?? date('Y-m-d'))) ?>
+                <?= htmlspecialchars(FechaHelper::conDiaSemana($fechaVista)) ?>
+                <a class="help-context-link"
+                    href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=informe-diario"
+                    title="Ver la guía del Informe Diario">? Ayuda</a>
             </h2>
-            <p>Estado: <strong><?= strtoupper($data['estado_informe'] ?? 'BORRADOR') ?></strong></p>
+
+            <div class="dia-nav">
+                <div class="dia-nav-header">
+                    <h3><span>📅</span> Días de la semana</h3>
+                    <form method="GET" class="dia-nav-buscar">
+                        <input type="hidden" name="uri" value="informes/informeDiario">
+                        <label for="dia-nav-fecha">Buscar otro día</label>
+                        <input type="date" id="dia-nav-fecha" name="fecha"
+                            value="<?= htmlspecialchars($fechaVista) ?>"
+                            max="<?= htmlspecialchars($fechaMaximaGeneracion) ?>" required>
+                        <button type="submit">Ir</button>
+                    </form>
+                </div>
+
+                <div class="dia-tiles">
+                    <?php foreach ($diasSemanaVista as $dia): ?>
+                        <div class="dia-celda">
+                            <?php if ($dia['futuro']): ?>
+                                <span class="dia-tile futuro" title="Fecha futura">
+                                    <span class="dia-nombre"><?= htmlspecialchars($dia['etiqueta']) ?></span>
+                                    <span class="dia-numero"><?= (int) $dia['numero'] ?></span>
+                                    <span class="dia-estado">—</span>
+                                </span>
+                            <?php else: ?>
+                                <a class="dia-tile <?= htmlspecialchars($dia['clase']) ?> <?= $dia['actual'] ? 'activo' : '' ?>"
+                                    href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $dia['fecha'] ?>"
+                                    title="<?= htmlspecialchars($dia['etiqueta'] . ' ' . $dia['numero'] . ': ' . $dia['estado']) ?>">
+                                    <span class="dia-nombre"><?= htmlspecialchars($dia['etiqueta']) ?></span>
+                                    <span class="dia-numero"><?= (int) $dia['numero'] ?></span>
+                                    <span class="dia-estado"><?= htmlspecialchars($dia['estado']) ?></span>
+                                </a>
+                            <?php endif; ?>
+                            <?php if ($es_sede_central && !empty($dia['informe'])): ?>
+                                <a class="dia-editar"
+                                    href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= (int) $dia['informe']['id_informe'] ?>"
+                                    title="Editar informe del día">
+                                    ✏️ Editar
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <div class="dia-nav-semana">
+                    <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaAnterior ?>">
+                        ‹ Semana anterior
+                    </a>
+                    <?php if ($semanaSiguiente <= $fechaMaximaGeneracion): ?>
+                        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaSiguiente ?>">
+                            Semana siguiente ›
+                        </a>
+                    <?php else: ?>
+                        <span>Semana siguiente ›</span>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <?php if (isset($_GET['generacion_ok'])): ?>
+                <div class="aia-alert aia-alert-success" style="margin:16px 0;">
+                    <?= htmlspecialchars((string) $_GET['generacion_ok']) ?>
+                </div>
+            <?php elseif (isset($_GET['generacion_error'])): ?>
+                <div class="aia-alert aia-alert-danger" style="margin:16px 0;">
+                    <?= htmlspecialchars((string) $_GET['generacion_error']) ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($generadoSinAsistencia): ?>
+                <div class="sin-asistencia-banner">
+                    <strong>Informe generado sin asistencia.</strong>
+                    Este día no tiene marcación de asistencia.
+                    <?php if (!empty($data['fecha_generacion'])): ?>
+                        Generado el <?= htmlspecialchars(date('d/m/Y H:i', strtotime((string) $data['fecha_generacion']))) ?>
+                        <?php if (!empty($data['generador_nombre'])): ?>
+                            por <strong><?= htmlspecialchars((string) $data['generador_nombre']) ?></strong>
+                        <?php endif; ?>.
+                    <?php endif; ?>
+                    <?php if (!empty($data['motivo_generacion'])): ?>
+                        <br><span>Motivo: <?= htmlspecialchars((string) $data['motivo_generacion']) ?></span>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
 
             <?php if ($debeMarcarAsistencia): ?>
                 <div class="alert alert-info"
                     style="margin: 20px 0; background: #fff7ed; border-color: #fdba74; color: #9a3412; display: flex; align-items: center; gap: 12px;">
                     <span style="font-size: 1.5rem;">⚠️</span>
                     <div>
-                        <strong>Atención:</strong> Debe marcar su asistencia de hoy para poder generar el informe.
-                        <br>
-                        <small>Si desea ver informes de otros días, selecciónelos en la lista superior.</small>
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <form action="" method="POST" enctype="multipart/form-data" id="form-informe">
-                <input type="hidden" name="informe_id" value="<?= htmlspecialchars($data['id_informe'] ?? '') ?>">
-                <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
-
-                <div class="informe-documento">
-                <div class="informe-editor">
-                    <div class="informe-editor-header">
-                        <h3>Contenido del informe</h3>
-                        <span class="version-badge">Versión actual: v<?= max(1, (int) ($data['version_actual'] ?? 1)) ?></span>
-                    </div>
-                    <p class="informe-editor-help">Redacte el contenido con formato: negritas, listas, tablas e imágenes.
-                        El contenido se guarda sanitizado en el servidor.</p>
-
-                    <?php if ($esEditable): ?>
-                        <textarea name="contenido_html" id="contenido_html"
-                            rows="14"><?= htmlspecialchars($data['contenido_html'] ?? '') ?></textarea>
-                    <?php else: ?>
-                        <div class="informe-html"><?= $data['contenido_html'] ?? '' ?></div>
-                    <?php endif; ?>
-                </div>
-
-                <div class="documento-actividades">
-                    <div class="informe-editor-header actividades-header">
-                        <div>
-                            <h3>Actividades del informe</h3>
-                            <span class="documento-hint">Forman parte del mismo documento. Cada actividad se muestra enmarcada.</span>
-                        </div>
-                        <?php if ($esEditable): ?>
-                            <button type="button" class="btn-crear" onclick="agregarActividad()">➕ Añadir actividad</button>
+                        <?php if ($diaSemanaVista >= 6): ?>
+                            <strong>Fin de semana:</strong> si laboró hoy, marque su asistencia para habilitar el informe.
+                            Si no trabajó, no es necesario generar el informe de este día.
+                        <?php else: ?>
+                            <strong>Atención:</strong> Debe marcar su asistencia de hoy para poder generar el informe.
+                            <br>
+                            <small>Si desea ver informes de otros días, selecciónelos en la lista superior.</small>
                         <?php endif; ?>
                     </div>
-                    <div class="actividades-wrapper" id="actividades-container">
-                    <?php
-                    $detalles = $data['detalles'] ?? [];
-                    if (empty($detalles) && $esEditable):
-                        ?>
-                        <div class="actividad-bloque" data-idx="0">
-                            <div class="actividad-header">
-                                <h4>Actividad 1</h4>
-                                <button type="button" class="btn-eliminar-act"
-                                    onclick="eliminarActividad(this)">Quitar</button>
-                            </div>
-                            <input type="hidden" name="detalles[0][id_detalle]" value="new">
-                            <div class="actividad-campo">
-                                <label>Título de la actividad</label>
-                                <input type="text" name="detalles[0][titulo]" placeholder="Ej: Excavación de zanjas">
-                            </div>
-                            <div class="actividad-campo">
-                                <label>Descripción de la actividad</label>
-                                <textarea class="actividad-editor" id="actividad_editor_0"
-                                    name="detalles[0][descripcion]"
-                                    placeholder="Describa detalladamente las actividades realizadas..."></textarea>
-                            </div>
-                            <div class="upload-section">
-                                <label>📸 Añadir Fotos <span class="indicator"></span></label>
-                                <div class="upload-controls">
-                                    <input type="file" id="input_foto_0" name="fotos_0[]" multiple accept="image/*"
-                                        capture="environment">
-                                    <button type="button" class="btn-webcam" onclick="abrirWebcam('input_foto_0')">💻 Usar
-                                        Webcam</button>
-                                </div>
-                                <small style="color: #6b7280; display:block; margin-top:5px;">La compresión aplica tanto
-                                    para la cámara del celular como para la laptop.</small>
-                            </div>
-                        </div>
-                        <?php
-                    else:
-                        foreach ($detalles as $idx => $det):
-                            ?>
-                            <div class="actividad-bloque" data-idx="<?= $idx ?>">
-                                <div class="actividad-header">
-                                    <h4>Actividad <?= $idx + 1 ?></h4>
-                                    <?php if ($esEditable): ?>
-                                        <button type="button" class="btn-eliminar-act"
-                                            onclick="eliminarActividad(this)">Quitar</button>
-                                    <?php endif; ?>
-                                </div>
-                                <input type="hidden" name="detalles[<?= $idx ?>][id_detalle]" value="<?= $det['id_detalle'] ?>">
-                                <div class="actividad-campo">
-                                    <label>Título de la actividad</label>
-                                    <input type="text" name="detalles[<?= $idx ?>][titulo]"
-                                        value="<?= htmlspecialchars($det['titulo_actividad'] ?? '') ?>" <?= !$esEditable ? 'disabled' : '' ?>>
-                                </div>
-                                <div class="actividad-campo">
-                                    <label>Descripción de la actividad</label>
-                                    <textarea class="actividad-editor" id="actividad_editor_<?= $idx ?>"
-                                        name="detalles[<?= $idx ?>][descripcion]"
-                                        <?= !$esEditable ? 'disabled' : '' ?>><?= $det['descripcion_editor'] ?? '' ?></textarea>
-                                </div>
-
-                                <?php if (!empty($det['fotos'])): ?>
-                                    <div class="actividad-campo">
-                                        <label>📸 Fotos (<?= count($det['fotos']) ?>)</label>
-                                        <div class="fotos-grid">
-                                            <?php foreach ($det['fotos'] as $foto):
-                                                $ruta_foto = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . $foto['ruta_archivo'];
-                                                ?>
-                                                <div class="foto-item" onclick="abrirLightbox('<?= $ruta_foto ?>')">
-                                                    <img src="<?= $ruta_foto ?>" alt="Foto" loading="lazy">
-                                                    <?php if ($esEditable): ?>
-                                                        <button type="submit" formnovalidate name="eliminar_foto"
-                                                            value="<?= $foto['id_foto'] ?>" class="btn-eliminar-foto"
-                                                            onclick="event.stopPropagation(); return confirm('¿Eliminar esta foto?')">✕</button>
-                                                    <?php endif; ?>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    </div>
-                                <?php endif; ?>
-
-                                <?php if ($esEditable): ?>
-                                    <div class="upload-section">
-                                        <label>📸 Añadir más fotos <span class="indicator"></span></label>
-                                        <div class="upload-controls">
-                                            <input type="file" id="input_foto_<?= $idx ?>" name="fotos_<?= $idx ?>[]" multiple
-                                                accept="image/*" capture="environment">
-                                            <button type="button" class="btn-webcam"
-                                                onclick="abrirWebcam('input_foto_<?= $idx ?>')">💻 Usar Webcam</button>
-                                        </div>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                            <?php
-                        endforeach;
-                    endif;
-                    ?>
-                    </div>
-                </div>
-                </div>
-
-                <hr style="margin:20px 0;">
-
-                <?php if ($esEditable): ?>
-                    <div class="actions">
-                        <input type="hidden" name="comentario_version" id="comentario_version" value="">
-                        <button type="submit" name="accion" value="borrador" class="btn-save">Guardar Borrador</button>
-                        <button type="submit" name="accion" value="guardar_version" class="btn-version">Guardar
-                            versión</button>
-                        <button type="submit" name="accion" value="enviar" class="btn-send"
-                            onclick="return confirm('¿Desea enviar el informe? Ya no podrá editarlo.')">Presentar
-                            Informe</button>
-                    </div>
-                <?php else: ?>
-                    <div class="alert alert-info" style="margin-top:20px;">El informe ya ha sido enviado o aprobado y no
-                        puede ser modificado.</div>
-                <?php endif; ?>
-            </form>
-
-            <div class="version-modal" id="modal-version" role="dialog" aria-modal="true"
-                aria-labelledby="modal-version-titulo">
-                <div class="version-modal-card">
-                    <h3 id="modal-version-titulo">Guardar versión</h3>
-                    <p>Se creará un snapshot inmutable del contenido actual del informe. El guardado normal no crea
-                        versiones.</p>
-                    <label for="comentario_version_modal">Comentario (opcional)</label>
-                    <textarea id="comentario_version_modal" rows="3"
-                        placeholder="Ej: Versión con las observaciones atendidas"></textarea>
-                    <div class="version-modal-actions">
-                        <button type="button" class="btn-version-cancel" id="modal-version-cancelar">Cancelar</button>
-                        <button type="button" class="btn-version" id="modal-version-confirmar">Guardar versión</button>
-                    </div>
-                </div>
-            </div>
-
-            <?php if (isset($_GET['version_ok'])): ?>
-                <div class="aia-alert aia-alert-success" style="margin-top:16px;">
-                    Versión v<?= (int) $_GET['version_ok'] ?> guardada correctamente.
-                </div>
-            <?php elseif (isset($_GET['error'])): ?>
-                <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
-                    <?= htmlspecialchars((string) $_GET['error']) ?>
                 </div>
             <?php endif; ?>
 
-            <?php if (isset($_GET['revision_ok'])): ?>
-                <div class="aia-alert aia-alert-success" style="margin-top:16px;">
-                    <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
-                </div>
-            <?php elseif (isset($_GET['revision_error'])): ?>
-                <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
-                    <?= htmlspecialchars((string) $_GET['revision_error']) ?>
-                </div>
-            <?php endif; ?>
+            <?php if ($tieneInforme): ?>
+            <div class="revision-layout">
+                <div class="revision-main">
+                    <form action="" method="POST" enctype="multipart/form-data" id="form-informe">
+                        <input type="hidden" name="informe_id" value="<?= htmlspecialchars($data['id_informe'] ?? '') ?>">
+                        <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
 
-            <?php
-            $versiones = $data['versiones'] ?? [];
-            $versionActual = $data['version_actual'] ?? 1;
-            $idInforme = (int) ($data['id_informe'] ?? 0);
-            require __DIR__ . '/_versionesInforme.php';
-            ?>
-
-            <?php
-            $observaciones = $data['observaciones'] ?? [];
-            $obsResumen = $data['obs_resumen'] ?? [];
-            $modoPanel = 'redactor';
-            $estadoInforme = $data['estado_informe'] ?? 'Borrador';
-            $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
-            $puedeGestionar = false;
-            $destino = 'diario';
-            $fechaDestino = $data['fecha_informe'] ?? date('Y-m-d');
-            require __DIR__ . '/_observacionesInforme.php';
-            ?>
-
-            <div class="top-navigation-reports" style="margin-top: 30px;">
-                <h3><span class="icon">📅</span> Informes de la semana</h3>
-                <div class="weekly-reports-list">
-                    <?php if (!empty($informes_semana)): ?>
-                        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-                            <?php foreach ($informes_semana as $infSem): ?>
-                                <div style="display: inline-flex; margin-bottom: 8px;">
-                                    <a href="<?= BASE_PATH ?>index.php?uri=informes/verInformeDiario&id=<?= $infSem['id_informe'] ?>"
-                                        class="semana-btn" title="Estado: <?= $infSem['estado_informe'] ?>" style="margin-bottom: 0; <?php if($es_sede_central) echo 'border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0;'; ?>">
-                                        Día <?= htmlspecialchars(FechaHelper::formatoDiaMesConDia($infSem['fecha_informe'])) ?> -
-                                        <?= htmlspecialchars($infSem['estado_informe']) ?>
-                                    </a>
-                                    <?php if ($es_sede_central): ?>
-                                        <a href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= $infSem['id_informe'] ?>"
-                                            class="semana-btn" style="background: #fbbf24; color: #000; margin-bottom: 0; margin-left: 1px; border-top-left-radius: 0; border-bottom-left-radius: 0;" 
-                                            title="Editar Informe">
-                                            ✏️
-                                        </a>
-                                    <?php endif; ?>
-                                </div>
-                            <?php endforeach; ?>
+                        <div class="informe-documento">
+                            <?php require __DIR__ . '/_editorInformeDiario.php'; ?>
                         </div>
-                    <?php else: ?>
-                        <p style="color:#9ca3af; font-size:0.9em; font-style: italic;">No hay otros informes registrados
-                            esta semana.</p>
+
+                        <hr style="margin:20px 0;">
+
+                        <?php if ($esEditable): ?>
+                            <div class="actions">
+                                <input type="hidden" name="comentario_version" id="comentario_version" value="">
+                                <button type="submit" name="accion" value="borrador" class="btn-save">Guardar Borrador</button>
+                                <button type="submit" name="accion" value="guardar_version" class="btn-version">Guardar
+                                    versión</button>
+                                <button type="submit" name="accion" value="enviar" class="btn-send"
+                                    onclick="return confirm('¿Desea enviar el informe? Ya no podrá editarlo.')">Presentar
+                                    Informe</button>
+                            </div>
+                        <?php else: ?>
+                            <div class="alert alert-info" style="margin-top:20px;">El informe ya ha sido enviado o aprobado y no
+                                puede ser modificado.</div>
+                        <?php endif; ?>
+                    </form>
+
+                    <div class="version-modal" id="modal-version" role="dialog" aria-modal="true"
+                        aria-labelledby="modal-version-titulo">
+                        <div class="version-modal-card">
+                            <h3 id="modal-version-titulo">Guardar versión</h3>
+                            <p>Se creará un snapshot inmutable del contenido actual del informe. El guardado normal no crea
+                                versiones.</p>
+                            <label for="comentario_version_modal">Comentario (opcional)</label>
+                            <textarea id="comentario_version_modal" rows="3"
+                                placeholder="Ej: Versión con las observaciones atendidas"></textarea>
+                            <div class="version-modal-actions">
+                                <button type="button" class="btn-version-cancel" id="modal-version-cancelar">Cancelar</button>
+                                <button type="button" class="btn-version" id="modal-version-confirmar">Guardar versión</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <?php if (isset($_GET['version_ok'])): ?>
+                        <div class="aia-alert aia-alert-success" style="margin-top:16px;">
+                            Versión v<?= (int) $_GET['version_ok'] ?> guardada correctamente.
+                        </div>
+                    <?php elseif (isset($_GET['error'])): ?>
+                        <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
+                            <?= htmlspecialchars((string) $_GET['error']) ?>
+                        </div>
                     <?php endif; ?>
+
+                    <?php if (isset($_GET['revision_ok'])): ?>
+                        <div class="aia-alert aia-alert-success" style="margin-top:16px;">
+                            <?= htmlspecialchars((string) $_GET['revision_ok']) ?>
+                        </div>
+                    <?php elseif (isset($_GET['revision_error'])): ?>
+                        <div class="aia-alert aia-alert-danger" style="margin-top:16px;">
+                            <?= htmlspecialchars((string) $_GET['revision_error']) ?>
+                        </div>
+                    <?php endif; ?>
+                </div> <!-- .revision-main -->
+
+                <aside class="revision-side">
+                    <?php
+                    $idInforme = (int) ($data['id_informe'] ?? 0);
+                    $estadoTexto = strtoupper($data['estado_informe'] ?? 'BORRADOR');
+                    ?>
+                    <div class="estado-panel">
+                        <span class="estado-panel-titulo">Estado del informe</span>
+                        <span class="estado-panel-valor"><?= htmlspecialchars($estadoTexto) ?></span>
+                    </div>
+
+                    <?php
+                    // Debajo del estado, las observaciones de revisión.
+                    $observaciones = $data['observaciones'] ?? [];
+                    $obsResumen = $data['obs_resumen'] ?? [];
+                    $modoPanel = 'redactor';
+                    $estadoInforme = $data['estado_informe'] ?? 'Borrador';
+                    $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
+                    $puedeGestionar = false;
+                    $destino = 'diario';
+                    $fechaDestino = $data['fecha_informe'] ?? date('Y-m-d');
+                    require __DIR__ . '/_observacionesInforme.php';
+
+                    // Debajo, las versiones guardadas.
+                    $versiones = $data['versiones'] ?? [];
+                    $versionActual = $data['version_actual'] ?? 1;
+                    require __DIR__ . '/_versionesInforme.php';
+                    ?>
+                </aside> <!-- .revision-side -->
+            </div> <!-- .revision-layout -->
+            <?php endif; // $tieneInforme ?>
+
+            <?php if ($puedeGenerarDesdeAsistencia): ?>
+                <div class="sin-asistencia-card" style="border-left-color:#2563eb;">
+                    <h3 style="color:#1d4ed8;">📄 Asistencia registrada sin informe</h3>
+                    <p>
+                        El <strong><?= htmlspecialchars(FechaHelper::conDiaSemana($fechaVista)) ?></strong> tiene asistencia
+                        marcada, pero aún no existe el informe diario.
+                    </p>
+                    <p>
+                        Los fines de semana el informe no se crea automáticamente. Genérelo solo si corresponde a una
+                        jornada laboral de ese día.
+                    </p>
+                    <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/generarDesdeAsistencia"
+                        onsubmit="return confirm('¿Generar el informe diario de este día?');">
+                        <input type="hidden" name="id_usuario" value="<?= (int) $id_usuario ?>">
+                        <input type="hidden" name="fecha" value="<?= htmlspecialchars($fechaVista) ?>">
+                        <button type="submit" class="btn-generar-sin-asistencia" style="background:#2563eb;">
+                            Generar informe de este día
+                        </button>
+                    </form>
                 </div>
-            </div>
+            <?php endif; ?>
+
+            <?php if ($puedeGenerarSinAsistencia): ?>
+                <div class="sin-asistencia-card">
+                    <h3>📄 Sin informe para este día</h3>
+                    <p>
+                        No se registró asistencia ni existe un informe diario para el
+                        <strong><?= htmlspecialchars(FechaHelper::conDiaSemana($fechaVista)) ?></strong>.
+                    </p>
+                    <p>
+                        Si el colaborador realizó labores sin marcación, puede generar el informe indicando el proyecto
+                        y el motivo. Quedará registrado quién lo generó y por qué.
+                    </p>
+                    <button type="button" class="btn-generar-sin-asistencia" id="btn-abrir-generacion">
+                        Generar informe de este día
+                    </button>
+                </div>
+
+                <div class="generacion-modal" id="modal-generacion" role="dialog" aria-modal="true"
+                    aria-labelledby="modal-generacion-titulo">
+                    <form class="generacion-modal-card" method="POST"
+                        action="<?= BASE_PATH ?>index.php?uri=informes/generarSinAsistencia" id="form-generacion">
+                        <h3 id="modal-generacion-titulo">Generar informe sin asistencia</h3>
+                        <p style="margin:0; color:#6b7280; font-size:0.9rem;">
+                            Se creará un informe en borrador para la fecha indicada. Luego podrá completar su contenido.
+                        </p>
+
+                        <input type="hidden" name="id_usuario" value="<?= (int) $id_usuario ?>">
+
+                        <label for="generacion-fecha">Fecha del informe</label>
+                        <input type="date" id="generacion-fecha" name="fecha"
+                            value="<?= htmlspecialchars($fechaVista) ?>"
+                            min="<?= htmlspecialchars($fechaMinimaGeneracion) ?>"
+                            max="<?= htmlspecialchars($fechaMaximaGeneracion) ?>" required>
+
+                        <label for="generacion-proyecto">Proyecto / Obra</label>
+                        <select id="generacion-proyecto" name="id_proyecto" required>
+                            <option value="">Seleccione un proyecto...</option>
+                            <?php foreach ($proyectosGeneracion as $proyecto): ?>
+                                <option value="<?= (int) $proyecto['id_proyecto'] ?>">
+                                    <?= htmlspecialchars((string) $proyecto['nombre_proyecto']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+
+                        <label for="generacion-motivo">Motivo o sustento</label>
+                        <textarea id="generacion-motivo" name="motivo" minlength="10" maxlength="1000" required
+                            placeholder="Ej: El colaborador realizó labores en obra sin registrar asistencia por falla del aplicativo."></textarea>
+                        <small style="color:#6b7280; font-size:0.8rem;">
+                            Mínimo 10 caracteres. El motivo queda registrado en la auditoría del informe.
+                        </small>
+
+                        <div class="generacion-modal-acciones">
+                            <button type="button" class="btn-cancelar" id="generacion-cancelar">Cancelar</button>
+                            <button type="submit" class="btn-confirmar">Generar informe</button>
+                        </div>
+                    </form>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($fechaFueraDeRango): ?>
+                <div class="sin-asistencia-card" style="border-left-color:#dc2626;">
+                    <h3 style="color:#991b1b;">📄 Sin informe para este día</h3>
+                    <p>
+                        La fecha <strong><?= htmlspecialchars(FechaHelper::conDiaSemana($fechaVista)) ?></strong>
+                        está fuera del rango permitido para generar informes sin asistencia.
+                    </p>
+                    <p>Solo se pueden generar informes de los últimos
+                        <strong><?= (int) $diasGeneracion ?> días</strong> y no se permiten fechas futuras.
+                    </p>
+                </div>
+            <?php endif; ?>
         </main>
-    </div>
-
-    <div id="webcam-modal" class="webcam-modal">
-        <div class="webcam-content">
-            <h3 style="margin-top:0; color:#374151;">Cámara de Equipo</h3>
-            <video id="webcam-video" autoplay playsinline></video>
-            <div style="display: flex; gap: 10px; justify-content: center;">
-                <button type="button" onclick="capturarDeWebcam()" class="btn-send">📸 Tomar y Añadir Foto</button>
-                <button type="button" onclick="cerrarWebcam()" class="btn-save">Cancelar</button>
-            </div>
-            <p id="webcam-status" style="margin-top: 10px; font-size: 13px; color: #6b7280;"></p>
-        </div>
-    </div>
-
-    <div id="lightbox" class="lightbox-modal" onclick="cerrarLightbox()">
-        <span class="lightbox-close">&times;</span>
-        <img class="lightbox-content" id="img-lightbox">
     </div>
 
     <?php require __DIR__ . '/../layout/footer.php'; ?>
 
     <script>
-        function inicializarEditorActividad(elemento) {
-            if (!window.tinymce || !elemento) return;
+        // ------------------------------------------------------------------
+        // P7 - GENERACIÓN DE INFORMES DE DÍAS SIN ASISTENCIA
+        // ------------------------------------------------------------------
+        (function () {
+            const btnAbrir = document.getElementById('btn-abrir-generacion');
+            const modal = document.getElementById('modal-generacion');
+            const form = document.getElementById('form-generacion');
+            if (!btnAbrir || !modal || !form) return;
 
-            tinymce.init({
-                target: elemento,
-                license_key: 'gpl',
-                height: 240,
-                menubar: false,
-                branding: false,
-                promotion: false,
-                plugins: 'lists link image code autolink',
-                toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | link image | removeformat code',
-                block_formats: 'Párrafo=p; Título 3=h3; Título 4=h4',
-                content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.6; } ul { padding-left: 22px; } img { max-width: 100%; height: auto; }',
-                paste_data_images: false,
-                convert_urls: false,
-                setup: function (editor) {
-                    editor.on('change', function () {
-                        editor.save();
-                    });
-                }
+            const btnCancelar = document.getElementById('generacion-cancelar');
+            const inputFecha = document.getElementById('generacion-fecha');
+            const inputMotivo = document.getElementById('generacion-motivo');
+            const DIAS_MAXIMOS = <?= (int) $diasGeneracion ?>;
+
+            function abrirModal() {
+                modal.classList.add('abierto');
+                if (inputMotivo) inputMotivo.focus();
+            }
+
+            function cerrarModal() {
+                modal.classList.remove('abierto');
+            }
+
+            btnAbrir.addEventListener('click', abrirModal);
+            if (btnCancelar) btnCancelar.addEventListener('click', cerrarModal);
+            modal.addEventListener('click', function (event) {
+                if (event.target === modal) cerrarModal();
             });
-        }
-
-        let counter = document.querySelectorAll('.actividad-bloque').length;
-
-        function agregarActividad() {
-            const container = document.getElementById('actividades-container');
-            const idx = counter++;
-
-            const div = document.createElement('div');
-            div.className = 'actividad-bloque';
-            div.setAttribute('data-idx', idx);
-
-            div.innerHTML = `
-                <div class="actividad-header">
-                    <h4>Nueva Actividad</h4>
-                    <button type="button" class="btn-eliminar-act" onclick="eliminarActividad(this)">Quitar</button>
-                </div>
-                <input type="hidden" name="detalles[${idx}][id_detalle]" value="new">
-                <div class="actividad-campo">
-                    <label>Título de la actividad:</label>
-                    <input type="text" name="detalles[${idx}][titulo]" placeholder="Ej: Excavación de zanjas">
-                </div>
-                <div class="actividad-campo">
-                    <label>Descripción de la actividad:</label>
-                    <textarea class="actividad-editor" id="actividad_editor_${idx}" name="detalles[${idx}][descripcion]" placeholder="Describa detalladamente las actividades realizadas..."></textarea>
-                </div>
-                <div class="upload-section">
-                    <label>📸 Añadir Fotos <span class="indicator"></span></label>
-                    <div class="upload-controls">
-                        <input type="file" id="input_foto_${idx}" name="fotos_${idx}[]" multiple accept="image/*" capture="environment">
-                        <button type="button" class="btn-webcam" onclick="abrirWebcam('input_foto_${idx}')">💻 Usar Webcam</button>
-                    </div>
-                </div>
-            `;
-            container.appendChild(div);
-
-            const total = container.querySelectorAll('.actividad-bloque').length;
-            const titulo = div.querySelector('.actividad-header h4');
-            if (titulo) titulo.textContent = 'Actividad ' + total;
-
-            inicializarEditorActividad(div.querySelector('textarea.actividad-editor'));
-        }
-
-        function eliminarActividad(btn) {
-            if (confirm('¿Seguro que desea quitar esta actividad? Los datos y fotos se eliminaran permanentemente al GUARDAR el informe.')) {
-                const bloque = btn.closest('.actividad-bloque');
-                bloque.remove();
-                document.querySelector('.actions').scrollIntoView({ behavior: 'smooth' });
-            }
-        }
-
-        // Funciones del Lightbox
-        function abrirLightbox(src) {
-            const modal = document.getElementById('lightbox');
-            const img = document.getElementById('img-lightbox');
-            img.src = src;
-            modal.style.display = 'flex';
-            document.body.style.overflow = 'hidden';
-        }
-
-        function cerrarLightbox() {
-            const modal = document.getElementById('lightbox');
-            modal.style.display = 'none';
-            document.body.style.overflow = 'auto';
-        }
-
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') {
-                cerrarLightbox();
-                cerrarWebcam();
-            }
-        });
-
-        // ------------------------------------------------------------------
-        // SCRIPT DE COMPRESIÓN DE IMÁGENES (FRONTEND)
-        // ------------------------------------------------------------------
-
-        // Función centralizada de compresión para usarla en ambos métodos
-        function compressImage(file, maxWidth, maxHeight, quality) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.readAsDataURL(file);
-                reader.onload = event => {
-                    const img = new Image();
-                    img.src = event.target.result;
-                    img.onload = () => {
-                        let width = img.width;
-                        let height = img.height;
-
-                        if (width > maxWidth || height > maxHeight) {
-                            if (width > height) {
-                                height = Math.round((height *= maxWidth / width));
-                                width = maxWidth;
-                            } else {
-                                width = Math.round((width *= maxHeight / height));
-                                height = maxHeight;
-                            }
-                        }
-
-                        const canvas = document.createElement('canvas');
-                        canvas.width = width;
-                        canvas.height = height;
-                        const ctx = canvas.getContext('2d');
-
-                        ctx.fillStyle = '#FFFFFF';
-                        ctx.fillRect(0, 0, width, height);
-                        ctx.drawImage(img, 0, 0, width, height);
-
-                        canvas.toBlob(blob => {
-                            if (!blob) {
-                                reject(new Error('Fallo al crear el blob de la imagen.'));
-                                return;
-                            }
-                            resolve(blob);
-                        }, 'image/jpeg', quality);
-                    };
-                    img.onerror = error => reject(error);
-                };
-                reader.onerror = error => reject(error);
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && modal.classList.contains('abierto')) cerrarModal();
             });
-        }
 
-        // Evento para cuando se sube una foto usando el explorador de archivos o celular
-        document.addEventListener('change', async function (e) {
-            if (e.target.type === 'file' && e.target.accept.includes('image')) {
-                const files = e.target.files;
-                if (!files || files.length === 0) return;
+            form.addEventListener('submit', function (event) {
+                const hoy = new Date();
+                hoy.setHours(0, 0, 0, 0);
 
-                const dataTransfer = new DataTransfer();
-                const MAX_WIDTH = 1280;
-                const MAX_HEIGHT = 1280;
-                const QUALITY = 0.8;
+                const valor = inputFecha ? inputFecha.value : '';
+                const partes = valor.split('-').map(Number);
+                const seleccion = new Date(partes[0], (partes[1] || 1) - 1, partes[2] || 1);
 
-                const labelElement = e.target.closest('.upload-section').querySelector('.indicator');
-                if (labelElement) {
-                    labelElement.innerHTML = '<span class="comprimiendo-text">(Comprimiendo, espere...)</span>';
+                if (!valor || isNaN(seleccion.getTime())) {
+                    event.preventDefault();
+                    alert('Indique una fecha válida para el informe.');
+                    return;
                 }
-
-                const submitBtns = document.querySelectorAll('.btn-save, .btn-send, .btn-version');
-                submitBtns.forEach(btn => btn.disabled = true);
-
-                for (let i = 0; i < files.length; i++) {
-                    const file = files[i];
-                    if (!file.type.startsWith('image/')) {
-                        dataTransfer.items.add(file);
-                        continue;
-                    }
-
-                    try {
-                        const compressedBlob = await compressImage(file, MAX_WIDTH, MAX_HEIGHT, QUALITY);
-                        const newFileName = file.name.replace(/\.[^/.]+$/, "") + ".jpg";
-                        const compressedFile = new File([compressedBlob], newFileName, {
-                            type: 'image/jpeg',
-                            lastModified: Date.now()
-                        });
-                        dataTransfer.items.add(compressedFile);
-                    } catch (error) {
-                        console.error("Error al comprimir:", error);
-                        dataTransfer.items.add(file);
-                    }
-                }
-
-                e.target.files = dataTransfer.files;
-
-                if (labelElement) {
-                    labelElement.innerHTML = '';
-                }
-                submitBtns.forEach(btn => btn.disabled = false);
-            }
-        });
-
-        // ------------------------------------------------------------------
-        // SCRIPT PARA MANEJO DE WEBCAM EN LAPTOP/PC
-        // ------------------------------------------------------------------
-        let webcamStream = null;
-        let activeInputId = null;
-
-        async function abrirWebcam(inputId) {
-            activeInputId = inputId;
-            const modal = document.getElementById('webcam-modal');
-            const video = document.getElementById('webcam-video');
-            const statusText = document.getElementById('webcam-status');
-
-            statusText.textContent = "Solicitando permisos de cámara...";
-            modal.style.display = 'flex';
-
-            try {
-                webcamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-                video.srcObject = webcamStream;
-                statusText.textContent = "Cámara activa. Listo para capturar.";
-            } catch (err) {
-                console.error("Error accediendo a la cámara: ", err);
-                statusText.textContent = "No se pudo acceder a la cámara. Verifique permisos del navegador.";
-            }
-        }
-
-        function cerrarWebcam() {
-            const modal = document.getElementById('webcam-modal');
-            modal.style.display = 'none';
-            if (webcamStream) {
-                webcamStream.getTracks().forEach(track => track.stop());
-                webcamStream = null;
-            }
-            activeInputId = null;
-        }
-
-        async function capturarDeWebcam() {
-            if (!activeInputId || !webcamStream) return;
-
-            const video = document.getElementById('webcam-video');
-            const targetInput = document.getElementById(activeInputId);
-            const statusText = document.getElementById('webcam-status');
-
-            statusText.textContent = "Capturando y comprimiendo...";
-
-            // 1. Dibujar el fotograma del video en un canvas temporal
-            const canvas = document.createElement('canvas');
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-            // 2. Convertir el canvas a Blob
-            canvas.toBlob(async (blob) => {
-                if (!blob) {
-                    statusText.textContent = "Error al capturar la imagen.";
+                if (seleccion > hoy) {
+                    event.preventDefault();
+                    alert('No se pueden generar informes con fechas futuras.');
                     return;
                 }
 
-                // 3. Crear un archivo simulado y pasarlo por nuestra función compresora
-                const tempFileName = `webcam_${Date.now()}.jpg`;
-                const rawFile = new File([blob], tempFileName, { type: 'image/jpeg' });
-
-                try {
-                    const compressedBlob = await compressImage(rawFile, 1280, 1280, 0.8);
-                    const finalFile = new File([compressedBlob], tempFileName, {
-                        type: 'image/jpeg',
-                        lastModified: Date.now()
-                    });
-
-                    // 4. Agregar el nuevo archivo al <input type="file"> SIN borrar los que ya estaban
-                    const dataTransfer = new DataTransfer();
-
-                    // Añadir archivos existentes
-                    if (targetInput.files) {
-                        for (let i = 0; i < targetInput.files.length; i++) {
-                            dataTransfer.items.add(targetInput.files[i]);
-                        }
-                    }
-                    // Añadir el nuevo archivo capturado
-                    dataTransfer.items.add(finalFile);
-
-                    // Actualizar el input
-                    targetInput.files = dataTransfer.files;
-
-                    // Alerta visual de éxito al usuario
-                    alert(`¡Foto tomada con éxito! Hay ${targetInput.files.length} archivo(s) adjunto(s) en esta actividad.`);
-                    cerrarWebcam();
-
-                } catch (error) {
-                    console.error("Error comprimiendo foto de webcam:", error);
-                    statusText.textContent = "Error al procesar la imagen.";
+                const minimo = new Date(hoy.getTime());
+                minimo.setDate(minimo.getDate() - DIAS_MAXIMOS);
+                if (seleccion < minimo) {
+                    event.preventDefault();
+                    alert('Solo se permite generar informes de los últimos ' + DIAS_MAXIMOS + ' días.');
+                    return;
                 }
-            }, 'image/jpeg', 1.0);
-        }
+
+                if (inputMotivo && inputMotivo.value.trim().length < 10) {
+                    event.preventDefault();
+                    alert('El motivo debe tener al menos 10 caracteres.');
+                    inputMotivo.focus();
+                    return;
+                }
+
+                if (!confirm('¿Generar el informe sin asistencia para esta fecha?')) {
+                    event.preventDefault();
+                }
+            });
+        })();
     </script>
 
     <?php if ($esEditable): ?>
-        <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/vendor/tinymce/tinymce.min.js"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
-                if (window.tinymce) {
-                    tinymce.init({
-                        selector: '#contenido_html',
-                        license_key: 'gpl',
-                        height: 420,
-                        menubar: false,
-                        branding: false,
-                        promotion: false,
-                        plugins: 'lists link table image code fullscreen autolink',
-                        toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | alignleft aligncenter alignright | link table image | removeformat code fullscreen',
-                        block_formats: 'Párrafo=p; Título 2=h2; Título 3=h3; Título 4=h4',
-                        content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; } table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #cbd5e1; padding: 6px; } img { max-width: 100%; height: auto; }',
-                        paste_data_images: false,
-                        convert_urls: false,
-                        setup: function (editor) {
-                            editor.on('change', function () {
-                                editor.save();
-                            });
-                        }
-                    });
-
-                    tinymce.init({
-                        selector: 'textarea.actividad-editor',
-                        license_key: 'gpl',
-                        height: 240,
-                        menubar: false,
-                        branding: false,
-                        promotion: false,
-                        plugins: 'lists link image code autolink',
-                        toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | link image | removeformat code',
-                        block_formats: 'Párrafo=p; Título 3=h3; Título 4=h4',
-                        content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.6; } ul { padding-left: 22px; } img { max-width: 100%; height: auto; }',
-                        paste_data_images: false,
-                        convert_urls: false,
-                        setup: function (editor) {
-                            editor.on('change', function () {
-                                editor.save();
-                            });
-                        }
-                    });
-                }
-
                 const form = document.getElementById('form-informe');
                 if (!form) return;
 

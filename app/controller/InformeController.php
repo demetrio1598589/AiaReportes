@@ -38,11 +38,16 @@ class InformeController
         $informe = $this->informeModel->obtenerInformePorFecha($usuario_id, $fecha_uso);
 
         if (!$informe && $asistencia) {
-            $asistencia_id = $asistencia['id_asistencia'];
-            $proyecto_id = $this->obtenerProyectoDesdeAsistencia($asistencia_id);
+            // El informe se crea automáticamente solo de lunes a viernes.
+            // Sábado y domingo requieren que el colaborador decida generarlo.
+            $esFinDeSemana = (int) date('N', strtotime($fecha_uso)) >= 6;
+            if (!$esFinDeSemana) {
+                $asistencia_id = $asistencia['id_asistencia'];
+                $proyecto_id = $this->obtenerProyectoDesdeAsistencia($asistencia_id);
 
-            $this->informeModel->crearInforme($usuario_id, $asistencia_id, $proyecto_id, $fecha_uso);
-            $informe = $this->informeModel->obtenerInformePorFecha($usuario_id, $fecha_uso);
+                $this->informeModel->crearInforme($usuario_id, $asistencia_id, $proyecto_id, $fecha_uso);
+                $informe = $this->informeModel->obtenerInformePorFecha($usuario_id, $fecha_uso);
+            }
         }
 
         if (!$informe) {
@@ -61,12 +66,28 @@ class InformeController
         $informes_semana = $this->informeModel->obtenerInformesSemana($usuario_id);
         $revision = $this->obtenerDatosRevision($informe['id_informe'] ?? null);
 
+        $generador = '';
+        if (!empty($informe['id_usuario_generador'])) {
+            $stmtG = $db->prepare("SELECT CONCAT_WS(' ', nombres, apellidos) FROM usuarios WHERE id_usuario = ? LIMIT 1");
+            $stmtG->execute([(int) $informe['id_usuario_generador']]);
+            $generador = (string) ($stmtG->fetchColumn() ?: '');
+        }
+
         return [
             'id_informe' => $informe['id_informe'] ?? null,
+            'fecha_informe' => $fecha_uso,
+            'tiene_asistencia' => (bool) $asistencia,
             'titulo_informe' => $informe['titulo_informe'] ?? '',
             'estado_informe' => $informe['estado_informe'] ?? 'Borrador',
             'contenido_html' => $informe['contenido_html'] ?? '',
+            'contenido_actualizado_en' => $informe['contenido_actualizado_en'] ?? null,
             'version_actual' => (int) ($informe['version_actual'] ?? 1),
+            'origen_informe' => $informe['origen_informe'] ?? 'Normal',
+            'generado_sin_asistencia' => (int) ($informe['generado_sin_asistencia'] ?? 0),
+            'motivo_generacion' => $informe['motivo_generacion'] ?? '',
+            'id_usuario_generador' => $informe['id_usuario_generador'] ?? null,
+            'fecha_generacion' => $informe['fecha_generacion'] ?? null,
+            'generador_nombre' => $generador,
             'versiones' => !empty($informe['id_informe'])
                 ? $this->obtenerVersionesInforme((int) $informe['id_informe'])
                 : [],
@@ -103,6 +124,7 @@ class InformeController
             'titulo_informe' => $informe['titulo_informe'],
             'estado_informe' => $informe['estado_informe'],
             'contenido_html' => $informe['contenido_html'] ?? '',
+            'contenido_actualizado_en' => $informe['contenido_actualizado_en'] ?? null,
             'version_actual' => (int) ($informe['version_actual'] ?? 1),
             'versiones' => $this->obtenerVersionesInforme((int) $informe['id_informe']),
             'fecha_informe' => $informe['fecha_informe'],
@@ -261,52 +283,57 @@ class InformeController
             $this->informeModel->actualizarContenidoHtml($informe_id, $html);
         }
 
-        $detalles = $data['detalles'] ?? [];
-        $ids_presentes = [];
+        // El editor unificado del informe diario envía solo `contenido_html`.
+        // Si el formulario no incluye actividades, el legado (`informe_detalles`
+        // e `informe_fotos`) se conserva intacto para versiones e historial.
+        if (array_key_exists('detalles', $data)) {
+            $detalles = is_array($data['detalles']) ? $data['detalles'] : [];
+            $ids_presentes = [];
 
-        foreach ($detalles as $idx => $det) {
-            $titulo = $det['titulo'] ?? '';
-            // La descripción ahora proviene del editor enriquecido de la actividad.
-            $desc = HtmlSanitizer::limpiar((string) ($det['descripcion'] ?? ''));
-            $orden = $idx + 1;
+            foreach ($detalles as $idx => $det) {
+                $titulo = $det['titulo'] ?? '';
+                // La descripción ahora proviene del editor enriquecido de la actividad.
+                $desc = HtmlSanitizer::limpiar((string) ($det['descripcion'] ?? ''));
+                $orden = $idx + 1;
 
-            if (!empty($det['id_detalle']) && $det['id_detalle'] !== 'new') {
-                $id_detalle = $det['id_detalle'];
-                $this->informeModel->actualizarDetalle($id_detalle, $titulo, $desc, $orden, $desc !== '');
-            } else {
-                $id_detalle = $this->informeModel->guardarDetalle($informe_id, $titulo, $desc, $orden, $desc !== '');
-            }
-            $ids_presentes[] = $id_detalle;
+                if (!empty($det['id_detalle']) && $det['id_detalle'] !== 'new') {
+                    $id_detalle = $det['id_detalle'];
+                    $this->informeModel->actualizarDetalle($id_detalle, $titulo, $desc, $orden, $desc !== '');
+                } else {
+                    $id_detalle = $this->informeModel->guardarDetalle($informe_id, $titulo, $desc, $orden, $desc !== '');
+                }
+                $ids_presentes[] = $id_detalle;
 
-            $file_input = 'fotos_' . $idx;
-            if (!empty($files[$file_input]['name'][0])) {
-                foreach ($files[$file_input]['tmp_name'] as $key => $tmp) {
-                    if ($files[$file_input]['error'][$key] === UPLOAD_ERR_OK) {
-                        $ext = pathinfo($files[$file_input]['name'][$key], PATHINFO_EXTENSION);
-                        $nombre = time() . "_" . uniqid() . "." . $ext;
+                $file_input = 'fotos_' . $idx;
+                if (!empty($files[$file_input]['name'][0])) {
+                    foreach ($files[$file_input]['tmp_name'] as $key => $tmp) {
+                        if ($files[$file_input]['error'][$key] === UPLOAD_ERR_OK) {
+                            $ext = pathinfo($files[$file_input]['name'][$key], PATHINFO_EXTENSION);
+                            $nombre = time() . "_" . uniqid() . "." . $ext;
 
-                        $uploadDir = __DIR__ . "/../../public/Uploads/informes/" . $usuario_id . "/";
-                        if (!is_dir($uploadDir))
-                            mkdir($uploadDir, 0777, true);
+                            $uploadDir = __DIR__ . "/../../public/Uploads/informes/" . $usuario_id . "/";
+                            if (!is_dir($uploadDir))
+                                mkdir($uploadDir, 0777, true);
 
-                        $nombre = time() . "_" . uniqid() . "." . $ext;
-                        $destino = $uploadDir . $nombre;
+                            $nombre = time() . "_" . uniqid() . "." . $ext;
+                            $destino = $uploadDir . $nombre;
 
-                        $procesado = $this->redimensionarYGuardarImagen($tmp, $destino);
-                        if (!$procesado) {
-                            move_uploaded_file($tmp, $destino);
+                            $procesado = $this->redimensionarYGuardarImagen($tmp, $destino);
+                            if (!$procesado) {
+                                move_uploaded_file($tmp, $destino);
+                            }
+
+                            // Guardamos la ruta que incluye el id de usuario para poder rutearlo dinamicamente
+                            $ruta_relativa = $usuario_id . "/" . $nombre;
+                            $this->informeModel->guardarFoto($id_detalle, $ruta_relativa, '');
                         }
-
-                        // Guardamos la ruta que incluye el id de usuario para poder rutearlo dinamicamente
-                        $ruta_relativa = $usuario_id . "/" . $nombre;
-                        $this->informeModel->guardarFoto($id_detalle, $ruta_relativa, '');
                     }
                 }
             }
-        }
 
-        // Eliminar detalles que el usuario borró en la vista
-        $this->informeModel->eliminarDetallesNoPresentes($informe_id, $ids_presentes);
+            // Eliminar detalles que el usuario borró en la vista
+            $this->informeModel->eliminarDetallesNoPresentes($informe_id, $ids_presentes);
+        }
 
         $fecha_informe = $this->obtenerFechaInforme($informe_id);
 
@@ -335,6 +362,94 @@ class InformeController
             header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe));
         }
         exit;
+    }
+
+    /**
+     * Sube una imagen incrustada en el editor del informe diario.
+     * Responde JSON con la ruta relativa que TinyMCE inserta en el documento.
+     */
+    public function subirImagenEditor(): void
+    {
+        if (ob_get_level() > 0) {
+            ob_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+
+        $responder = static function (array $payload, int $estado = 200): void {
+            http_response_code($estado);
+            echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            exit;
+        };
+
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $responder(['error' => 'Método no permitido.'], 405);
+        }
+
+        $usuario_id = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+        if ($usuario_id <= 0) {
+            $responder(['error' => 'La sesión no es válida. Vuelva a iniciar sesión.'], 401);
+        }
+
+        $archivo = $_FILES['file'] ?? $_FILES['imagen'] ?? null;
+        if (!is_array($archivo) || !isset($archivo['tmp_name'])) {
+            $responder(['error' => 'No se recibió ninguna imagen.'], 400);
+        }
+
+        $erroresSubida = [
+            UPLOAD_ERR_INI_SIZE => 'La imagen supera el tamaño permitido por el servidor.',
+            UPLOAD_ERR_FORM_SIZE => 'La imagen supera el tamaño permitido por el formulario.',
+            UPLOAD_ERR_PARTIAL => 'La imagen se subió de forma incompleta.',
+            UPLOAD_ERR_NO_FILE => 'No se recibió ninguna imagen.',
+            UPLOAD_ERR_NO_TMP_DIR => 'El servidor no tiene una carpeta temporal disponible.',
+            UPLOAD_ERR_CANT_WRITE => 'El servidor no pudo escribir la imagen.',
+            UPLOAD_ERR_EXTENSION => 'Una extensión del servidor detuvo la subida.',
+        ];
+        $codigoError = (int) ($archivo['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($codigoError !== UPLOAD_ERR_OK) {
+            $responder(['error' => $erroresSubida[$codigoError] ?? 'No se pudo subir la imagen.'], 400);
+        }
+
+        $tamano = (int) ($archivo['size'] ?? 0);
+        if ($tamano <= 0 || $tamano > 8 * 1024 * 1024) {
+            $responder(['error' => 'La imagen debe pesar entre 1 byte y 8 MB.'], 400);
+        }
+
+        if (!is_uploaded_file($archivo['tmp_name'])) {
+            $responder(['error' => 'El archivo recibido no es válido.'], 400);
+        }
+
+        $info = @getimagesize($archivo['tmp_name']);
+        $mimesPermitidos = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
+        $mime = (string) ($info['mime'] ?? '');
+        if (!isset($mimesPermitidos[$mime])) {
+            $responder(['error' => 'Formato no permitido. Use JPG, PNG o WEBP.'], 415);
+        }
+
+        $carpeta = __DIR__ . '/../../public/Uploads/informes/' . $usuario_id . '/editor/';
+        if (!is_dir($carpeta) && !mkdir($carpeta, 0775, true) && !is_dir($carpeta)) {
+            $responder(['error' => 'No se pudo preparar la carpeta de imágenes.'], 500);
+        }
+
+        $nombre = 'editor_' . date('Ymd_His') . '_' . bin2hex(random_bytes(5)) . '.' . $mimesPermitidos[$mime];
+        $destino = $carpeta . $nombre;
+
+        $guardado = $this->redimensionarYGuardarImagen($archivo['tmp_name'], $destino, 1600);
+        if (!$guardado) {
+            $guardado = move_uploaded_file($archivo['tmp_name'], $destino);
+        }
+        if (!$guardado) {
+            $responder(['error' => 'No se pudo guardar la imagen en el servidor.'], 500);
+        }
+
+        // Ruta relativa: funciona tanto dentro del iframe de TinyMCE como en las vistas.
+        $responder([
+            'location' => 'public/Uploads/informes/' . $usuario_id . '/editor/' . $nombre,
+        ]);
     }
 
     /**
@@ -493,6 +608,7 @@ class InformeController
 
         // 2. Obtener actividades DIARIAS usando el nuevo método específico
         $actividades = $this->informeModel->obtenerActividadesSemanales($usuario_id, $lunes, $domingo);
+        $informesDiarios = $this->informeModel->obtenerInformesDiariosSemana($usuario_id, $lunes, $domingo);
 
         $textos = null;
         $objetivos = [];
@@ -513,14 +629,58 @@ class InformeController
 
         $revision = $this->obtenerDatosRevision($informe['id_informe'] ?? null);
 
+        // Navegador de semanas: las 4 semanas del periodo de edición (30 días).
+        $semanas = [];
+        for ($i = 3; $i >= 0; $i--) {
+            $iniSemana = date('Y-m-d', strtotime('-' . $i . ' weeks', strtotime($lunes)));
+            $finSemana = date('Y-m-d', strtotime('+6 days', strtotime($iniSemana)));
+            $informeSemana = $this->informeModel->obtenerSemanalPorRango($usuario_id, $iniSemana, $finSemana);
+            $semanas[] = [
+                'inicio' => $iniSemana,
+                'fin' => $finSemana,
+                'numero' => (int) date('W', strtotime($iniSemana)),
+                'rango' => date('d/m', strtotime($iniSemana)) . ' - ' . date('d/m', strtotime($finSemana)),
+                'id_informe' => $informeSemana ? (int) $informeSemana['id_informe'] : 0,
+                'estado' => (string) ($informeSemana['estado_informe'] ?? 'Sin informe'),
+                'clase' => $informeSemana ? 'con-informe' : 'sin-informe',
+                'actual' => $iniSemana === $lunes,
+            ];
+        }
+
+        // Título sugerido: INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX.
+        $idProyecto = $this->asistenciaModel->obtenerProyectoActual($usuario_id);
+        if (!$idProyecto && $informe) {
+            $idProyecto = (int) ($informe['id_proyecto'] ?? 0);
+        }
+        $nombreProyecto = '';
+        if ($idProyecto) {
+            $stmtProyecto = $this->informeModel->getConnection()->prepare(
+                'SELECT nombre_proyecto FROM proyectos WHERE id_proyecto = ? LIMIT 1'
+            );
+            $stmtProyecto->execute([(int) $idProyecto]);
+            $nombreProyecto = (string) ($stmtProyecto->fetchColumn() ?: '');
+        }
+        $codigoProyecto = $idProyecto ? str_pad((string) $idProyecto, 2, '0', STR_PAD_LEFT) : 'XX';
+        $numeroSemana = str_pad(date('W', strtotime($lunes)), 2, '0', STR_PAD_LEFT);
+        $tituloSugerido = 'INFORME SEMANAL ' . $numeroSemana . ' - SUPERVISIÓN DE PROYECTO ' . $codigoProyecto;
+
+        $siguienteVentana = date('Y-m-d', strtotime('+4 weeks', strtotime($lunes)));
+
         return [
             'informe' => $informe,
             'actividades' => $actividades,
+            'informes_diarios' => $informesDiarios,
             'textos' => $textos,
             'objetivos' => $objetivos,
             'secciones' => $secciones,
             'incluir' => $incluir,
             'titulo' => (string) ($informe['titulo_informe'] ?? ''),
+            'titulo_sugerido' => $tituloSugerido,
+            'proyecto' => ['id' => (int) $idProyecto, 'nombre' => $nombreProyecto, 'codigo' => $codigoProyecto],
+            'numero_semana' => (int) $numeroSemana,
+            'semanas' => $semanas,
+            'semanas_anterior' => date('Y-m-d', strtotime('-4 weeks', strtotime($lunes))),
+            'semanas_siguiente' => $siguienteVentana <= date('Y-m-d') ? $siguienteVentana : null,
             'contenido_html' => $this->componerContenidoSemanal($secciones, $incluir),
             'version_actual' => (int) ($informe['version_actual'] ?? 1),
             'versiones' => $informe ? $this->obtenerVersionesInforme((int) $informe['id_informe']) : [],
@@ -616,9 +776,19 @@ class InformeController
         $documento[] = '<h2>Introducción</h2>' . ($secciones['introduccion'] !== '' ? $secciones['introduccion'] : '<p><br></p>');
         $documento[] = '<h2>Objetivos generales</h2>' . ($secciones['objetivos_generales'] !== '' ? $secciones['objetivos_generales'] : '<p><br></p>');
 
+        // Objetivos específicos solo se conserva en informes anteriores a la
+        // implementación del nuevo orden de secciones.
+        if (!empty($incluir['objetivos_especificos'])) {
+            $contenido = $secciones['objetivos_especificos'] ?? '';
+            if ($contenido !== '') {
+                $documento[] = '<h2>Objetivos específicos</h2>' . $contenido;
+            }
+        }
+
+        // Conclusiones pasa a ser una sección fija del informe semanal.
+        $documento[] = '<h2>Conclusiones</h2>' . (($secciones['conclusiones'] ?? '') !== '' ? $secciones['conclusiones'] : '<p><br></p>');
+
         $opcionales = [
-            'objetivos_especificos' => 'Objetivos específicos',
-            'conclusiones' => 'Conclusiones',
             'recomendaciones' => 'Recomendaciones',
             'lecciones_aprendidas' => 'Lecciones aprendidas',
         ];
@@ -731,7 +901,7 @@ class InformeController
 
                 $incluir = [
                     'objetivos_especificos' => !empty($post['incluir_objetivos_especificos']),
-                    'conclusiones' => !empty($post['incluir_conclusiones']),
+                    'conclusiones' => true,
                     'recomendaciones' => !empty($post['incluir_recomendaciones']),
                     'lecciones_aprendidas' => !empty($post['incluir_lecciones_aprendidas']),
                 ];
@@ -810,6 +980,205 @@ class InformeController
         }
     }
 
+    // --- GENERACIÓN DE INFORMES SIN ASISTENCIA (P7) ---
+
+    /** Días hacia atrás permitidos para generar un informe sin asistencia. */
+    public const DIAS_GENERACION_SIN_ASISTENCIA = 30;
+
+    /**
+     * Genera el informe diario de una fecha sin asistencia.
+     * Valida fecha, rango, proyecto, motivo, duplicados y auditoría.
+     */
+    public function generarSinAsistencia()
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            header('Location: ' . BASE_PATH . 'index.php?uri=informes/informeDiario');
+            exit;
+        }
+
+        $idSesion = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+        $rol = strtolower((string) ($_SESSION['user_role'] ?? ''));
+        $idUsuario = (int) ($_POST['id_usuario'] ?? $idSesion);
+
+        $fecha = trim((string) ($_POST['fecha'] ?? ''));
+        $fechaRedir = $fecha !== '' ? $fecha : date('Y-m-d');
+
+        try {
+            if ($idUsuario <= 0) {
+                throw new \RuntimeException('No se identificó al usuario del informe.');
+            }
+
+            if ($idUsuario !== $idSesion && !in_array($rol, ['admin', 'gerente_general'], true)) {
+                throw new \RuntimeException('Solo un administrador o el gerente general pueden generar informes de otro usuario.');
+            }
+
+            $fechaObj = \DateTime::createFromFormat('Y-m-d', $fecha);
+            if (!$fechaObj || $fechaObj->format('Y-m-d') !== $fecha) {
+                throw new \RuntimeException('La fecha indicada no es válida.');
+            }
+
+            $hoy = date('Y-m-d');
+            if ($fecha > $hoy) {
+                throw new \RuntimeException('No se pueden generar informes con fechas futuras.');
+            }
+
+            $limite = date('Y-m-d', strtotime('-' . self::DIAS_GENERACION_SIN_ASISTENCIA . ' days'));
+            if ($fecha < $limite) {
+                throw new \RuntimeException(
+                    'Solo se permite generar informes de los últimos ' .
+                    self::DIAS_GENERACION_SIN_ASISTENCIA . ' días.'
+                );
+            }
+
+            $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
+            if ($idProyecto <= 0) {
+                throw new \RuntimeException('Seleccione el proyecto u obra del informe.');
+            }
+
+            $motivo = trim((string) ($_POST['motivo'] ?? ''));
+            if ($motivo === '') {
+                throw new \RuntimeException('Indique el motivo o sustento de la generación.');
+            }
+            if (mb_strlen($motivo) < 10) {
+                throw new \RuntimeException('El motivo debe tener al menos 10 caracteres.');
+            }
+
+            if (!$this->informeModel->existeUsuario($idUsuario)) {
+                throw new \RuntimeException('El usuario indicado no existe.');
+            }
+
+            if (!$this->informeModel->existeProyecto($idProyecto)) {
+                throw new \RuntimeException('El proyecto seleccionado no existe.');
+            }
+
+            if ($this->informeModel->obtenerAsistenciaPorFecha($idUsuario, $fecha) !== null) {
+                throw new \RuntimeException(
+                    'Ese día ya tiene asistencia registrada. Abra el informe desde el flujo normal.'
+                );
+            }
+
+            if ($this->informeModel->obtenerInformeDiarioId($idUsuario, $fecha) !== null) {
+                throw new \RuntimeException('Ya existe un informe diario para esa fecha.');
+            }
+
+            $db = $this->informeModel->getConnection();
+            $db->beginTransaction();
+            try {
+                $idInforme = $this->informeModel->crearInformeSinAsistencia(
+                    $idUsuario,
+                    $idProyecto,
+                    $fecha,
+                    $motivo,
+                    $idSesion
+                );
+
+                (new InformeVersionModel($db))->registrarHistorialEstado(
+                    $idInforme,
+                    null,
+                    'Borrador',
+                    $idSesion,
+                    'Informe generado sin asistencia. Motivo: ' . $motivo
+                );
+
+                $db->commit();
+            } catch (\Throwable $e) {
+                if ($db->inTransaction()) {
+                    $db->rollBack();
+                }
+                throw $e;
+            }
+
+            $this->redirigirGeneracion(
+                'Informe generado sin asistencia. Complete el contenido del día.',
+                $fecha
+            );
+        } catch (\Throwable $e) {
+            $this->redirigirGeneracion($e->getMessage(), $fechaRedir, true);
+        }
+    }
+
+    private function redirigirGeneracion(string $mensaje, string $fecha, bool $error = false): void
+    {
+        $parametro = $error ? 'generacion_error' : 'generacion_ok';
+
+        header(
+            'Location: ' . BASE_PATH . 'index.php?uri=informes/informeDiario'
+            . '&fecha=' . urlencode($fecha) . '&' . $parametro . '=' . urlencode($mensaje)
+        );
+        exit;
+    }
+
+    /**
+     * Genera el informe diario de una fecha que ya tiene asistencia, cuando el
+     * colaborador decide crearlo (por ejemplo, sábado o domingo).
+     */
+    public function generarDesdeAsistencia(): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            header('Location: ' . BASE_PATH . 'index.php?uri=informes/informeDiario');
+            exit;
+        }
+
+        $idSesion = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+        $rol = strtolower((string) ($_SESSION['user_role'] ?? ''));
+        $idUsuario = (int) ($_POST['id_usuario'] ?? $idSesion);
+
+        $fecha = trim((string) ($_POST['fecha'] ?? ''));
+        $fechaRedir = $fecha !== '' ? $fecha : date('Y-m-d');
+
+        try {
+            if ($idUsuario <= 0) {
+                throw new \RuntimeException('No se identificó al usuario del informe.');
+            }
+
+            if ($idUsuario !== $idSesion && !in_array($rol, ['admin', 'gerente_general'], true)) {
+                throw new \RuntimeException('Solo un administrador o el gerente general pueden generar informes de otro usuario.');
+            }
+
+            $fechaObj = \DateTime::createFromFormat('Y-m-d', $fecha);
+            if (!$fechaObj || $fechaObj->format('Y-m-d') !== $fecha) {
+                throw new \RuntimeException('La fecha indicada no es válida.');
+            }
+
+            if ($fecha > date('Y-m-d')) {
+                throw new \RuntimeException('No se pueden generar informes con fechas futuras.');
+            }
+
+            $limite = date('Y-m-d', strtotime('-' . self::DIAS_GENERACION_SIN_ASISTENCIA . ' days'));
+            if ($fecha < $limite) {
+                throw new \RuntimeException(
+                    'Solo se permite generar informes de los últimos ' .
+                    self::DIAS_GENERACION_SIN_ASISTENCIA . ' días.'
+                );
+            }
+
+            $asistencia = $this->informeModel->obtenerDatosAsistenciaPorFecha($idUsuario, $fecha);
+            if (!$asistencia) {
+                throw new \RuntimeException(
+                    'No hay asistencia registrada para esa fecha. Use la generación sin asistencia.'
+                );
+            }
+
+            if ($this->informeModel->obtenerInformeDiarioId($idUsuario, $fecha) !== null) {
+                throw new \RuntimeException('Ya existe un informe diario para esa fecha.');
+            }
+
+            $this->informeModel->crearInforme(
+                $idUsuario,
+                (int) $asistencia['id_asistencia'],
+                (int) $asistencia['id_proyecto'],
+                $fecha
+            );
+
+            $this->redirigirGeneracion(
+                'Informe del día generado. Complete el contenido.',
+                $fecha
+            );
+        } catch (\Throwable $e) {
+            $this->redirigirGeneracion($e->getMessage(), $fechaRedir, true);
+        }
+    }
+
     // --- MÉTODOS DE VALIDACIÓN ---
 
     public function obtenerValidaciones($roles_usuario, $search = null, $page = 1, $tipo = null)
@@ -818,10 +1187,25 @@ class InformeController
         $offset = ($page - 1) * $limit;
         $estados = ['Enviado', 'En Revision', 'Observado', 'En Correccion'];
         $tipo = in_array($tipo, ['Diario', 'Semanal'], true) ? $tipo : null;
-        
-        $data = $this->informeModel->obtenerInformesPorEstado($estados, null, $search, $limit, $offset, $tipo);
-        $total = $this->informeModel->contarInformesPorEstado($estados, null, $search, $tipo);
-        
+
+        // El residente de obra solo revisa los informes de su proyecto asignado.
+        $proyectoId = null;
+        if (strtolower((string) $roles_usuario) === 'residente_obra') {
+            $proyectoId = $this->proyectoActualDelUsuario((int) ($_SESSION['user']['id_usuario'] ?? 0));
+            if (!$proyectoId) {
+                return [
+                    'data' => [],
+                    'total' => 0,
+                    'limit' => $limit,
+                    'page' => $page,
+                    'sin_proyecto' => true,
+                ];
+            }
+        }
+
+        $data = $this->informeModel->obtenerInformesPorEstado($estados, $proyectoId, $search, $limit, $offset, $tipo);
+        $total = $this->informeModel->contarInformesPorEstado($estados, $proyectoId, $search, $tipo);
+
         if (!empty($data)) {
             $revisionModel = new InformeRevisionModel($this->informeModel->getConnection());
             foreach ($data as &$fila) {
@@ -838,8 +1222,17 @@ class InformeController
             'data' => $data,
             'total' => $total,
             'limit' => $limit,
-            'page' => $page
+            'page' => $page,
+            'proyecto_id' => $proyectoId,
         ];
+    }
+
+    /**
+     * Proyecto actual asignado a un usuario (el más reciente).
+     */
+    public function proyectoActualDelUsuario($idUsuario)
+    {
+        return $this->asistenciaModel->obtenerProyectoActual((int) $idUsuario);
     }
 
     public function procesarValidacion($post)

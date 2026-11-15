@@ -81,7 +81,7 @@ if (!$usuario) {
 
                 <?php
                 $rol = strtolower($_SESSION['user_role'] ?? '');
-                if (in_array($rol, ['admin', 'jefe_proyectos', 'residente_obra'])):
+                if (in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra'])):
                     ?>
                     <a href="<?= BASE_PATH ?>index.php?uri=informes/validarInforme"
                         style="text-decoration: none; color: inherit;">
@@ -132,7 +132,7 @@ if (!$usuario) {
                     </article>
                 </a>
 
-                <?php if (in_array($rol, ['admin', 'jefe_proyectos', 'residente_obra', 'gerente_general', 'Administrador_Oficina'])): ?>
+                <?php if (in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'administrador_oficina'], true)): ?>
 
                     <a href="<?= BASE_PATH ?>index.php?uri=informes/historialInformes"
                         style="text-decoration: none; color: inherit;">
@@ -145,6 +145,9 @@ if (!$usuario) {
                             </div>
                         </article>
                     </a>
+                <?php endif; ?>
+
+                <?php if (in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'administrador_oficina'], true)): ?>
 
                     <a href="<?= BASE_PATH ?>index.php?uri=informes/justificarInformeAprobar"
                         style="text-decoration: none; color: inherit;">

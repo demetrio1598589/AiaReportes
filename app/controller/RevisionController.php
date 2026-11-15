@@ -14,6 +14,7 @@ class RevisionController
         'Admin',
         'Gerente_General',
         'Jefe_Proyectos',
+        'Residente_Obra',
         'Administrador_Oficina',
     ];
 
@@ -36,8 +37,12 @@ class RevisionController
             $this->redirigir('revisor', null, 'No se identificó el informe a revisar.');
         }
 
-        if (!$this->esRevisor()) {
-            $this->redirigir('revisor', $idInforme, 'Solo los revisores pueden guardar observaciones.');
+        if (!$this->puedeGestionarInforme($idInforme)) {
+            $this->redirigir(
+                'revisor',
+                $idInforme,
+                'Solo los revisores autorizados pueden guardar observaciones sobre este informe.'
+            );
         }
 
         $observaciones = [];
@@ -95,7 +100,11 @@ class RevisionController
         try {
             if ($accion === 'subsanar') {
                 $esAutor = $idUsuario === (int) $observacion['id_usuario'];
-                $esAdmin = strtolower((string) ($_SESSION['user_role'] ?? '')) === 'admin';
+                $esAdmin = in_array(
+                    strtolower((string) ($_SESSION['user_role'] ?? '')),
+                    ['admin', 'gerente_general'],
+                    true
+                );
                 if (!$esAutor && !$esAdmin) {
                     throw new \RuntimeException('Solo el autor del informe puede marcar la observación como subsanada.');
                 }
@@ -114,8 +123,8 @@ class RevisionController
             }
 
             if (in_array($accion, ['cerrar', 'reabrir'], true)) {
-                if (!$this->esRevisor()) {
-                    throw new \RuntimeException('Solo los revisores pueden cerrar o reabrir observaciones.');
+                if (!$this->puedeGestionarInforme($idInforme)) {
+                    throw new \RuntimeException('Solo los revisores autorizados pueden cerrar o reabrir observaciones.');
                 }
 
                 if ($accion === 'cerrar') {
@@ -156,8 +165,12 @@ class RevisionController
             $this->redirigir('revisor', null, 'No se identificó el informe a aprobar.');
         }
 
-        if (!$this->esRevisor()) {
-            $this->redirigir('revisor', $idInforme, 'Solo los revisores pueden aprobar informes.');
+        if (!$this->puedeGestionarInforme($idInforme)) {
+            $this->redirigir(
+                'revisor',
+                $idInforme,
+                'Solo los revisores autorizados pueden aprobar este informe.'
+            );
         }
 
         try {
@@ -196,6 +209,36 @@ class RevisionController
         }
 
         return false;
+    }
+
+    /**
+     * Un residente de obra solo puede gestionar informes de su proyecto asignado.
+     * El resto de revisores autorizados mantiene alcance global.
+     */
+    private function puedeGestionarInforme(int $idInforme): bool
+    {
+        if (!$this->esRevisor()) {
+            return false;
+        }
+
+        $rol = strtolower((string) ($_SESSION['user_role'] ?? ''));
+        if ($rol !== 'residente_obra') {
+            return true;
+        }
+
+        $idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+        $proyectoUsuario = (int) ((new \App\Models\AsistenciaModel())->obtenerProyectoActual($idUsuario) ?? 0);
+        if ($proyectoUsuario <= 0) {
+            return false;
+        }
+
+        $stmt = $this->informeModel->getConnection()->prepare(
+            'SELECT id_proyecto FROM informes WHERE id_informe = ? LIMIT 1'
+        );
+        $stmt->execute([$idInforme]);
+        $proyectoInforme = (int) $stmt->fetchColumn();
+
+        return $proyectoInforme > 0 && $proyectoInforme === $proyectoUsuario;
     }
 
     private function redirigir(string $destino, ?int $idInforme, string $mensaje, bool $error = true): void

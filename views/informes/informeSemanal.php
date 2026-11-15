@@ -23,10 +23,14 @@ $data = $controller->gestionarInformeSemanal($usuario['id_usuario'], $fecha_req)
 
 $informe = $data['informe'];
 $esEditable = $data['es_editable'];
+$tituloEfectivo = trim((string) ($data['titulo'] ?? '')) !== ''
+    ? (string) $data['titulo']
+    : (string) ($data['titulo_sugerido'] ?? 'INFORME SEMANAL');
 
 // Formatear fechas para el título
 $fechaInicio = FechaHelper::formatoCortoConDia($data['rango']['inicio']);
 $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
+$semanasNav = $data['semanas'] ?? [];
 ?>
 
 <!DOCTYPE html>
@@ -35,7 +39,7 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
 <head>
     <meta charset="UTF-8">
     <title>Informe Semanal | AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -52,9 +56,10 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
         }
 
         .card-informe-wrapper {
-            max-width: 1100px;
-            margin: 30px auto;
-            padding: 0 15px;
+            width: 100%;
+            max-width: none;
+            margin: 0;
+            padding: 0;
         }
 
         .unified-card {
@@ -68,20 +73,22 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
         .report-header-banner {
             background: linear-gradient(135deg, #0056b3 0%, #003d7a 100%);
             color: white;
-            padding: 40px 30px;
+            padding: 32px 30px;
             text-align: center;
         }
 
-        .report-header-banner h1 {
+        .report-header-banner .banner-proyecto {
             margin: 0;
-            font-size: 1.8rem;
+            font-size: 1.5rem;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 0.5px;
+            overflow-wrap: anywhere;
         }
 
         .report-header-banner .period {
-            margin-top: 10px;
-            font-size: 1.1rem;
+            margin-top: 8px;
+            font-size: 1.05rem;
             opacity: 0.9;
         }
 
@@ -426,6 +433,197 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
             background: #fdba74;
             cursor: not-allowed;
         }
+
+        /* Navegador de semanas: 4 semanas = 30 días de edición */
+        .semana-nav {
+            background: #fff;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 16px 18px;
+            margin: 18px 0 12px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        }
+
+        .semana-nav-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .semana-nav-header h3 {
+            margin: 0;
+            font-size: 1rem;
+            color: #374151;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .semana-nav-header h3 small {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #6b7280;
+        }
+
+        .semana-nav-buscar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .semana-nav-buscar label {
+            font-size: 0.82rem;
+            color: #6b7280;
+            font-weight: 600;
+        }
+
+        .semana-nav-buscar input[type="date"] {
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 0.88rem;
+        }
+
+        .semana-nav-buscar button {
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 9px 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .semana-nav-buscar button:hover {
+            background: #1d4ed8;
+        }
+
+        .semana-tiles {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .semana-tile {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 12px 8px;
+            border-radius: 10px;
+            text-decoration: none;
+            border: 1px solid #e5e7eb;
+            background: #f8fafc;
+            color: #334155;
+            text-align: center;
+            transition: border-color 0.15s, background 0.15s;
+        }
+
+        .semana-tile:hover {
+            border-color: #93c5fd;
+            background: #eff6ff;
+        }
+
+        .semana-tile .semana-etiqueta {
+            font-size: 0.7rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #64748b;
+        }
+
+        .semana-tile .semana-rango {
+            font-size: 0.9rem;
+            font-weight: 700;
+        }
+
+        .semana-tile .semana-estado {
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .semana-tile.activo {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+            background: #eff6ff;
+        }
+
+        .semana-tile.con-informe .semana-estado {
+            color: #047857;
+        }
+
+        .semana-tile.sin-informe {
+            background: #fffbeb;
+            border-color: #fde68a;
+        }
+
+        .semana-tile.sin-informe .semana-estado {
+            color: #b45309;
+        }
+
+        .semana-nav-links {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+        }
+
+        .semana-nav-links a {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #2563eb;
+            text-decoration: none;
+        }
+
+        .semana-nav-links a:hover {
+            text-decoration: underline;
+        }
+
+        .semana-nav-links span {
+            font-size: 0.8rem;
+            color: #cbd5e1;
+        }
+
+        /* Título al inicio del informe */
+        .titulo-informe-seccion .form-control {
+            font-weight: 700;
+        }
+
+        @media (max-width: 1100px) {
+            .semana-tiles {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 640px) {
+            .form-body {
+                padding: 24px 18px;
+            }
+
+            .report-header-banner {
+                padding: 28px 18px;
+            }
+
+            .report-header-banner .banner-proyecto {
+                font-size: 1.2rem;
+            }
+
+            .card-actions {
+                padding: 20px 18px;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .semana-tiles {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 
@@ -435,6 +633,51 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
         <?php require __DIR__ . '/../layout/menu.php'; ?>
         <main class="content">
             <div class="card-informe-wrapper">
+                <h2>Informe Semanal - <?= htmlspecialchars($fechaInicio) ?> al <?= htmlspecialchars($fechaFin) ?>
+                    <a class="help-context-link"
+                        href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=informe-semanal"
+                        title="Ver la guía del Informe Semanal">? Ayuda</a>
+                </h2>
+
+                <div class="semana-nav">
+                    <div class="semana-nav-header">
+                        <h3><span>📅</span> Semanas del periodo de edición <small>(4 semanas · 30 días)</small></h3>
+                        <form method="GET" class="semana-nav-buscar">
+                            <input type="hidden" name="uri" value="informes/informeSemanal">
+                            <label for="semana-nav-fecha">Buscar otra semana</label>
+                            <input type="date" id="semana-nav-fecha" name="fecha"
+                                value="<?= htmlspecialchars($data['rango']['inicio']) ?>" max="<?= date('Y-m-d') ?>"
+                                required>
+                            <button type="submit">Ir</button>
+                        </form>
+                    </div>
+
+                    <div class="semana-tiles">
+                        <?php foreach ($semanasNav as $semana): ?>
+                            <a class="semana-tile <?= htmlspecialchars($semana['clase']) ?> <?= $semana['actual'] ? 'activo' : '' ?>"
+                                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($semana['inicio']) ?>"
+                                title="Semana <?= (int) $semana['numero'] ?>: <?= htmlspecialchars($semana['estado']) ?>">
+                                <span class="semana-etiqueta">Sem <?= (int) $semana['numero'] ?></span>
+                                <span class="semana-rango"><?= htmlspecialchars($semana['rango']) ?></span>
+                                <span class="semana-estado"><?= htmlspecialchars($semana['estado']) ?></span>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <div class="semana-nav-links">
+                        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['semanas_anterior']) ?>">
+                            ‹ 4 semanas anteriores
+                        </a>
+                        <?php if (!empty($data['semanas_siguiente'])): ?>
+                            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['semanas_siguiente']) ?>">
+                                4 semanas siguientes ›
+                            </a>
+                        <?php else: ?>
+                            <span>4 semanas siguientes ›</span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
                 <?php if (isset($_GET['success'])): ?>
                     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: 600;">
                         ✓ <?= $_GET['success'] === 'saved' ? 'Borrador guardado correctamente.' : 'Informe entregado con éxito.' ?>
@@ -447,17 +690,36 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                     </div>
                 <?php endif; ?>
 
+                <div class="revision-layout">
+                    <div class="revision-main">
                 <form action="" method="POST" id="mainForm">
                     <input type="hidden" name="id_informe" value="<?= $informe['id_informe'] ?? '' ?>">
                     <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
 
                     <div class="unified-card">
                         <div class="report-header-banner">
-                            <h1>Informe Semanal de Actividades</h1>
+                            <?php if (!empty($data['proyecto']['nombre'])): ?>
+                                <div class="banner-proyecto">Proyecto: <?= htmlspecialchars($data['proyecto']['nombre']) ?></div>
+                            <?php endif; ?>
                             <div class="period">Periodo: <?= $fechaInicio ?> al <?= $fechaFin ?></div>
                         </div>
 
                         <div class="form-body">
+                            <!-- Título al inicio del informe -->
+                            <div class="section-container seccion-editor titulo-informe-seccion">
+                                <div class="section-header">
+                                    <span class="section-title">Título del informe</span>
+                                    <span class="seccion-fija">Se muestra al inicio</span>
+                                </div>
+                                <?php if ($esEditable): ?>
+                                    <input type="text" name="titulo_informe" id="titulo_informe" class="form-control"
+                                        placeholder="INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX"
+                                        value="<?= htmlspecialchars($tituloEfectivo) ?>">
+                                <?php else: ?>
+                                    <div class="titulo-final"><?= htmlspecialchars($tituloEfectivo) ?></div>
+                                <?php endif; ?>
+                            </div>
+
                             <?php
                             $secciones = $data['secciones'] ?? [];
                             $incluir = $data['incluir'] ?? [];
@@ -542,26 +804,6 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                                     <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
-
-                            <!-- Título del informe (se muestra al final, separado del contenido) -->
-                            <div class="section-container seccion-titulo">
-                                <div class="section-header">
-                                    <span class="section-title">Título del informe</span>
-                                    <span class="seccion-fija">Se muestra al final</span>
-                                </div>
-                                <p class="informe-editor-help">
-                                    Este título se agrega como una sección separada al final del documento impreso.
-                                </p>
-                                <?php if ($esEditable): ?>
-                                    <input type="text" name="titulo_informe" id="titulo_informe" class="form-control"
-                                        placeholder="Ingrese el título del informe o proyecto..."
-                                        value="<?= htmlspecialchars($data['titulo'] ?? '') ?>">
-                                <?php else: ?>
-                                    <div class="titulo-final">
-                                        <?= htmlspecialchars(($data['titulo'] ?? '') !== '' ? $data['titulo'] : 'Informe Semanal') ?>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
 
                             <!-- Actividades de referencia (se generan desde los informes diarios) -->
                             <div class="section-container">
@@ -675,25 +917,36 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                         <?= htmlspecialchars((string) $_GET['revision_error']) ?>
                     </div>
                 <?php endif; ?>
+                    </div> <!-- .revision-main -->
 
-                <?php
-                $versiones = $data['versiones'] ?? [];
-                $versionActual = $data['version_actual'] ?? 1;
-                $idInforme = (int) ($data['informe']['id_informe'] ?? 0);
-                require __DIR__ . '/_versionesInforme.php';
-                ?>
+                    <aside class="revision-side">
+                        <div class="estado-panel">
+                            <span class="estado-panel-titulo">Estado del informe</span>
+                            <span class="estado-panel-valor">
+                                <?= htmlspecialchars(strtoupper((string) ($data['informe']['estado_informe'] ?? 'Borrador'))) ?>
+                            </span>
+                        </div>
 
-                <?php
-                $observaciones = $data['observaciones'] ?? [];
-                $obsResumen = $data['obs_resumen'] ?? [];
-                $modoPanel = 'redactor';
-                $estadoInforme = $data['informe']['estado_informe'] ?? 'Borrador';
-                $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
-                $puedeGestionar = false;
-                $destino = 'semanal';
-                $fechaDestino = $data['rango']['inicio'] ?? date('Y-m-d');
-                require __DIR__ . '/_observacionesInforme.php';
-                ?>
+                        <?php
+                        $idInforme = (int) ($data['informe']['id_informe'] ?? 0);
+                        $observaciones = $data['observaciones'] ?? [];
+                        $obsResumen = $data['obs_resumen'] ?? [];
+                        $modoPanel = 'redactor';
+                        $estadoInforme = $data['informe']['estado_informe'] ?? 'Borrador';
+                        $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
+                        $puedeGestionar = false;
+                        $destino = 'semanal';
+                        $fechaDestino = $data['rango']['inicio'] ?? date('Y-m-d');
+                        require __DIR__ . '/_observacionesInforme.php';
+                        ?>
+
+                        <?php
+                        $versiones = $data['versiones'] ?? [];
+                        $versionActual = $data['version_actual'] ?? 1;
+                        require __DIR__ . '/_versionesInforme.php';
+                        ?>
+                    </aside> <!-- .revision-side -->
+                </div> <!-- .revision-layout -->
             </div>
         </main>
     </div>
@@ -770,6 +1023,7 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                         license_key: 'gpl',
                         height: 320,
                         menubar: false,
+                        toolbar_mode: 'sliding',
                         branding: false,
                         promotion: false,
                         plugins: 'lists link table image code fullscreen autolink',

@@ -18,3 +18,15 @@ login called, method=POST, uri=/AiaReportes/index.php?uri=login
 POST={"dni":"00000000","password":"admin123"}
 login called, method=POST, uri=/AiaReportes/index.php?uri=login
 POST={"dni":"00000000","password":"admin123"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"00000000","password":"admin123"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"00000000","password":"admin123"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"01598589","password":"dk123dk123"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"00000000","password":"admin123"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"01598589","password":"dk123dk123"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"55555555","password":"***"}

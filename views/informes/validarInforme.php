@@ -11,7 +11,7 @@ use App\Models\InformeModel;
 use App\Models\InformeVersionModel;
 use App\Utils\FechaHelper;
 
-AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Administrador_Oficina']);
+AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Administrador_Oficina']);
 
 $controller = new InformeController();
 $id_viendo = isset($_GET['id']) ? (int) $_GET['id'] : 0;
@@ -25,6 +25,11 @@ $obsResumen = $datosRevision['resumen'];
 $historialEstados = [];
 $idUsuarioActual = (int) ($_SESSION['user']['id_usuario'] ?? 0);
 
+$rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
+$esResidenteObra = $rolActual === 'residente_obra';
+$proyectoResidente = $esResidenteObra ? (int) ($controller->proyectoActualDelUsuario($idUsuarioActual) ?? 0) : 0;
+$errorPermiso = '';
+
 if ($id_viendo > 0) {
     $db = (new \Config\Database())->getConnection();
     $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto
@@ -35,6 +40,14 @@ if ($id_viendo > 0) {
     $stmt = $db->prepare($sql);
     $stmt->execute([$id_viendo]);
     $informe = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+    // El residente de obra solo puede revisar informes de su proyecto asignado.
+    if ($informe && $esResidenteObra) {
+        if ($proyectoResidente <= 0 || (int) $informe['id_proyecto'] !== $proyectoResidente) {
+            $errorPermiso = 'No tiene permisos para revisar informes de otro proyecto.';
+            $informe = null;
+        }
+    }
 
     if ($informe) {
         $model = new InformeModel($db);
@@ -79,6 +92,7 @@ if ($id_viendo > 0) {
     $total_records = $res['total'];
     $limit = $res['limit'];
     $total_pages = (int) ceil($total_records / $limit);
+    $sinProyectoResidente = !empty($res['sin_proyecto']);
 }
 
 $estadoInforme = (string) ($informe['estado_informe'] ?? '');
@@ -95,7 +109,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 <head>
     <meta charset="UTF-8">
     <title>Validar Informes</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -250,6 +264,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 
         .pagination {
             display: flex;
+            flex-wrap: wrap;
             justify-content: center;
             gap: 5px;
             margin-top: 20px;
@@ -472,6 +487,45 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
             font-size: 0.82rem;
         }
 
+        /* Revisión: contenido a la izquierda, tarjeta de revisión a la derecha */
+        .revision-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 390px;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .revision-main {
+            min-width: 0;
+        }
+
+        .revision-side {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            min-width: 0;
+        }
+
+        .revision-side .observaciones-panel,
+        .revision-side .obs-nueva-caja,
+        .revision-side .validation-actions {
+            margin-top: 0;
+        }
+
+        .revision-side .obs-fila {
+            grid-template-columns: 1fr;
+        }
+
+        .revision-side .validation-actions {
+            padding-top: 16px;
+        }
+
+        @media (max-width: 1100px) {
+            .revision-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
         @media (max-width: 768px) {
             .obs-fila {
                 grid-template-columns: 1fr;
@@ -491,7 +545,11 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 
         <main class="content">
             <?php if (!$id_viendo): ?>
-                <h2>Validación de Informes</h2>
+                <h2>Validación de Informes
+                    <a class="help-context-link"
+                        href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=revision"
+                        title="Ver la guía de revisión de informes">? Ayuda</a>
+                </h2>
 
                 <?php if (isset($_GET['revision_ok'])): ?>
                     <div class="aia-alert aia-alert-success"><?= htmlspecialchars((string) $_GET['revision_ok']) ?></div>
@@ -499,13 +557,45 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                     <div class="aia-alert aia-alert-danger"><?= htmlspecialchars((string) $_GET['revision_error']) ?></div>
                 <?php endif; ?>
 
+                <?php if ($esResidenteObra): ?>
+                    <?php if (!empty($sinProyectoResidente)): ?>
+                        <div class="aia-alert aia-alert-danger">
+                            No tiene un proyecto asignado. Solicite su asignación para poder validar informes.
+                        </div>
+                    <?php else: ?>
+                        <div class="aia-alert aia-alert-info">
+                            Como residente de obra solo verá los informes de su proyecto asignado.
+                        </div>
+                    <?php endif; ?>
+                <?php endif; ?>
+
+                <?php
+                $filtroBase = BASE_PATH . 'index.php?uri=informes/validarInforme';
+                $sufijoBusqueda = $search ? '&search=' . urlencode($search) : '';
+                ?>
+                <div class="filter-tabs" role="tablist" aria-label="Filtrar informes por tipo">
+                    <a class="filter-tab <?= $tipoFiltro === null ? 'activo' : '' ?>"
+                        href="<?= $filtroBase . $sufijoBusqueda ?>" role="tab"
+                        aria-selected="<?= $tipoFiltro === null ? 'true' : 'false' ?>">Todos</a>
+                    <a class="filter-tab <?= $tipoFiltro === 'Diario' ? 'activo' : '' ?>"
+                        href="<?= $filtroBase . '&tipo=Diario' . $sufijoBusqueda ?>" role="tab"
+                        aria-selected="<?= $tipoFiltro === 'Diario' ? 'true' : 'false' ?>">Diarios</a>
+                    <a class="filter-tab <?= $tipoFiltro === 'Semanal' ? 'activo' : '' ?>"
+                        href="<?= $filtroBase . '&tipo=Semanal' . $sufijoBusqueda ?>" role="tab"
+                        aria-selected="<?= $tipoFiltro === 'Semanal' ? 'true' : 'false' ?>">Semanales</a>
+                </div>
+
                 <form method="GET" class="search-container">
                     <input type="hidden" name="uri" value="informes/validarInforme">
+                    <?php if ($tipoFiltro): ?>
+                        <input type="hidden" name="tipo" value="<?= htmlspecialchars($tipoFiltro) ?>">
+                    <?php endif; ?>
                     <input type="text" name="search" placeholder="Buscar por nombre, apellidos o DNI..."
                         value="<?= htmlspecialchars($search ?? '') ?>">
                     <button type="submit" class="btn-search">🔍 Buscar</button>
                     <?php if ($search): ?>
-                        <a href="?uri=informes/validarInforme" style="padding: 10px; text-decoration:none; color:#ef4444;">✖
+                        <a href="<?= $filtroBase . ($tipoFiltro ? '&tipo=' . urlencode($tipoFiltro) : '') ?>"
+                            style="padding: 10px; text-decoration:none; color:#ef4444;">✖
                             Limpiar</a>
                     <?php endif; ?>
                 </form>
@@ -514,6 +604,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                     <?php if (empty($informes)): ?>
                         <p>No se encontraron informes pendientes de validación.</p>
                     <?php else: ?>
+                        <div class="tabla-responsive tabla-responsive--wide">
                         <table>
                             <thead>
                                 <tr>
@@ -534,7 +625,15 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                         <td><?= htmlspecialchars($inf['nombres'] . ' ' . $inf['apellidos']) ?> (DNI:
                                             <?= htmlspecialchars($inf['dni']) ?>)
                                         </td>
-                                        <td><?= htmlspecialchars($inf['tipo_informe']) ?></td>
+                                        <td>
+                                            <?= htmlspecialchars($inf['tipo_informe']) ?>
+                                            <?php if (($inf['origen_informe'] ?? 'Normal') === 'Sin Asistencia'): ?>
+                                                <div
+                                                    style="margin-top:4px; display:inline-block; padding:2px 8px; border-radius:999px; background:#fef3c7; color:#92400e; font-size:10px; font-weight:700;">
+                                                    Sin asistencia
+                                                </div>
+                                            <?php endif; ?>
+                                        </td>
                                         <td><?= htmlspecialchars($inf['titulo_informe']) ?></td>
                                         <td><strong><?= htmlspecialchars($inf['estado_informe']) ?></strong></td>
                                         <td>
@@ -555,11 +654,15 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
+                        </div>
 
                         <?php if ($total_pages > 1): ?>
                             <div class="pagination">
                                 <?php
                                 $query_search = $search ? "&search=" . urlencode($search) : "";
+                                if ($tipoFiltro) {
+                                    $query_search .= "&tipo=" . urlencode($tipoFiltro);
+                                }
 
                                 if ($page > 1): ?>
                                     <a href="?uri=informes/validarInforme&page=<?= $page - 1 ?><?= $query_search ?>">« Anterior</a>
@@ -590,11 +693,16 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                 <?php endif; ?>
 
                 <?php if (!$informe): ?>
-                    <p>Informe no encontrado.</p>
+                    <p><?= $errorPermiso !== '' ? htmlspecialchars($errorPermiso) : 'Informe no encontrado.' ?></p>
                 <?php else: ?>
-                    <div class="report-view">
+                    <div class="revision-layout">
+                    <div class="report-view revision-main">
                         <div class="report-header">
-                            <h2>Visor de Informe <?= htmlspecialchars($informe['tipo_informe']) ?></h2>
+                            <h2>Visor de Informe <?= htmlspecialchars($informe['tipo_informe']) ?>
+                                <a class="help-context-link"
+                                    href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=revision"
+                                    title="Ver la guía de revisión de informes">? Ayuda</a>
+                            </h2>
                             <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                                 <span
                                     style="display:inline-block; padding:4px 8px; background:#e0f2fe; color:#0369a1; border-radius:4px; font-weight:bold;">
@@ -643,7 +751,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                             <?php endforeach; ?>
                         <?php endif; ?>
 
-                        <?php if (!empty($detalles)): ?>
+                        <?php if (empty($informe['contenido_html']) && !empty($detalles)): ?>
                             <h3>Actividades del informe</h3>
                             <?php foreach ($detalles as $idx => $d): ?>
                                 <div class="actividad-bloque">
@@ -706,6 +814,9 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                         <?php if (empty($informe['contenido_html']) && empty($detalles) && empty($actividadesSemana)): ?>
                             <p>No hay contenido registrado en este informe.</p>
                         <?php endif; ?>
+                    </div> <!-- .revision-main -->
+
+                    <aside class="revision-side">
 
                         <?php
                         $observaciones = $datosRevision['observaciones'];
@@ -798,7 +909,8 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                 </div>
                             <?php endif; ?>
                         </div>
-                    </div>
+                    </aside>
+                    </div> <!-- .revision-layout -->
 
                     <?php
                     $versionActual = (int) ($informe['version_actual'] ?? 1);

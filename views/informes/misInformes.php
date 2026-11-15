@@ -30,7 +30,7 @@ $total_pages = ceil($total_records / $limit);
 <head>
     <meta charset="UTF-8">
     <title>Mis Informes - AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -145,20 +145,25 @@ $total_pages = ceil($total_records / $limit);
         <?php require __DIR__ . '/../layout/menu.php'; ?>
         <main class="content">
             <div class="title" style="margin-bottom: 30px;">
-                <h2 style="color: #1a202c; font-size: 1.75rem;">Mis Informes de Gestión</h2>
-                <p style="color: #718096;">Consulte y descargue sus informes semanales y mensuales presentados.</p>
+                <h2 style="color: #1a202c; font-size: 1.75rem;">Mis Informes de Gestión
+                    <a class="help-context-link"
+                        href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=historial"
+                        title="Ver la guía de historial y reportes">? Ayuda</a>
+                </h2>
+                <p style="color: #718096;">Consulte y descargue sus informes diarios, semanales y mensuales presentados.</p>
             </div>
 
             <div class="list-container">
                 <?php if (empty($informes)): ?>
                     <div style="text-align: center; color: #718096; padding: 40px 20px;">
                         <span style="font-size: 3rem; display: block; margin-bottom: 10px;">📄</span>
-                        <p>Aún no ha generado informes semanales o mensuales.</p>
+                        <p>Aún no ha generado informes diarios, semanales o mensuales.</p>
                         <a href="<?= BASE_PATH ?>index.php?uri=informes/gestionInformes"
                             style="color: #4f46e5; text-decoration: underline; margin-top: 10px; display: inline-block;">Ir
                             a gestión de informes</a>
                     </div>
                 <?php else: ?>
+                    <div class="tabla-responsive">
                     <table>
                         <thead>
                             <tr>
@@ -179,6 +184,12 @@ $total_pages = ceil($total_records / $limit);
                                         <span class="tipo-badge badge-<?= strtolower($inf['tipo_informe']) ?>">
                                             <?= $inf['tipo_informe'] ?>
                                         </span>
+                                        <?php if (($inf['origen_informe'] ?? 'Normal') === 'Sin Asistencia'): ?>
+                                            <div
+                                                style="margin-top:4px; display:inline-block; padding:2px 8px; border-radius:999px; background:#fef3c7; color:#92400e; font-size:10px; font-weight:700;">
+                                                Sin asistencia
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <div style="font-weight: 600; color: #2d3748;">
@@ -195,15 +206,23 @@ $total_pages = ceil($total_records / $limit);
                                         </span>
                                     </td>
                                     <td>
-                                        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanalImprimir&fecha=<?= $inf['fecha_informe'] ?>"
-                                            target="_blank" class="btn-view">
-                                            <span>🖨️</span> Ver / Imprimir
-                                        </a>
+                                        <?php if (($inf['tipo_informe'] ?? '') === 'Diario'): ?>
+                                            <a href="<?= BASE_PATH ?>index.php?uri=informes/verInformeDiario&id=<?= (int) $inf['id_informe'] ?>"
+                                                target="_blank" class="btn-view">
+                                                <span>👁️</span> Ver
+                                            </a>
+                                        <?php else: ?>
+                                            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanalImprimir&fecha=<?= $inf['fecha_informe'] ?>"
+                                                target="_blank" class="btn-view">
+                                                <span>🖨️</span> Ver / Imprimir
+                                            </a>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
 
                     <?php if ($total_pages > 1): ?>
                         <div class="pagination">

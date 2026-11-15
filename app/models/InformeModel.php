@@ -76,7 +76,10 @@ class InformeModel
      */
     public function actualizarContenidoHtml($id, $html)
     {
-        $sql = "UPDATE informes SET contenido_html = :html WHERE id_informe = :id";
+        $sql = "UPDATE informes
+                SET contenido_html = :html,
+                    contenido_actualizado_en = NOW()
+                WHERE id_informe = :id";
         return $this->conn->prepare($sql)->execute([
             'html' => $html,
             'id' => $id
@@ -232,6 +235,94 @@ class InformeModel
         ]);
 
         return $this->conn->lastInsertId();
+    }
+
+    /**
+     * Devuelve el id de asistencia del usuario en la fecha indicada, o null.
+     */
+    public function obtenerAsistenciaPorFecha($usuario_id, $fecha)
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id_asistencia FROM asistencias WHERE id_usuario = ? AND fecha = ? LIMIT 1"
+        );
+        $stmt->execute([$usuario_id, $fecha]);
+        $id = $stmt->fetchColumn();
+
+        return $id !== false ? (int) $id : null;
+    }
+
+    /**
+     * Devuelve la asistencia del usuario en la fecha indicada con su proyecto,
+     * o null si no existe.
+     */
+    public function obtenerDatosAsistenciaPorFecha($usuario_id, $fecha)
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id_asistencia, id_proyecto FROM asistencias
+             WHERE id_usuario = ? AND fecha = ? LIMIT 1"
+        );
+        $stmt->execute([$usuario_id, $fecha]);
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $fila ?: null;
+    }
+
+    /**
+     * Devuelve el id del informe diario del usuario en la fecha indicada, o null.
+     */
+    public function obtenerInformeDiarioId($usuario_id, $fecha)
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id_informe FROM informes
+             WHERE id_usuario = ? AND fecha_informe = ? AND tipo_informe = 'Diario'
+             LIMIT 1"
+        );
+        $stmt->execute([$usuario_id, $fecha]);
+        $id = $stmt->fetchColumn();
+
+        return $id !== false ? (int) $id : null;
+    }
+
+    /**
+     * Crea el informe diario de un día sin asistencia y registra la auditoría
+     * de quién lo generó y por qué.
+     */
+    public function crearInformeSinAsistencia($usuario_id, $proyecto_id, $fecha, $motivo, $id_generador)
+    {
+        $sql = "INSERT INTO informes
+                    (id_usuario, id_asistencia, id_proyecto, fecha_informe, estado_informe,
+                     origen_informe, generado_sin_asistencia, motivo_generacion,
+                     id_usuario_generador, fecha_generacion)
+                VALUES
+                    (:usuario, NULL, :proyecto, :fecha, 'Borrador',
+                     'Sin Asistencia', 1, :motivo, :generador, NOW())";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            'usuario' => $usuario_id,
+            'proyecto' => $proyecto_id,
+            'fecha' => $fecha,
+            'motivo' => $motivo,
+            'generador' => $id_generador,
+        ]);
+
+        return (int) $this->conn->lastInsertId();
+    }
+
+    public function existeProyecto($id_proyecto)
+    {
+        $stmt = $this->conn->prepare("SELECT 1 FROM proyectos WHERE id_proyecto = ? LIMIT 1");
+        $stmt->execute([$id_proyecto]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
+    public function existeUsuario($id_usuario)
+    {
+        $stmt = $this->conn->prepare("SELECT 1 FROM usuarios WHERE id_usuario = ? LIMIT 1");
+        $stmt->execute([$id_usuario]);
+
+        return (bool) $stmt->fetchColumn();
     }
 
 
@@ -444,11 +535,13 @@ class InformeModel
 
     public function obtenerHistorial($filtros = [], $limit = 20, $offset = 0)
     {
-        $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto
+        $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto,
+                       CONCAT_WS(' ', g.nombres, g.apellidos) AS generador
                 FROM informes i
                 JOIN usuarios u ON i.id_usuario = u.id_usuario
                 JOIN proyectos p ON i.id_proyecto = p.id_proyecto
-                WHERE i.tipo_informe IN ('Semanal', 'Mensual')";
+                LEFT JOIN usuarios g ON g.id_usuario = i.id_usuario_generador
+                WHERE 1 = 1";
 
         $params = [];
 
@@ -465,6 +558,16 @@ class InformeModel
         if (!empty($filtros['tipo_informe'])) {
             $sql .= " AND i.tipo_informe = :tipo_informe";
             $params['tipo_informe'] = $filtros['tipo_informe'];
+        }
+
+        if (!empty($filtros['id_proyecto'])) {
+            $sql .= " AND i.id_proyecto = :id_proyecto";
+            $params['id_proyecto'] = $filtros['id_proyecto'];
+        }
+
+        if (!empty($filtros['origen'])) {
+            $sql .= " AND i.origen_informe = :origen";
+            $params['origen'] = $filtros['origen'];
         }
 
         if (!empty($filtros['fecha_desde'])) {
@@ -489,7 +592,7 @@ class InformeModel
         $sql = "SELECT COUNT(*)
                 FROM informes i
                 JOIN usuarios u ON i.id_usuario = u.id_usuario
-                WHERE i.tipo_informe IN ('Semanal', 'Mensual')";
+                WHERE 1 = 1";
 
         $params = [];
 
@@ -506,6 +609,16 @@ class InformeModel
         if (!empty($filtros['tipo_informe'])) {
             $sql .= " AND i.tipo_informe = :tipo_informe";
             $params['tipo_informe'] = $filtros['tipo_informe'];
+        }
+
+        if (!empty($filtros['id_proyecto'])) {
+            $sql .= " AND i.id_proyecto = :id_proyecto";
+            $params['id_proyecto'] = $filtros['id_proyecto'];
+        }
+
+        if (!empty($filtros['origen'])) {
+            $sql .= " AND i.origen_informe = :origen";
+            $params['origen'] = $filtros['origen'];
         }
 
         if (!empty($filtros['fecha_desde'])) {
@@ -666,6 +779,22 @@ class InformeModel
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Informes diarios de la semana (documento unificado).
+     * Incluye el HTML del editor para mostrarlo en el informe semanal.
+     */
+    public function obtenerInformesDiariosSemana($usuario_id, $lunes, $domingo)
+    {
+        $sql = "SELECT id_informe, fecha_informe, estado_informe, titulo_informe, contenido_html
+                FROM informes
+                WHERE id_usuario = ? AND tipo_informe = 'Diario'
+                AND fecha_informe BETWEEN ? AND ?
+                ORDER BY fecha_informe ASC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$usuario_id, $lunes, $domingo]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function getConnection()
     {
         return $this->conn;
@@ -712,24 +841,43 @@ class InformeModel
         return array_merge($diarios, $semanal);
     }
 
-    public function obtenerJustificacionesPendientes()
+    public function obtenerJustificacionesPendientes($proyectoId = null)
     {
         $sql = "
             SELECT 
                 ji.*, 
                 u.nombres, u.apellidos, u.dni,
-                i.fecha_informe, i.tipo_informe, i.id_asistencia,
+                i.fecha_informe, i.tipo_informe, i.id_asistencia, i.id_proyecto,
                 p.nombre_proyecto
             FROM justificaciones_informes ji
             JOIN usuarios u ON ji.id_usuario = u.id_usuario
             JOIN informes i ON ji.id_informe = i.id_informe
             JOIN proyectos p ON i.id_proyecto = p.id_proyecto
-            WHERE ji.estado_aprobacion = 'Pendiente'
-            ORDER BY ji.fecha_solicitud ASC
-        ";
+            WHERE ji.estado_aprobacion = 'Pendiente'";
+        $params = [];
+        if ($proyectoId) {
+            $sql .= " AND i.id_proyecto = :proyecto_id";
+            $params['proyecto_id'] = (int) $proyectoId;
+        }
+        $sql .= " ORDER BY ji.fecha_solicitud ASC";
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute();
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Proyecto del informe asociado a una justificación.
+     */
+    public function obtenerProyectoDeJustificacion($idJustificacion)
+    {
+        $sql = "SELECT i.id_proyecto
+                FROM justificaciones_informes ji
+                JOIN informes i ON i.id_informe = ji.id_informe
+                WHERE ji.id_justificacion = ? LIMIT 1";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([(int) $idJustificacion]);
+        $valor = $stmt->fetchColumn();
+        return $valor !== false ? (int) $valor : 0;
     }
 
     public function evaluarJustificacionInforme($id_justificacion, $estado, $id_revisor, $comentario = '')

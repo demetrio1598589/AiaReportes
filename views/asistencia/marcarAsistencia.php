@@ -42,7 +42,7 @@ if ($asistencia_hoy) {
 <head>
     <meta charset="UTF-8">
     <title>Sistema de Asistencia - Marcar Asistencia</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261115">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -57,6 +57,11 @@ if ($asistencia_hoy) {
         <?php require __DIR__ . '/../layout/menu.php'; ?>
 
         <main class="content">
+            <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
+                <a class="help-context-link" style="margin-left:0;"
+                    href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=asistencia"
+                    title="Ver la guía de asistencia">? Ayuda</a>
+            </div>
             <div class="attendance-wrapper">
                 <div class="attendance-card">
                     <div class="card-header">

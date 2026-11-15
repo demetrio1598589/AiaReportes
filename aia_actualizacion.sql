@@ -1,8 +1,10 @@
--- Consolidado de las migraciones SQL 001-012 de AiaReportes.
+-- Consolidado de las migraciones SQL 001-014 de AiaReportes.
 -- Aplicar solo una vez sobre una base que tenga el esquema base, despues de crear un respaldo.
 -- No ejecutar si estas migraciones ya fueron aplicadas en la base de datos.
--- El backfill de versiones iniciales no esta incluido: requiere el modelo PHP.
--- Ejecutar despues: C:\xampp\php\php.exe migrations\backfill_versiones_iniciales.php
+-- Los backfills de datos no estan incluidos: requieren el modelo PHP.
+-- Ejecutar despues:
+--   C:\xampp\php\php.exe migrations\backfill_versiones_iniciales.php
+--   C:\xampp\php\php.exe migrations\backfill_contenido_diario.php
 
 -- >>> INICIO 001_alter_informes_estado_y_columnas.sql >>>
 -- Migración 001
@@ -426,3 +428,36 @@ ALTER TABLE informe_observaciones
   ) NOT NULL DEFAULT 'General';
 -- <<< FIN 012_extend_observaciones_secciones.sql <<<
 
+
+-- >>> INICIO 013_add_auditoria_generacion.sql >>>
+-- Migracion 013
+-- Objetivo: auditar quien genero un informe sin asistencia y cuando, ademas de
+--           acelerar las consultas por origen y fecha.
+-- Fecha: 2026-11-15
+-- Autor: Implementacion P7 AiaReportes
+
+ALTER TABLE informes
+  ADD COLUMN IF NOT EXISTS id_usuario_generador INT NULL AFTER motivo_generacion,
+  ADD COLUMN IF NOT EXISTS fecha_generacion DATETIME NULL AFTER id_usuario_generador;
+
+ALTER TABLE informes
+  ADD CONSTRAINT fk_informes_generador
+    FOREIGN KEY (id_usuario_generador) REFERENCES usuarios(id_usuario)
+    ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TABLE informes
+  ADD INDEX idx_informes_origen_fecha (origen_informe, fecha_informe);
+-- <<< FIN 013_add_auditoria_generacion.sql <<<
+
+-- >>> INICIO 014_add_contenido_actualizado.sql >>>
+-- Migracion 014
+-- Objetivo: registrar cuando se edito por ultima vez el documento del informe.
+--           El editor unificado del informe diario usa `contenido_html` como
+--           fuente principal; esta marca permite auditar la ultima edicion sin
+--           crear una version nueva.
+-- Fecha: 2026-11-15
+-- Autor: Implementacion P5 (revision) AiaReportes
+
+ALTER TABLE informes
+  ADD COLUMN IF NOT EXISTS contenido_actualizado_en DATETIME NULL AFTER contenido_html;
+-- <<< FIN 014_add_contenido_actualizado.sql <<<

@@ -168,10 +168,13 @@ class AsistenciaController
                 ]);
 
                 if ($resEntrada) {
-                    // Generar el Informe Diario Automáticamente al marcar entrada
-                    $id_asistencia = $this->model->getConnection()->lastInsertId();
-                    $informeModel = new InformeModel();
-                    $informeModel->crearInforme($id_usuario, $id_asistencia, $id_proyecto, $fecha);
+                    // El informe diario se crea automáticamente solo de lunes a viernes.
+                    // En sábado o domingo el colaborador decide si genera el informe del día.
+                    if ((int) date('N', strtotime($fecha)) <= 5) {
+                        $id_asistencia = $this->model->getConnection()->lastInsertId();
+                        $informeModel = new InformeModel();
+                        $informeModel->crearInforme($id_usuario, $id_asistencia, $id_proyecto, $fecha);
+                    }
                 }
 
                 echo json_encode([

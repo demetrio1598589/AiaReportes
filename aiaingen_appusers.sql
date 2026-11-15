@@ -2668,8 +2668,8 @@ ALTER TABLE `usuarios_horarios`
 
 -- ============================================================
 -- AiaReportes P4 - Esquema de informes, versiones y observaciones
--- Generado el 2026-11-11 para reinstalacion.
--- Incluye columnas, indices, FKs, tablas y vistas de las migraciones 001-010.
+-- Generado el 2026-11-15 para reinstalacion.
+-- Incluye columnas, indices, FKs, tablas y vistas de las migraciones 001-013.
 -- El control de migraciones permite que migration.php no las repita.
 -- ============================================================
 
@@ -3041,6 +3041,37 @@ JOIN informes i ON i.id_informe = v.id_informe
 JOIN usuarios u ON u.id_usuario = v.id_autor
 LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto;
 
+-- >>> 013_add_auditoria_generacion.sql >>>
+-- Migración 013
+-- Objetivo: auditar quién generó un informe sin asistencia y cuándo, además de
+--           acelerar las consultas por origen y fecha.
+-- Fecha: 2026-11-15
+-- Autor: Implementación P7 AiaReportes
+
+ALTER TABLE informes
+  ADD COLUMN IF NOT EXISTS id_usuario_generador INT NULL AFTER motivo_generacion,
+  ADD COLUMN IF NOT EXISTS fecha_generacion DATETIME NULL AFTER id_usuario_generador;
+
+ALTER TABLE informes
+  ADD CONSTRAINT fk_informes_generador
+    FOREIGN KEY (id_usuario_generador) REFERENCES usuarios(id_usuario)
+    ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TABLE informes
+  ADD INDEX idx_informes_origen_fecha (origen_informe, fecha_informe);
+
+-- >>> 014_add_contenido_actualizado.sql >>>
+-- Migración 014
+-- Objetivo: registrar cuándo se editó por última vez el documento del informe.
+--           El editor unificado del informe diario usa `contenido_html` como
+--           fuente principal; esta marca permite auditar la última edición sin
+--           crear una versión nueva.
+-- Fecha: 2026-11-15
+-- Autor: Implementación P5 (revisión) AiaReportes
+
+ALTER TABLE informes
+  ADD COLUMN IF NOT EXISTS contenido_actualizado_en DATETIME NULL AFTER contenido_html;
+
 -- >>> Control de migraciones aplicadas >>>
 CREATE TABLE IF NOT EXISTS `schema_migrations` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -3063,7 +3094,9 @@ INSERT INTO `schema_migrations` (`migracion`, `checksum`) VALUES
 ('009_create_informe_adjuntos.sql', 'c8399c333a8a3208830f3ed660c522e1c2f1babe35a8bcf5b1047232e2f913dd'),
 ('010_create_vistas_seguimiento.sql', 'd07b4a0055e05137c9c7583954d76a8a5a06ef84cb21242ba622ea71411c0b0e'),
 ('011_add_campos_editor_secciones.sql', '7f1834a778d4394e657b23e91b5df5beb6385587023e3f2b905b70b04a1d2732'),
-('012_extend_observaciones_secciones.sql', 'd93d5389c4f39c365b2db470e551fcce7c4d0a0c9b887a9866a3f82c8c3f0c11');
+('012_extend_observaciones_secciones.sql', 'd93d5389c4f39c365b2db470e551fcce7c4d0a0c9b887a9866a3f82c8c3f0c11'),
+('013_add_auditoria_generacion.sql', '149a7e0f7c488c8b682ced7e650c95be38e6df3256f56371170ce7c3b1172134'),
+('014_add_contenido_actualizado.sql', '98643905ac9e8a62d711af4263776f9dcab7707271e24cecc26040c654ec76f8');
 
 DELIMITER $$
 --

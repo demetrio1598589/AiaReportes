@@ -26,7 +26,7 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Asistencia - Gestion de Asistencias</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261115">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -42,7 +42,11 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
 
         <main class="content">
             <div class="title">
-                <h2>Gestión de Asistencias</h2>
+                <h2>Gestión de Asistencias
+                    <a class="help-context-link"
+                        href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=asistencia"
+                        title="Ver la guía de asistencia">? Ayuda</a>
+                </h2>
                 <p>Gestión de control de asistencia.</p>
             </div>
 
