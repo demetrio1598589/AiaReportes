@@ -53,6 +53,30 @@ El backfill `backfill_contenido_diario.php` construye `contenido_html` para los 
 
 `aia_actualizacion.sql` consolida las migraciones `001`–`015` para una base creada antes del esquema de revisiones. Crea `schema_migrations` al inicio y ejecuta cada bloque **solo si su migración todavía no está registrada**; las claves foráneas se agregan únicamente cuando no existen y los índices usan `IF NOT EXISTS`. Por eso el script puede ejecutarse sobre una base parcialmente actualizada o repetirse sin errores de clave duplicada. Cada bloque registra su checksum al completarse, de modo que `migration.php --status` las reconozca como aplicadas. Se recomienda respaldo previo y ejecutar después los backfills de datos indicados en el encabezado.
 
+## Actualización por web (hosting sin SSH)
+
+`actualizar-bd.php` permite aplicar las migraciones y ejecutar los backfills desde el navegador. Usa la misma clase `MigrationRunner` que el ejecutor de consola y aplica únicamente las migraciones pendientes.
+
+Requisitos en el hosting:
+
+- `actualizar-bd.php` en la raíz del proyecto (junto a `index.php`).
+- Carpeta `migrations/` completa: migraciones `001`–`015`, `MigrationRunner.php`, `migration.php` y los tres `backfill_*.php`.
+- `config/Env.php`, `config/Database.php`, `autoload.php` y los modelos/utilidades que usan los backfills (parte normal de la aplicación).
+- `UPDATE_KEY=<clave larga y aleatoria>` en `.env`.
+
+Pasos:
+
+1. Respaldar la base desde cPanel/phpMyAdmin.
+2. Subir los archivos conservando la estructura de carpetas.
+3. Abrir `https://su-dominio/actualizar-bd.php` e ingresar la clave.
+4. Revisar el estado y pulsar **Aplicar todo (migraciones + backfills)**. Si el hosting limita el tiempo, aplicar primero las migraciones y luego **Ejecutar solo backfills de datos**.
+5. Confirmar que todas las migraciones figuren como **APLICADA** y que el registro no muestre errores.
+6. Eliminar `actualizar-bd.php` del hosting y quitar `UPDATE_KEY` del `.env`.
+
+El acceso directo a `migrations/migration.php` y a los `backfill_*.php` responde **403**; solo se ejecutan por consola o desde `actualizar-bd.php`. El actualizador no genera respaldos automáticos.
+
+Para una instalación nueva, importar primero `aiaingen_appusers.sql` desde phpMyAdmin; el actualizador está pensado para bases existentes con el esquema base.
+
 ## Registro de migraciones aplicadas
 
 | N.º | Archivo | Objetivo | Fecha de aplicación | Ambiente | Ejecutó | Resultado |

@@ -549,6 +549,24 @@ Verificación:
 - **Consolidado:** se probó sobre una base recién instalada con las 15 migraciones registradas y sobre un respaldo previo con 13; en el primer caso dos ejecuciones consecutivas no dieron errores y conservaron las 15 filas, y en el segundo solo se aplicaron 014 y 015. Al quitar los registros de 001, 002, 003, 011 y 013 con columnas, índices y FK ya existentes, el script reaplicó solo lo faltante sin duplicar claves foráneas ni índices, y al eliminar la columna, el índice y la FK de 013 los recreó. En la base local `migration.php --status` muestra las 15 migraciones como aplicadas.
 - **Sintaxis:** `php -l` sin errores en `config/Env.php` y `config/Database.php`.
 
+#### Actualizador web de migraciones (2026-11-17)
+
+Solicitud del usuario: actualizar las migraciones en un hosting sin SSH, solo desde el navegador, con un único punto de entrada.
+
+Cambios aplicados:
+
+- **Clase reutilizable:** `migrations/MigrationRunner.php` concentra el registro en `schema_migrations`, los checksums, la división de sentencias y los callbacks de salida. `migrations/migration.php` queda como envoltorio de consola.
+- **Backfills:** los tres scripts de datos exponen funciones invocables (`aiaBackfill...`) y conservan su modo consola; el acceso web directo responde **403**.
+- **`actualizar-bd.php`:** interfaz web protegida por `UPDATE_KEY`, sesión y CSRF. Muestra el estado, permite aplicar migraciones pendientes, ejecutar solo backfills o ambas cosas, y presenta el registro de la ejecución. No expone credenciales ni errores internos.
+- **Documentación:** `README.md`, `migrations/README.md` y `.env.example` describen la configuración, los archivos a subir, los pasos y la eliminación del actualizador al terminar.
+
+Verificación:
+
+- **Consola:** `--status` y `--dry-run` siguen funcionando; el ejecutor ya no intenta procesar `MigrationRunner.php` como script de datos.
+- **Web:** sobre una copia con 13 migraciones se detectaron 014 y 015 como pendientes; **Aplicar todo** las ejecutó y corrió los backfills (300 informes diarios y 4 aprobaciones). La segunda ejecución no repitió migraciones ni cambios de datos.
+- **Seguridad:** clave incorrecta y CSRF inválido rechazados; acceso directo a `migration.php` y a los backfills respondió **403**.
+- **Sintaxis:** `php -l` sin errores en el actualizador, la clase, el ejecutor y los backfills.
+
 #### Notificaciones de informes y mensajes internos (2026-11-17)
 
 Solicitud del usuario: avisar cuándo se envía un informe semanal, cuándo el revisor aprueba u observa y cuándo el autor subsana; mostrar las novedades en una campana con contador y en una sección propia del menú, con envío manual e historial, preparada para muchos usuarios.
