@@ -17,3 +17,8 @@
 <FilesMatch "^\.env(\..*)?$">
     Require all denied
 </FilesMatch>
+
+# Bloquear la descarga directa de respaldos y scripts SQL
+<FilesMatch "\.sql$">
+    Require all denied
+</FilesMatch>

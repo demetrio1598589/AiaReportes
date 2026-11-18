@@ -10,6 +10,10 @@
  *
  * Requiere la carpeta migrations/ completa (001–015, MigrationRunner.php y los
  * backfills) y los archivos config/Env.php y config/Database.php.
+ *
+ * Opcionalmente, si aia_actualizacion.sql está en la raíz se usa para una
+ * verificación completa; si no está, las migraciones 003 y 013 se completan
+ * con la verificación integrada de MigrationRunner.
  */
 
 declare(strict_types=1);
@@ -60,6 +64,15 @@ session_start();
 function aia_h(?string $value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+/** Detecta errores de columnas, índices o claves foráneas que ya existen. */
+function aia_objetos_duplicados(string $texto): bool
+{
+    return preg_match(
+        '/errno: 121|Duplicate key|Duplicate foreign key|Duplicate column|already exists|ya existe/i',
+        $texto
+    ) === 1;
 }
 
 $claveEsperada = trim((string) (\Config\Env::get('UPDATE_KEY') ?? ''));
@@ -131,19 +144,63 @@ if ($db instanceof PDO) {
         }
     );
 
+    $reconciliar = static function () use ($runner, &$logs): int {
+        $rutaConsolidado = __DIR__ . '/aia_actualizacion.sql';
+
+        if (is_file($rutaConsolidado)) {
+            try {
+                $logs[] = "Ejecutando aia_actualizacion.sql (verifica objetos antes de crearlos)...\n";
+                $sentencias = $runner->runSqlFile($rutaConsolidado);
+                $logs[] = "aia_actualizacion.sql: {$sentencias} sentencias ejecutadas.\n";
+            } catch (Throwable $e) {
+                $logs[] = 'No se pudo aplicar aia_actualizacion.sql: ' . $e->getMessage() . "\n";
+                $logs[] = "Se continúa con la verificación integrada de 003 y 013.\n";
+            }
+        } else {
+            $logs[] = "aia_actualizacion.sql no está en la raíz: se usa la verificación integrada de 003 y 013.\n";
+        }
+
+        try {
+            $resultados = $runner->repairAlreadyApplied();
+            if ($resultados === []) {
+                $logs[] = "Verificación integrada: no había migraciones que completar.\n";
+            }
+            foreach ($resultados as $resultado) {
+                $logs[] = $resultado['archivo'] . ': ' . $resultado['detalle'] . "\n";
+            }
+        } catch (Throwable $e) {
+            $logs[] = 'Verificación integrada: ' . $e->getMessage() . "\n";
+        }
+
+        return $runner->run();
+    };
+
     try {
         $runner->ensureTable();
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST'
             && $autenticado
-            && in_array($accion, ['aplicar', 'datos', 'todo'], true)) {
+            && in_array($accion, ['aplicar', 'datos', 'todo', 'reconciliar'], true)) {
             if (!hash_equals($csrf, (string) ($_POST['csrf'] ?? ''))) {
                 $error = 'Token de seguridad inválido. Recargue la página e intente de nuevo.';
             } else {
                 $codigo = 0;
 
+                if ($accion === 'reconciliar') {
+                    $codigo = $reconciliar();
+                    if ($codigo === 0) {
+                        $mensaje = 'Verificación completada. Las migraciones cuyos objetos ya existían quedaron registradas.';
+                    } else {
+                        $error = 'La verificación terminó, pero queda una migración pendiente que requiere revisión.';
+                    }
+                }
+
                 if ($accion === 'aplicar' || $accion === 'todo') {
                     $codigo = $runner->run();
+                    if ($codigo !== 0 && aia_objetos_duplicados(implode('', $logs))) {
+                        $logs[] = "Se detectaron objetos ya existentes. Ejecutando verificación y completado automático...\n";
+                        $codigo = $reconciliar();
+                    }
                     if ($codigo === 0) {
                         $mensaje = 'Migraciones revisadas correctamente.';
                     } else {
@@ -192,6 +249,8 @@ $total = count($statusRows);
 $aplicadas = $total - $pending;
 $logTexto = implode('', $logs);
 $archivoActual = basename(__FILE__);
+$consolidadoDisponible = is_file(__DIR__ . '/aia_actualizacion.sql');
+$sugerirReconciliacion = $error !== '' && aia_objetos_duplicados($logTexto);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -443,6 +502,24 @@ $archivoActual = basename(__FILE__);
                     </div>
                 <?php endif; ?>
 
+                <?php if ($sugerirReconciliacion): ?>
+                    <div class="aviso aviso-alerta">
+                        <strong>La migración falló porque el objeto ya existe.</strong>
+                        Es habitual cuando parte de las actualizaciones se aplicó manualmente: la tabla
+                        <code>schema_migrations</code> no lo registra, pero la columna, el índice o la clave foránea
+                        ya están creados. El actualizador intenta completarlo automáticamente; si el aviso persiste,
+                        pulse <strong>Verificar y completar 001–015</strong>.
+                    </div>
+                <?php endif; ?>
+
+                <?php if (!$consolidadoDisponible): ?>
+                    <div class="aviso aviso-info">
+                        No se encontró <code>aia_actualizacion.sql</code> en la raíz del proyecto. La verificación
+                        usará el modo integrado, que revisa las claves foráneas y columnas de las migraciones 003
+                        y 013. Para comprobar las 15 migraciones con el script completo, súbalo junto a este archivo.
+                    </div>
+                <?php endif; ?>
+
                 <div style="overflow-x:auto;">
                     <table>
                         <thead>
@@ -482,11 +559,22 @@ $archivoActual = basename(__FILE__);
                         <?= $pending > 0 ? 'disabled' : '' ?>>
                         Ejecutar solo backfills de datos
                     </button>
+                    <button type="submit" name="accion" value="reconciliar" class="btn-secundario">
+                        Verificar y completar 001–015
+                    </button>
                     <label style="display:flex;align-items:center;gap:8px;font-size:.84rem;color:var(--suave);width:100%;">
                         <input type="checkbox" name="forzar" value="1" style="width:auto;">
                         Forzar si el checksum de una migración ya aplicada cambió (solo si está seguro)
                     </label>
                 </form>
+
+                <p class="pie" style="margin-top:10px;">
+                    <strong>Verificar y completar 001–015</strong> comprueba columnas, índices y claves foráneas
+                    antes de crearlas, registra las migraciones que ya estaban aplicadas manualmente y después
+                    aplica lo que siga pendiente. Funciona aunque no se haya subido <code>aia_actualizacion.sql</code>:
+                    en ese caso usa la verificación integrada de 003 y 013. Además, se ejecuta sola cuando una
+                    migración falla por un objeto duplicado.
+                </p>
 
                 <?php if ($logTexto !== ''): ?>
                     <h2 style="margin-top:20px;">Registro de la ejecución</h2>

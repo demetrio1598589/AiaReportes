@@ -1518,7 +1518,7 @@ Implementación realizada:
 - **`migrations/migration.php`:** quedó como envoltorio de consola; conserva `--status`, `--dry-run`, `--baseline`, `--force` y `--no-data`, y ahora excluye correctamente `migration.php` y `MigrationRunner.php` de los scripts de datos.
 - **Backfills reutilizables:** `backfill_versiones_iniciales.php`, `backfill_contenido_diario.php` y `backfill_aprobar_diarios_semanal.php` exponen funciones (`aiaBackfill...`) y mantienen su ejecución directa por consola. El acceso web directo a esos archivos responde **403**.
 - **`actualizar-bd.php`:** página web con clave (`UPDATE_KEY` del `.env`), sesión, token CSRF, estado de las 15 migraciones, botones para aplicar pendientes, ejecutar solo backfills o aplicar todo, y registro de la ejecución. No muestra errores internos ni credenciales.
-- **Seguridad:** cabeceras `noindex`, `no-store`, `X-Frame-Options: DENY`; cookie de sesión `HttpOnly` y `SameSite=Strict`; clave obligatoria; bloqueo si `UPDATE_KEY` no está definida. El archivo debe eliminarse del hosting al terminar.
+- **Seguridad:** cabeceras `noindex`, `no-store`, `X-Frame-Options: DENY`; cookie de sesión `HttpOnly` y `SameSite=Strict`; clave obligatoria; bloqueo si `UPDATE_KEY` no está definida. El `.htaccess` bloquea la carpeta `migrations/` y la descarga directa de `.sql`. El archivo debe eliminarse del hosting al terminar.
 - **Documentación:** `README.md`, `migrations/README.md` y `.env.example` explican la clave, los archivos que deben subirse y los pasos de actualización.
 
 Verificación:
@@ -1527,6 +1527,29 @@ Verificación:
 - **Web end-to-end:** sobre una copia con 13 migraciones, la página mostró 2 pendientes (014 y 015); al pulsar **Aplicar todo** aplicó ambas y ejecutó los tres backfills (300 informes diarios actualizados y 4 diarios aprobados). La segunda ejecución informó 0 migraciones ejecutadas y backfills sin cambios.
 - **Seguridad:** una clave incorrecta fue rechazada, un token CSRF inválido fue rechazado y el acceso directo a `migrations/migration.php` y a los `backfill_*.php` respondió **403**.
 - **Sintaxis:** `php -l` sin errores en el actualizador, la clase, el ejecutor y los tres backfills.
+
+#### Reconciliación de migraciones aplicadas manualmente (2026-11-17)
+
+Problema reportado: al aplicar `003_add_fk_informes_revisor_area.sql` la base respondió `SQLSTATE[HY000]: General error: 1005 ... (errno: 121 "Duplicate key on write or update")`. Las claves foráneas ya existían porque parte de las actualizaciones se había aplicado a mano, pero `schema_migrations` no tenía registrada la 003. El ejecutor solo consulta `schema_migrations`, no los objetos reales.
+
+Solución:
+
+- **`MigrationRunner::runSqlFile()`:** ejecuta un archivo SQL completo con el mismo divisor de sentencias, sin registrar migraciones. Se usa para lanzar `aia_actualizacion.sql`, que verifica columnas, índices y claves foráneas antes de crearlas.
+- **Divisor de sentencias:** la detección de `DELIMITER` ahora tolera espacios y saltos de línea previos al directivo, necesario para ejecutar el procedimiento del consolidado desde PDO. Antes el bloque `CREATE PROCEDURE` se habría dividido en los `;` internos.
+- **`actualizar-bd.php`:** nueva acción y botón **Verificar y completar 001–015**. Ejecuta el consolidado y después reintenta las migraciones pendientes. Si el consolidado no se subió, el botón igualmente funciona con la verificación integrada.
+- **Recuperación automática:** si **Aplicar migraciones pendientes** o **Aplicar todo** falla con un error de objeto duplicado, el actualizador ejecuta la verificación y el completado por su cuenta y reintenta; el usuario no necesita pulsar otro botón.
+- **`MigrationRunner::repairAlreadyApplied()`:** completa las migraciones no idempotentes (`003` y `013`) sin procedimientos almacenados. Comprueba en `information_schema` las columnas, el índice y las claves foráneas, crea solo lo que falte y registra la migración con su checksum. Los nombres de clave foránea se verifican en todo el esquema, porque InnoDB los exige únicos por base.
+- **Ayuda contextual:** cuando el registro contiene errores de objeto duplicado (`errno: 121`, `Duplicate key`, `Duplicate foreign key`, `Duplicate column`, `already exists`), la página explica que probablemente los cambios se aplicaron manualmente y sugiere usar la verificación.
+
+Verificación:
+
+- **Caso 003:** base de prueba con 13 registros, 003 eliminada de `schema_migrations` pero con `fk_informes_revisor` y `fk_informes_area` existentes. La reconciliación registró la 003 sin duplicar claves foráneas (3 FK en total: las 2 previas más la de 013).
+- **Caso 013:** además se eliminó la 013 y se quitaron sus columnas, índice y FK. La reconciliación las recreó, registró la migración y dejó 15 de 15 aplicadas.
+- **Sin consolidado:** se repitió el caso de la 003 renombrando temporalmente `aia_actualizacion.sql` y dejando 014 y 015 pendientes. **Aplicar todo** falló en la 003, ejecutó la verificación integrada automáticamente, registró la 003 sin duplicar claves, aplicó 014 y 015 y ejecutó los backfills. Resultado: 15/15 aplicadas.
+- **Consolidado inválido:** con un `aia_actualizacion.sql` temporalmente roto (simulando falta de permisos para rutinas), el actualizador registró el error, continuó con la verificación integrada y completó tanto la 003 como la 013.
+- **Idempotencia:** ejecutar el consolidado dos veces seguidas no cambió el estado ni duplicó objetos.
+- **Aviso de error:** con una migración temporal que repetía `fk_informes_revisor`, la página mostró el error y el aviso que recomienda **Verificar y completar 001–015**.
+- **Consola:** `migration.php --status` y `--dry-run` siguen mostrando 15 aplicadas en la base real; las bases y archivos de prueba se eliminaron.
 
 #### Notificaciones de informes y mensajes internos (2026-11-17)
 

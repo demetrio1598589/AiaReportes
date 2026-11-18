@@ -567,6 +567,28 @@ Verificación:
 - **Seguridad:** clave incorrecta y CSRF inválido rechazados; acceso directo a `migration.php` y a los backfills respondió **403**.
 - **Sintaxis:** `php -l` sin errores en el actualizador, la clase, el ejecutor y los backfills.
 
+#### Reconciliación de migraciones aplicadas manualmente (2026-11-17)
+
+Problema: la migración 003 falló con `errno: 121 "Duplicate key on write or update"` porque las claves foráneas ya existían por actualizaciones manuales, aunque `schema_migrations` no las registraba.
+
+Cambios:
+
+- **`MigrationRunner::runSqlFile()`:** ejecuta un archivo SQL completo sin registrar migraciones; se usa con `aia_actualizacion.sql`, que comprueba objetos antes de crearlos.
+- **Divisor de sentencias:** `DELIMITER` se detecta aunque haya espacios o saltos de línea acumulados, de modo que el procedimiento del consolidado se ejecuta como un solo bloque desde PDO.
+- **`actualizar-bd.php`:** botón **Verificar y completar 001–015**, que ejecuta el consolidado y luego reintenta las pendientes. Aviso contextual cuando el error es por FK, índice o columna duplicados.
+- **Recuperación automática:** al fallar una migración por objeto duplicado, el actualizador ejecuta la verificación y el completado sin requerir otra acción del usuario.
+- **`MigrationRunner::repairAlreadyApplied()`:** completa 003 y 013 sin procedimientos almacenados comprobando columnas, índice y claves foráneas reales; se usa cuando el consolidado no está o no puede ejecutarse.
+
+Verificación:
+
+- Base de prueba con 003 no registrada y FK existentes: quedó registrada sin duplicar claves foráneas.
+- Base de prueba con 013 no registrada y sus columnas, índice y FK eliminados: la reconciliación los recreó y dejó 15/15 aplicadas.
+- Base sin `aia_actualizacion.sql`: **Aplicar todo** falló en 003, se recuperó automáticamente, registró 003 sin duplicar FK, aplicó 014 y 015 y ejecutó los backfills.
+- Consolidado inválido (simulando falta de permisos para rutinas): continuó con la verificación integrada y completó 003 y 013.
+- Dos ejecuciones consecutivas del consolidado no cambiaron el estado ni duplicaron objetos.
+- Una migración temporal que repetía una FK mostró el error y el aviso de reconciliación.
+- La base real conserva sus 15 migraciones y las bases de prueba fueron eliminadas.
+
 #### Notificaciones de informes y mensajes internos (2026-11-17)
 
 Solicitud del usuario: avisar cuándo se envía un informe semanal, cuándo el revisor aprueba u observa y cuándo el autor subsana; mostrar las novedades en una campana con contador y en una sección propia del menú, con envío manual e historial, preparada para muchos usuarios.

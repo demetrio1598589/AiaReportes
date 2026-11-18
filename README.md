@@ -19,10 +19,12 @@ Para actualizar una base existente desde el navegador:
 
 1. Hacer un respaldo de la base desde cPanel/phpMyAdmin.
 2. Agregar `UPDATE_KEY=<clave larga y aleatoria>` al archivo `.env` del hosting.
-3. Subir `actualizar-bd.php` a la raíz del proyecto (donde está `index.php`) y la carpeta `migrations/` completa.
+3. Subir `actualizar-bd.php` y `aia_actualizacion.sql` a la raíz del proyecto (donde está `index.php`), junto con la carpeta `migrations/` completa.
 4. Abrir `https://su-dominio/actualizar-bd.php`, ingresar la clave y usar **Aplicar todo (migraciones + backfills)**.
 5. Confirmar que todas las migraciones figuren como **APLICADA**.
 6. Eliminar `actualizar-bd.php` del hosting y quitar `UPDATE_KEY` del `.env`.
+
+Si una migración falla porque la columna, el índice o la clave foránea **ya existe** (por ejemplo, tras aplicar parte de los cambios manualmente), el actualizador lo detecta y ejecuta solo la verificación y el completado: registra las migraciones cuyos objetos ya estaban creados y continúa con las pendientes, sin duplicar claves foráneas. También puede ejecutarse manualmente con **Verificar y completar 001–015**, que funciona aunque no se haya subido `aia_actualizacion.sql`.
 
 El actualizador no crea respaldos por sí mismo. Si el hosting corta la ejecución por tiempo, aplicar primero las migraciones y después ejecutar solo los backfills.
 
