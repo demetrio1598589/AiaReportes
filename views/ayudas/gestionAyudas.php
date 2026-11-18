@@ -120,7 +120,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Centro de Ayuda - AiaReportes</title>
     <link rel="stylesheet" href="<?= $basePath ?>public/css/styles.css?v=20261115">
-    <link rel="stylesheet" href="<?= $basePath ?>public/css/header.css">
+    <link rel="stylesheet" href="<?= $basePath ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= $basePath ?>public/css/footer.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <script defer src="<?= $basePath ?>public/js/header.js"></script>

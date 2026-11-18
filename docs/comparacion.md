@@ -540,14 +540,44 @@ Cambios aplicados:
 - **`.env`:** nuevo cargador `config/Env.php` sin dependencias externas. `config/Database.php` lee `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` y `DB_CHARSET` desde la raíz del proyecto, con compatibilidad para `AIA_DB_*` y prioridad para las variables reales del sistema.
 - **Conexión:** DSN con puerto y `charset=utf8mb4`, `PDO::ERRMODE_EXCEPTION`, conexión reutilizada dentro de la misma instancia y error genérico al navegador con detalle en `error_log`.
 - **Archivos:** `.env` local, `.env.example` como plantilla, `.gitignore` para excluir las credenciales y regla en `.htaccess` para denegar el acceso web a `.env`.
-- **Consolidado:** `aia_actualizacion.sql` incluye los bloques 001–014 y al final crea `schema_migrations` y registra los 14 checksums. El encabezado indica el comando de importación y los backfills que deben ejecutarse después.
+- **Consolidado:** `aia_actualizacion.sql` incluye los bloques 001–015, crea `schema_migrations` al inicio y ejecuta cada migración solo si aún no está registrada; las FK se validan contra `information_schema` y los índices usan `IF NOT EXISTS`, así que puede repetirse sin errores de clave duplicada. El encabezado indica el comando de importación y los backfills que deben ejecutarse después.
 - **Documentación:** `README.md` y `migrations/README.md` describen la configuración y la actualización de una base existente.
 
 Verificación:
 
 - **Conexión:** PDO conectó a `aiaingen_appusers` usando el `.env` local; el calendario y las consultas web siguieron funcionando sin errores. La petición directa a `/.env` devolvió **403**.
-- **Consolidado:** en una base temporal con esquema anterior, `aia_actualizacion.sql` se aplicó sin errores, creó las tablas, vistas y columnas de las 14 migraciones y dejó 14 filas en `schema_migrations`. `migration.php --status` las mostró como aplicadas y `--dry-run --no-data` no encontró pendientes. La base temporal se eliminó.
+- **Consolidado:** se probó sobre una base recién instalada con las 15 migraciones registradas y sobre un respaldo previo con 13; en el primer caso dos ejecuciones consecutivas no dieron errores y conservaron las 15 filas, y en el segundo solo se aplicaron 014 y 015. Al quitar los registros de 001, 002, 003, 011 y 013 con columnas, índices y FK ya existentes, el script reaplicó solo lo faltante sin duplicar claves foráneas ni índices, y al eliminar la columna, el índice y la FK de 013 los recreó. En la base local `migration.php --status` muestra las 15 migraciones como aplicadas.
 - **Sintaxis:** `php -l` sin errores en `config/Env.php` y `config/Database.php`.
+
+#### Notificaciones de informes y mensajes internos (2026-11-17)
+
+Solicitud del usuario: avisar cuándo se envía un informe semanal, cuándo el revisor aprueba u observa y cuándo el autor subsana; mostrar las novedades en una campana con contador y en una sección propia del menú, con envío manual e historial, preparada para muchos usuarios.
+
+Reglas de negocio:
+
+- Solo los informes **semanales** avisan a revisión; los diarios se revisan dentro del semanal y no generan avisos.
+- Los destinatarios de un semanal son el **Gerente General** y el **Residente de Obra** del mismo proyecto, y cualquiera de los dos puede revisarlo. Si el proyecto no tiene gerente asignado se usan los gerentes activos.
+- El rol **Admin** queda fuera de los avisos automáticos de informes y solo recibe los mensajes dirigidos expresamente a él.
+- El autor recibe los avisos de aprobación, observación y reapertura; los revisores reciben el aviso cuando el autor subsana.
+
+Cambios aplicados:
+
+- **Base de datos:** migración `015_create_notificacion_informe.sql` con la tabla `notificacion_informe` (destinatario, origen, informe, proyecto, tipo, categoría, asunto, mensaje, enlace, apertura en nueva pestaña, lectura y fecha), índices por destinatario/fecha y destinatario/leída, y claves foráneas a usuarios, informes y proyectos.
+- **Modelo y controlador:** `NotificacionModel` crea avisos individuales o en lote, lista, cuenta, marca leídas, resuelve destinatarios por proyecto o grupo y consulta el historial con filtros. `NotificacionController` expone `listar`, `cargarMas`, `contar`, `marcarLeidas`, `abrir` y `procesarEnvio`, con permisos por rol.
+- **Avisos automáticos:** el envío de un semanal notifica a sus revisores; la revisión, aprobación y reapertura avisan al autor; la subsanación avisa a los revisores. Las notificaciones nunca bloquean la operación principal.
+- **Header:** la campana reemplaza al enlace **Ayuda**, muestra el contador de no leídas, las 10 notificaciones más recientes de los últimos 30 días, **Ver más** de 10 en 10, **Marcar todas** y **Ver todas**; los enlaces marcados para nueva pestaña se abren con `target="_blank"`.
+- **Sección del menú:** tarjetas de últimas de 7 días, mis notificaciones, envío manual e historial. Las listas paginan de 20 en 20 y el historial de 30 en 30 con filtros por texto, tipo, proyecto y fechas.
+- **Interfaz:** estilos del desplegable en `public/css/header.css`, estilos de las vistas en `public/css/styles.css` y comportamiento en `public/js/notificaciones.js`; entrada **Notificaciones** en el menú y rutas `/notificaciones`.
+- **Tarjetas uniformes:** las tarjetas usan el banner `notificacion.jpg` con la estructura del resto de tarjetas (imagen arriba y `card-info` con título, descripción y detalle). El título se superpone centrado sobre el banner mediante `.notif-card-banner` y `.notif-card-banner-title`, con tamaño fluido y texto blanco con sombra.
+- **Cache-busting:** `header.css?v=20261117` en las 55 vistas, `styles.css?v=20261117b` en las vistas de notificaciones y `notificaciones.js?v=20261117`.
+
+Verificación:
+
+- **Semanal automático:** un informe semanal de prueba generó 2 avisos `informe_enviado` para los usuarios 2 y 4, con rango de semana, proyecto, título y enlace al validador; un diario generó 0 avisos y un semanal de un proyecto sin asignaciones notificó a los gerentes activos. Los datos de prueba se eliminaron.
+- **Envío manual:** el Admin envió un mensaje al grupo Administradores; el contador, el desplegable, **Marcar todas** y la apertura con redirección funcionaron, y la fila quedó con `leida = 1`.
+- **Paginación:** con 25 notificaciones de prueba, **Ver más** cargó de 10 en 10 y las páginas **Últimas** y **Mis notificaciones** paginaron en 2 páginas; el historial mostró 25 registros, 24 al filtrar y el estado vacío sin coincidencias.
+- **Permisos:** envío disponible para Admin, Gerente, Jefe de Proyectos, Residente de Obra y Administrador de Oficina; historial solo para Admin y Gerente. Las vistas respondieron 403 a un rol Practicante y cargaron sin errores para Gerencia.
+- **Navegador y sintaxis:** las páginas del módulo cargaron sin errores PHP ni de consola; `php -l` no reportó errores en modelos, controladores, vistas, header, menú ni rutas. En escritorio (1280 px) se confirmaron la etiqueta **Notificaciones**, el badge y el desplegable de 390 px; en 980, 900, 640 y 375 px no hubo desbordamiento horizontal y las tarjetas mostraron el banner con el título centrado.
 
 ### Cambios aplicados — Paquete 7
 
@@ -617,4 +647,5 @@ Verificación:
 - En el paquete 7 se aplicó la migración `013_add_auditoria_generacion.sql`, que agrega `id_usuario_generador` y `fecha_generacion` a `informes`, la FK `fk_informes_generador` y el índice `idx_informes_origen_fecha`. El dump de reinstalación incluye el esquema y la fila `013` de `schema_migrations`.
 - En el paquete 8 no se ejecutaron migraciones: la auditoría visual y el Centro de Ayuda no requieren cambios de esquema ni de datos.
 - En la revisión del paquete 5 se aplicó la migración `014_add_contenido_actualizado.sql`, que agrega `informes.contenido_actualizado_en`, y se ejecutó el backfill `backfill_contenido_diario.php` (300 informes diarios). El dump de reinstalación incluye el esquema y la fila `014` de `schema_migrations`.
+- En la revisión del 2026-11-17 se aplicó `015_create_notificacion_informe.sql`, que crea la tabla `notificacion_informe` con sus índices y claves foráneas. El consolidado, el dump de instalación y `schema_migrations` incluyen el bloque y el checksum de la migración `015`.
 - La auditoría estructurada de usuarios ya utiliza las tablas de historial creadas en P4 y la interfaz de revisión de P6.

@@ -4,6 +4,7 @@ use App\Models\InformeModel;
 use App\Models\InformeVersionModel;
 use App\Models\InformeRevisionModel;
 use App\Models\AsistenciaModel;
+use App\Models\NotificacionModel;
 use App\Utils\HtmlSanitizer;
 use PDO;
 
@@ -594,6 +595,73 @@ class InformeController
         } catch (\Throwable $e) {
             // La trazabilidad no debe impedir el envío del informe.
         }
+
+        // Solo los informes semanales generan aviso a los revisores. Los diarios
+        // se revisan dentro del semanal y notificarlos saturaría a los revisores.
+        try {
+            $this->notificarEnvioSemanal($idInforme, $idUsuario);
+        } catch (\Throwable $e) {
+            // La notificación es complementaria: nunca bloquea el envío.
+        }
+    }
+
+    /**
+     * Avisa al Gerente General y al Residente de Obra del proyecto que un
+     * informe semanal quedó pendiente de revisión.
+     */
+    private function notificarEnvioSemanal(int $idInforme, int $idUsuario): void
+    {
+        $db = $this->informeModel->getConnection();
+        $stmt = $db->prepare(
+            "SELECT i.id_informe, i.id_usuario, i.tipo_informe, i.id_proyecto,
+                    i.fecha_informe, i.titulo_informe, p.nombre_proyecto
+             FROM informes i
+             LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
+             WHERE i.id_informe = ?
+             LIMIT 1"
+        );
+        $stmt->execute([$idInforme]);
+        $informe = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$informe || (string) ($informe['tipo_informe'] ?? '') !== 'Semanal') {
+            return;
+        }
+
+        $modelo = new NotificacionModel($db);
+        $destinatarios = $modelo->destinatariosInforme(
+            (int) $informe['id_proyecto'],
+            [(int) $idUsuario]
+        );
+
+        if (empty($destinatarios)) {
+            return;
+        }
+
+        $domingo = (string) $informe['fecha_informe'];
+        $lunes = date('Y-m-d', strtotime('monday this week', strtotime($domingo)));
+        $rango = date('d/m/Y', strtotime($lunes)) . ' al ' . date('d/m/Y', strtotime($domingo));
+        $proyecto = trim((string) ($informe['nombre_proyecto'] ?? ''));
+        $titulo = trim((string) ($informe['titulo_informe'] ?? ''));
+
+        $mensaje = 'Envió el informe semanal de la semana del ' . $rango . '.';
+        if ($proyecto !== '') {
+            $mensaje .= ' Proyecto: ' . $proyecto . '.';
+        }
+        if ($titulo !== '') {
+            $mensaje .= ' Título: ' . $titulo . '.';
+        }
+        $mensaje .= ' Requiere revisión.';
+
+        $modelo->crearParaDestinatarios($destinatarios, [
+            'id_origen' => $idUsuario,
+            'id_informe' => $idInforme,
+            'id_proyecto' => (int) $informe['id_proyecto'],
+            'tipo' => 'informe_enviado',
+            'categoria' => 'Informe',
+            'asunto' => 'Informe semanal pendiente de revisión',
+            'mensaje' => $mensaje,
+            'enlace' => 'index.php?uri=informes/validarInforme&id=' . $idInforme,
+        ]);
     }
 
     public function gestionarInformeSemanal($usuario_id, $fecha_target = null, $ventana_target = null)

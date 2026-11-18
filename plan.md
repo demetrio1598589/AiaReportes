@@ -1499,14 +1499,49 @@ Implementación realizada:
 - **Cargador de entorno:** `config/Env.php` lee el archivo `.env` de la raíz sin depender de Composer. Admite comentarios, comillas, `export` y valores vacíos; las variables ya definidas en el sistema operativo tienen prioridad.
 - **Conexión:** `config/Database.php` toma `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` y `DB_CHARSET`. Mantiene compatibilidad con `AIA_DB_HOST`, `AIA_DB_PORT`, `AIA_DB_NAME`, `AIA_DB_USER` y `AIA_DB_PASS`. El DSN incluye puerto y `charset=utf8mb4`; el detalle del error se envía a `error_log` y al navegador solo se expone un mensaje genérico.
 - **Archivos de entorno:** `.env` contiene la configuración local (XAMPP/MariaDB, usuario `root`, contraseña vacía); `.env.example` sirve de plantilla, `.gitignore` excluye `.env` y sus variantes locales, y `.htaccess` bloquea el acceso web a `.env`.
-- **Consolidado SQL:** `aia_actualizacion.sql` conserva los bloques 001–014 y agrega al final la creación de `schema_migrations` con el checksum SHA-256 de cada migración. Así `migrations/migration.php --status` reconoce las 14 migraciones como aplicadas después de actualizar una base antigua. El encabezado documenta el comando de importación y los backfills posteriores.
+- **Consolidado SQL:** `aia_actualizacion.sql` conserva los bloques 001–015, pero ahora crea `schema_migrations` al inicio y envuelve cada migración en un procedimiento que la ejecuta **solo si todavía no está registrada**. Las claves foráneas se agregan únicamente cuando no existen y los índices usan `IF NOT EXISTS`, por lo que el archivo puede ejecutarse sobre una base parcialmente actualizada o repetirse sin errores de clave duplicada. Cada bloque registra su checksum SHA-256 al completarse, de modo que `migrations/migration.php --status` reconoce las migraciones aplicadas. El encabezado documenta el comando de importación y los backfills posteriores.
 - **Documentación:** `README.md` y `migrations/README.md` explican el uso de `.env`, la compatibilidad con `AIA_DB_*` y el propósito del consolidado.
 
 Verificación:
 
 - **Conexión:** PHP CLI cargó `.env`, conectó con PDO a `aiaingen_appusers` y confirmó `DB_HOST=localhost`, usuario `root` y contraseña vacía. El calendario web y las consultas siguieron funcionando con la nueva conexión. La petición directa a `/.env` devolvió **403**.
-- **Consolidado:** se creó una base temporal a partir de un esquema anterior, se aplicó `aia_actualizacion.sql` sin errores y quedaron las 14 filas en `schema_migrations`, las tablas y vistas de revisión, y las columnas de las migraciones 001–014. `migration.php --status` mostró las 14 migraciones como **APLICADA** y `--dry-run --no-data` no encontró pendientes. La base temporal se eliminó al terminar.
+- **Consolidado:** se probó sobre una base recién instalada con las 15 migraciones registradas y sobre un respaldo previo con 13 migraciones. En el primer caso dos ejecuciones consecutivas no produjeron errores y conservaron las 15 filas; en el segundo se aplicaron solo 014 y 015 y `schema_migrations` pasó a 15. También se simularon estados parciales: al quitar el registro de 001, 002, 003, 011 y 013 (con columnas, índices y FK ya existentes) el script reaplicó únicamente lo faltante sin duplicar claves foráneas ni índices, y al eliminar la columna, el índice y la FK de 013 los recreó correctamente. En la base local `migration.php --status` muestra las 15 migraciones como **APLICADA**.
 - **Sintaxis:** `php -l` sin errores en `config/Env.php` y `config/Database.php`; la página web cargó sin errores PHP ni de consola.
+
+#### Notificaciones de informes y mensajes internos (2026-11-17)
+
+Solicitud del usuario: avisar cuándo se envía un informe semanal, cuándo el revisor aprueba u observa y cuándo el autor subsana; mostrar las novedades en una campana con contador y en una sección propia del menú, con envío manual e historial, preparada para muchos usuarios.
+
+Reglas acordadas:
+
+- Solo los informes **semanales** avisan a revisión. Los diarios se revisan dentro del semanal y no generan avisos.
+- Los destinatarios de un semanal son el **Gerente General** y el **Residente de Obra** del mismo proyecto; cualquiera de los dos puede revisarlo. Si el proyecto no tiene gerente asignado se usan los gerentes activos como respaldo.
+- El rol **Admin** queda fuera de los avisos automáticos de informes; solo recibe los mensajes dirigidos expresamente a él.
+- El autor recibe el aviso de aprobación u observación, y los revisores reciben el aviso cuando el autor subsana o reabre una observación.
+
+Implementación realizada:
+
+- **Migración `015_create_notificacion_informe.sql`:** tabla `notificacion_informe` con destinatario, origen, informe, proyecto, tipo, categoría, asunto, mensaje, enlace, apertura en nueva pestaña, estado de lectura y fecha. Índices por destinatario/fecha y destinatario/leída, además de claves foráneas a usuarios, informes y proyectos. Aplicada a la base local y registrada en `schema_migrations`, en `aia_actualizacion.sql` y en el dump de instalación.
+- **`NotificacionModel`:** crea avisos individuales o en lote (transacción), lista y cuenta por usuario con ventana de días, cuenta y marca leídas, obtiene una notificación del destinatario, consulta el historial global con filtros y resuelve destinatarios por proyecto o por grupo manual.
+- **`NotificacionController`:** endpoints `listar`, `cargarMas`, `contar` y `marcarLeidas`; apertura con marca de lectura y redirección; envío manual con grupos (revisores, gerentes, administradores) y usuarios específicos; permisos de envío e historial por rol.
+- **Avisos automáticos:** `InformeController::registrarEnvioInforme()` llama a `notificarEnvioSemanal()` solo cuando el informe es semanal. `RevisionController` avisa al autor en revisión, aprobación y reapertura, y a los revisores del proyecto en la subsanación. Los avisos nunca bloquean la operación principal.
+- **Header:** la campana reemplaza al enlace **Ayuda**; muestra contador rojo de no leídas, las 10 notificaciones más recientes de los últimos 30 días, **Ver más** de 10 en 10, **Marcar todas** y **Ver todas**. Los enlaces externos o marcados para nueva pestaña se abren con `target="_blank"`.
+- **Sección Notificaciones:** tarjetas de últimas de 7 días, mis notificaciones, envío manual e historial; listas con paginación de 20, estados de lectura y acceso al informe relacionado. El historial admite filtros por texto, tipo, proyecto y rango de fechas, con 30 registros por página.
+- **Estilos y script:** `public/css/header.css` y `public/css/styles.css` agregan el desplegable, tarjetas, listas, formulario, historial y adaptación móvil; `public/js/notificaciones.js` maneja la apertura, la carga incremental y el marcado masivo.
+- **Tarjetas uniformes:** las tarjetas de la sección usan el banner `public/img/dashboardCard/notificacion.jpg` con la misma estructura que las demás (`card-img` arriba y `card-info` con título, descripción y detalle). Como la imagen no trae texto, el título se superpone centrado sobre el banner (reglas `.notif-card-banner` y `.notif-card-banner-title`), con tamaño fluido vía `container-type: inline-size` y texto blanco con sombra para mantener la coherencia visual.
+- **Rutas:** `/notificaciones` con sus acciones y vistas en `routes/web.php`, y entrada **Notificaciones** en el menú lateral.
+- **Cache-busting:** `header.css?v=20261117` en las 55 vistas, `styles.css?v=20261117b` en las vistas de notificaciones y `notificaciones.js?v=20261117`, para que los ajustes de header y tarjetas se sirvan sin caché antigua.
+
+Verificación:
+
+- **Semanal automático:** un informe semanal de prueba generó 2 notificaciones (`informe_enviado`) para los usuarios 2 y 4, con el rango de la semana, el proyecto, el título y el enlace al validador; un informe diario generó 0 avisos. Ambos casos se limpiaron al terminar.
+- **Respaldo de gerentes:** un semanal del proyecto 2, sin asignaciones, notificó a los gerentes activos.
+- **Envío manual:** desde el Admin se envió un mensaje al grupo Administradores; el contador subió a 1, el desplegable mostró la notificación, **Marcar todas** actualizó el badge y la base quedó con `leida = 1`; `notificaciones/abrir&id=1` redirigió al informe de gestión.
+- **Carga incremental:** con 25 notificaciones de prueba, el desplegable mostró 10 iniciales y **Ver más** cargó 10 más y luego las 5 restantes, con `has_more` correcto. Las páginas **Últimas** y **Mis notificaciones** paginaron en 2 páginas de 20 y 5, y el historial mostró 25 registros y 24 al filtrar por texto, tipo y fechas; un filtro sin coincidencias mostró el estado vacío.
+- **Permisos:** la matriz confirmó envío para Admin, Gerente, Jefe de Proyectos, Residente de Obra y Administrador de Oficina, e historial solo para Admin y Gerente. Las vistas de envío e historial respondieron 403 a un rol Practicante y cargaron sin errores para Gerencia.
+- **Navegador:** las páginas del módulo cargaron sin errores PHP ni de consola y la campana mostró el contador correcto tras marcar todas.
+- **Header y tarjetas:** con el ancho de escritorio (1280 px) se confirmó la etiqueta **Notificaciones** junto a la campana, el desplegable de 390 px alineado a la derecha y el badge rojo; en 980/900/640/375 px el header se adapta sin desbordamiento horizontal y el desplegable se reduce hasta 340 px. Las 4 tarjetas cargaron el banner `notificacion.jpg`, mostraron el título centrado (20.8 px en escritorio) y no hubo errores PHP ni de consola. Las cuatro vistas del módulo cargaron con las URLs versionadas.
+- **Sintaxis:** `php -l` sin errores en modelos, controladores, vistas, header, menú y rutas.
 
 ### P7 — Días sin asistencia y trazabilidad
 

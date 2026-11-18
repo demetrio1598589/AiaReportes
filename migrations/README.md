@@ -42,7 +42,7 @@ La conexión se toma del archivo `.env` de la raíz (`DB_HOST`, `DB_PORT`, `DB_D
 
 ## Dump de reinstalación
 
-`aiaingen_appusers.sql` contiene la instalación base y, al final, el esquema de las migraciones `001`–`014` con la tabla `schema_migrations` marcada como aplicada. Incluye el backfill de visibilidad de secciones del informe semanal, las secciones ampliadas de observaciones, la auditoría de generación sin asistencia y la marca de última edición del documento (`contenido_actualizado_en`). Para reinstalar:
+`aiaingen_appusers.sql` contiene la instalación base y, al final, el esquema de las migraciones `001`–`015` con la tabla `schema_migrations` marcada como aplicada. Incluye el backfill de visibilidad de secciones del informe semanal, las secciones ampliadas de observaciones, la auditoría de generación sin asistencia, la marca de última edición del documento (`contenido_actualizado_en`) y la tabla de notificaciones. Para reinstalar:
 
 1. Importar `aiaingen_appusers.sql`.
 2. Ejecutar `php migrations/migration.php`: aplica las migraciones pendientes y ejecuta los backfills (`backfill_versiones_iniciales.php` y `backfill_contenido_diario.php`). Ambos son idempotentes y pueden repetirse sin duplicar datos.
@@ -51,7 +51,7 @@ El backfill `backfill_contenido_diario.php` construye `contenido_html` para los 
 
 ## Actualización de una base existente
 
-`aia_actualizacion.sql` consolida las migraciones `001`–`014` para una base creada antes del esquema de revisiones. Al final crea `schema_migrations` y registra el checksum de cada migración, de modo que `migration.php --status` las reconozca como aplicadas. Aplicar solo una vez, con respaldo previo y la base seleccionada; después ejecutar los backfills de datos indicados en el encabezado.
+`aia_actualizacion.sql` consolida las migraciones `001`–`015` para una base creada antes del esquema de revisiones. Crea `schema_migrations` al inicio y ejecuta cada bloque **solo si su migración todavía no está registrada**; las claves foráneas se agregan únicamente cuando no existen y los índices usan `IF NOT EXISTS`. Por eso el script puede ejecutarse sobre una base parcialmente actualizada o repetirse sin errores de clave duplicada. Cada bloque registra su checksum al completarse, de modo que `migration.php --status` las reconozca como aplicadas. Se recomienda respaldo previo y ejecutar después los backfills de datos indicados en el encabezado.
 
 ## Registro de migraciones aplicadas
 
@@ -71,6 +71,7 @@ El backfill `backfill_contenido_diario.php` construye `contenido_html` para los 
 | 012 | `012_extend_observaciones_secciones.sql` | Ampliar las secciones de observaciones con `Titulo` y `Lecciones` | 2026-11-11 | Local XAMPP / MariaDB 10.4.32 | Implementación P6 | Aplicada (checksum `d93d5389c4f39c365b2db470e551fcce7c4d0a0c9b887a9866a3f82c8c3f0c11`) |
 | 013 | `013_add_auditoria_generacion.sql` | Auditoría de generación sin asistencia: `id_usuario_generador`, `fecha_generacion`, FK e índice por origen/fecha | 2026-11-15 | Local XAMPP / MariaDB 10.4.32 | Implementación P7 | Aplicada (checksum `149a7e0f7c488c8b682ced7e650c95be38e6df3256f56371170ce7c3b1172134`) |
 | 014 | `014_add_contenido_actualizado.sql` | Marca `contenido_actualizado_en` para auditar la última edición del documento sin crear versión | 2026-11-15 | Local XAMPP / MariaDB 10.4.32 | Implementación P5 (revisión) | Aplicada (checksum `98643905ac9e8a62d711af4263776f9dcab7707271e24cecc26040c654ec76f8`) |
+| 015 | `015_create_notificacion_informe.sql` | Tabla `notificacion_informe` para avisos por usuario, informe, proyecto, enlace y estado de lectura | 2026-11-17 | Local XAMPP / MariaDB 10.4.32 | Implementación de notificaciones | Aplicada (checksum `780866c607af84103837671a116c9ff1690f615a7bf1be5716ddf718103d1aa6`) |
 | Datos | `backfill_versiones_iniciales.php` | Versión inicial y estado inicial de informes existentes | 2026-11-10 | Local XAMPP / MariaDB 10.4.32 | Implementación P4 | 456 versiones y 456 estados creados; idempotente |
 | Datos | `backfill_contenido_diario.php` | Construir `contenido_html` de informes diarios desde `informe_detalles`/`informe_fotos` | 2026-11-15 | Local XAMPP / MariaDB 10.4.32 | Implementación P5 (revisión) | 300 informes actualizados; idempotente |
 

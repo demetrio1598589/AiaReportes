@@ -43,6 +43,28 @@ if (session_status() === PHP_SESSION_NONE) {
 
         $script = $_SERVER['SCRIPT_NAME'] ?? '';
         $baseUri = rtrim($script, '/') . '?uri=';
+
+        // Notificaciones del header: contador de no leídas y las 10 más
+        // recientes de los últimos 30 días. El desplegable carga más por AJAX.
+        $notifNoLeidas = 0;
+        $notifIniciales = [];
+        $notifTotal = 0;
+        $idUsuarioNotif = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+        try {
+            if ($idUsuarioNotif > 0) {
+                $notifModelo = new \App\Models\NotificacionModel();
+                $notifNoLeidas = $notifModelo->contarNoLeidas($idUsuarioNotif);
+                $notifIniciales = $notifModelo->listarPorUsuario($idUsuarioNotif, 10, 0, 30);
+                $notifTotal = $notifModelo->contarPorUsuario($idUsuarioNotif, 30);
+            }
+        } catch (\Throwable $e) {
+            $notifNoLeidas = 0;
+            $notifIniciales = [];
+            $notifTotal = 0;
+        }
+        $notifBadgeTexto = $notifNoLeidas > 99 ? '99+' : (string) $notifNoLeidas;
+        $notifEndpoint = $baseUri . 'notificaciones/cargarMas';
+        $notifAbrirBase = $baseUri . 'notificaciones/abrir&id=';
         ?>
 
         <nav class="header-actions" aria-label="Navegación principal">
@@ -70,11 +92,67 @@ if (session_status() === PHP_SESSION_NONE) {
                 <span class="icon">📊</span>
                 <span>Informes</span>
             </a>
-            <a href="<?= $baseUri ?>ayudas/gestionAyudas" class="action-btn" title="Ayuda">
-                <span class="icon">❓</span>
-                <span>Ayuda</span>
-            </a>
         </nav>
+
+        <div class="notif-area" id="notifArea" data-endpoint="<?= htmlspecialchars($notifEndpoint, ENT_QUOTES, 'UTF-8') ?>"
+            data-offset="<?= count($notifIniciales) ?>" data-total="<?= (int) $notifTotal ?>"
+            data-base="<?= htmlspecialchars(rtrim(BASE_PATH, '/'), ENT_QUOTES, 'UTF-8') ?>">
+            <button type="button" class="notif-toggle" id="notifToggle" aria-label="Notificaciones"
+                aria-haspopup="true" aria-expanded="false" aria-controls="notifDropdown">
+                <span class="notif-icon" aria-hidden="true">🔔</span>
+                <span class="notif-label">Notificaciones</span>
+                <span class="notif-badge<?= $notifNoLeidas > 0 ? '' : ' is-hidden' ?>" id="notifBadge"
+                    aria-live="polite"><?= $notifBadgeTexto ?></span>
+            </button>
+
+            <div class="notif-dropdown" id="notifDropdown" aria-hidden="true">
+                <div class="notif-dropdown-head">
+                    <div>
+                        <strong>Notificaciones</strong>
+                        <span class="notif-subtitle">Últimos 30 días</span>
+                    </div>
+                    <button type="button" class="notif-mark-all" id="notifMarkAll">Marcar todas</button>
+                </div>
+
+                <div class="notif-list" id="notifList">
+                    <?php foreach ($notifIniciales as $notif): ?>
+                        <?php
+                        $notifTipo = (string) ($notif['tipo'] ?? 'sistema');
+                        $notifOrigen = trim((string) ($notif['origen_nombre'] ?? ''));
+                        $notifFecha = (string) ($notif['fecha_creacion'] ?? '');
+                        $notifMarca = $notifFecha !== '' ? strtotime($notifFecha) : false;
+                        $notifNueva = (int) ($notif['abrir_nueva_pestana'] ?? 0) === 1;
+                        ?>
+                        <a class="notif-item<?= (int) ($notif['leida'] ?? 0) === 1 ? '' : ' unread' ?>"
+                            href="<?= $notifAbrirBase . (int) $notif['id_notificacion'] ?>"
+                            <?= $notifNueva ? 'target="_blank" rel="noopener noreferrer"' : '' ?>>
+                            <span class="notif-item-icon" aria-hidden="true"><?= \App\Controller\NotificacionController::iconoTipo($notifTipo) ?></span>
+                            <span class="notif-item-body">
+                                <span class="notif-item-title">
+                                    <?= htmlspecialchars($notifOrigen !== '' ? $notifOrigen : 'Sistema', ENT_QUOTES, 'UTF-8') ?>
+                                </span>
+                                <span class="notif-item-text"><?= htmlspecialchars((string) ($notif['mensaje'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="notif-item-meta">
+                                    <?= htmlspecialchars(\App\Controller\NotificacionController::etiquetaTipo($notifTipo), ENT_QUOTES, 'UTF-8') ?>
+                                    <?= $notifMarca ? ' · ' . date('d/m/Y H:i', $notifMarca) : '' ?>
+                                </span>
+                            </span>
+                        </a>
+                    <?php endforeach; ?>
+
+                    <p class="notif-empty" id="notifEmpty"<?= empty($notifIniciales) ? '' : ' hidden' ?>>
+                        No hay notificaciones en los últimos 30 días.
+                    </p>
+                </div>
+
+                <div class="notif-footer">
+                    <button type="button" class="notif-more" id="notifMore"<?= count($notifIniciales) < $notifTotal ? '' : ' hidden' ?>>
+                        Ver más
+                    </button>
+                    <a class="notif-all-link" href="<?= $baseUri ?>notificaciones/gestionNotificaciones">Ver todas</a>
+                </div>
+            </div>
+        </div>
 
         <div class="profile-area" id="profileArea" role="button" aria-haspopup="true" aria-expanded="false"
             tabindex="0">
@@ -113,3 +191,4 @@ if (session_status() === PHP_SESSION_NONE) {
         </div>
     </div>
 </header>
+<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/notificaciones.js?v=20261117"></script>

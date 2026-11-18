@@ -62,6 +62,8 @@ $rolesAdmin = ['admin', 'gerente_general', 'administrador_oficina'];
                 <span class="menu-icon">⏱️</span><span class="menu-text">Asistencia</span></a></li>
         <li><a href="<?= $baseUrl ?>informes/gestionInformes" <?= $linkState(['/informes']) ?>>
                 <span class="menu-icon">📊</span><span class="menu-text">Informes</span></a></li>
+        <li><a href="<?= $baseUrl ?>notificaciones/gestionNotificaciones" <?= $linkState(['/notificaciones']) ?>>
+                <span class="menu-icon">🔔</span><span class="menu-text">Notificaciones</span></a></li>
         <li><a href="<?= $baseUrl ?>ayudas/gestionAyudas" <?= $linkState(['/ayudas']) ?>>
                 <span class="menu-icon">❓</span><span class="menu-text">Ayudas</span></a></li>
         <li><a href="<?= $baseUrl ?>logout"><span class="menu-icon">🚪</span><span class="menu-text">Cerrar

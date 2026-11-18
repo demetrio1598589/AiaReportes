@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Models\InformeRevisionModel;
 use App\Models\InformeModel;
+use App\Models\NotificacionModel;
 
 /**
  * Controlador de revisión, observaciones y aprobación (P6).
@@ -69,6 +70,12 @@ class RevisionController
                 $comentarioRevision !== '' ? $comentarioRevision : null
             );
 
+            $this->notificarRevision(
+                $idInforme,
+                (int) ($_SESSION['user']['id_usuario'] ?? 0),
+                (int) ($resultado['observaciones'] ?? 0)
+            );
+
             $this->redirigir(
                 'revisor',
                 $idInforme,
@@ -117,6 +124,7 @@ class RevisionController
                 }
 
                 $this->revisionModel->marcarSubsanada($idObservacion, $idUsuario, $comentario);
+                $this->notificarSubsanacion($idInforme, $idUsuario);
                 $this->redirigir(
                     (string) ($_POST['destino'] ?? 'revisor'),
                     $idInforme,
@@ -141,6 +149,7 @@ class RevisionController
                 }
 
                 $this->revisionModel->reabrirObservacion($idObservacion, $idUsuario, $comentario);
+                $this->notificarReapertura($idInforme, $idUsuario);
                 $this->redirigir(
                     (string) ($_POST['destino'] ?? 'revisor'),
                     $idInforme,
@@ -181,6 +190,11 @@ class RevisionController
                 $idInforme,
                 (int) ($_SESSION['user']['id_usuario'] ?? 0),
                 trim((string) ($_POST['comentario_aprobacion'] ?? ''))
+            );
+
+            $this->notificarAprobacion(
+                $idInforme,
+                (int) ($_SESSION['user']['id_usuario'] ?? 0)
             );
 
             $this->redirigir(
@@ -242,6 +256,209 @@ class RevisionController
         $proyectoInforme = (int) $stmt->fetchColumn();
 
         return $proyectoInforme > 0 && $proyectoInforme === $proyectoUsuario;
+    }
+
+    /**
+     * Avisa al autor que su informe fue observado y requiere subsanación.
+     */
+    private function notificarRevision(int $idInforme, int $idRevisor, int $observaciones): void
+    {
+        try {
+            $informe = $this->datosInformeNotificacion($idInforme);
+            if (!$informe) {
+                return;
+            }
+
+            $idAutor = (int) $informe['id_usuario'];
+            if ($idAutor <= 0 || $idAutor === $idRevisor) {
+                return;
+            }
+
+            $cantidad = max(0, $observaciones);
+            $mensaje = 'Registró una revisión con ' . $cantidad . ' observación(es) en tu '
+                . $this->nombreTipoInforme($informe) . ' del ' . $this->fechaInforme($informe)
+                . '. Necesita subsanar las observaciones.';
+
+            $modelo = new NotificacionModel($this->revisionModel->getConnection());
+            $modelo->crear([
+                'id_destinatario' => $idAutor,
+                'id_origen' => $idRevisor,
+                'id_informe' => $idInforme,
+                'id_proyecto' => (int) $informe['id_proyecto'],
+                'tipo' => 'informe_observacion',
+                'categoria' => 'Informe',
+                'asunto' => 'Tu informe necesita subsanación',
+                'mensaje' => $mensaje,
+                'enlace' => $this->enlaceCorreccion($informe),
+            ]);
+        } catch (\Throwable $e) {
+            // La notificación no debe bloquear la revisión.
+        }
+    }
+
+    /**
+     * Avisa al autor que su informe fue aprobado.
+     */
+    private function notificarAprobacion(int $idInforme, int $idRevisor): void
+    {
+        try {
+            $informe = $this->datosInformeNotificacion($idInforme);
+            if (!$informe) {
+                return;
+            }
+
+            $idAutor = (int) $informe['id_usuario'];
+            if ($idAutor <= 0 || $idAutor === $idRevisor) {
+                return;
+            }
+
+            $modelo = new NotificacionModel($this->revisionModel->getConnection());
+            $modelo->crear([
+                'id_destinatario' => $idAutor,
+                'id_origen' => $idRevisor,
+                'id_informe' => $idInforme,
+                'id_proyecto' => (int) $informe['id_proyecto'],
+                'tipo' => 'informe_aprobado',
+                'categoria' => 'Informe',
+                'asunto' => 'Tu informe fue aprobado',
+                'mensaje' => 'Aprobó tu ' . $this->nombreTipoInforme($informe) . ' del '
+                    . $this->fechaInforme($informe) . '.',
+                'enlace' => $this->enlaceVistaInforme($informe),
+            ]);
+        } catch (\Throwable $e) {
+            // La notificación no debe bloquear la aprobación.
+        }
+    }
+
+    /**
+     * Avisa a los revisores del proyecto que el autor subsanó observaciones.
+     */
+    private function notificarSubsanacion(int $idInforme, int $idAutor): void
+    {
+        try {
+            $informe = $this->datosInformeNotificacion($idInforme);
+            if (!$informe) {
+                return;
+            }
+
+            $modelo = new NotificacionModel($this->revisionModel->getConnection());
+            $destinatarios = $modelo->destinatariosInforme(
+                (int) $informe['id_proyecto'],
+                [$idAutor]
+            );
+
+            if (empty($destinatarios)) {
+                return;
+            }
+
+            $modelo->crearParaDestinatarios($destinatarios, [
+                'id_origen' => $idAutor,
+                'id_informe' => $idInforme,
+                'id_proyecto' => (int) $informe['id_proyecto'],
+                'tipo' => 'informe_subsanado',
+                'categoria' => 'Informe',
+                'asunto' => 'Informe listo para nueva revisión',
+                'mensaje' => 'Marcó como subsanada una observación del '
+                    . $this->nombreTipoInforme($informe) . ' del ' . $this->fechaInforme($informe)
+                    . '. Está listo para una nueva revisión.',
+                'enlace' => 'index.php?uri=informes/validarInforme&id=' . $idInforme,
+            ]);
+        } catch (\Throwable $e) {
+            // La notificación no debe bloquear la subsanación.
+        }
+    }
+
+    /**
+     * Avisa al autor que una observación fue reabierta.
+     */
+    private function notificarReapertura(int $idInforme, int $idRevisor): void
+    {
+        try {
+            $informe = $this->datosInformeNotificacion($idInforme);
+            if (!$informe) {
+                return;
+            }
+
+            $idAutor = (int) $informe['id_usuario'];
+            if ($idAutor <= 0 || $idAutor === $idRevisor) {
+                return;
+            }
+
+            $modelo = new NotificacionModel($this->revisionModel->getConnection());
+            $modelo->crear([
+                'id_destinatario' => $idAutor,
+                'id_origen' => $idRevisor,
+                'id_informe' => $idInforme,
+                'id_proyecto' => (int) $informe['id_proyecto'],
+                'tipo' => 'informe_observacion',
+                'categoria' => 'Informe',
+                'asunto' => 'Se reabrió una observación',
+                'mensaje' => 'Reabrió una observación de tu ' . $this->nombreTipoInforme($informe)
+                    . ' del ' . $this->fechaInforme($informe) . '. Necesita subsanarla.',
+                'enlace' => $this->enlaceCorreccion($informe),
+            ]);
+        } catch (\Throwable $e) {
+            // La notificación no debe bloquear la reapertura.
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function datosInformeNotificacion(int $idInforme): ?array
+    {
+        $stmt = $this->revisionModel->getConnection()->prepare(
+            "SELECT i.id_informe, i.id_usuario, i.id_proyecto, i.tipo_informe,
+                    i.fecha_informe, i.titulo_informe, p.nombre_proyecto
+             FROM informes i
+             LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
+             WHERE i.id_informe = ?
+             LIMIT 1"
+        );
+        $stmt->execute([$idInforme]);
+        $informe = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+        return $informe ?: null;
+    }
+
+    /** @param array<string, mixed> $informe */
+    private function nombreTipoInforme(array $informe): string
+    {
+        $tipo = strtolower((string) ($informe['tipo_informe'] ?? 'informe'));
+
+        return $tipo === 'semanal' ? 'informe semanal' : 'informe diario';
+    }
+
+    /** @param array<string, mixed> $informe */
+    private function fechaInforme(array $informe): string
+    {
+        $fecha = (string) ($informe['fecha_informe'] ?? '');
+        $marca = $fecha !== '' ? strtotime($fecha) : false;
+
+        return $marca ? date('d/m/Y', $marca) : $fecha;
+    }
+
+    /** @param array<string, mixed> $informe */
+    private function enlaceCorreccion(array $informe): string
+    {
+        $fecha = urlencode((string) ($informe['fecha_informe'] ?? ''));
+        $tipo = (string) ($informe['tipo_informe'] ?? '');
+
+        return $tipo === 'Semanal'
+            ? 'index.php?uri=informes/informeSemanal&fecha=' . $fecha
+            : 'index.php?uri=informes/informeDiario&fecha=' . $fecha;
+    }
+
+    /** @param array<string, mixed> $informe */
+    private function enlaceVistaInforme(array $informe): string
+    {
+        $id = (int) ($informe['id_informe'] ?? 0);
+        $fecha = urlencode((string) ($informe['fecha_informe'] ?? ''));
+        $tipo = (string) ($informe['tipo_informe'] ?? '');
+
+        return $tipo === 'Semanal'
+            ? 'index.php?uri=informes/informeSemanalImprimir&fecha=' . $fecha
+            : 'index.php?uri=informes/verInformeDiario&id=' . $id;
     }
 
     private function redirigir(string $destino, ?int $idInforme, string $mensaje, bool $error = true): void

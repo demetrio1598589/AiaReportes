@@ -326,6 +326,38 @@ if (strpos($uri, '/perfil') === 0) {
     exit();
 }
 
+// Rutas de Notificaciones
+if (strpos($uri, '/notificaciones') === 0) {
+    AuthMiddleware::check();
+
+    $notificaciones_route = ltrim(str_replace('/notificaciones', '', $uri), '/');
+    if (empty($notificaciones_route)) {
+        $notificaciones_route = 'gestionNotificaciones';
+    }
+
+    $accionesNotificaciones = [
+        'listar',
+        'cargarMas',
+        'contar',
+        'marcarLeidas',
+        'abrir',
+        'procesarEnvio',
+    ];
+
+    if (in_array($notificaciones_route, $accionesNotificaciones, true)) {
+        (new \App\Controller\NotificacionController())->{$notificaciones_route}();
+        exit();
+    }
+
+    if (file_exists($viewsDir . "/notificaciones/{$notificaciones_route}.php")) {
+        require_once $viewsDir . "/notificaciones/{$notificaciones_route}.php";
+    } else {
+        header('HTTP/1.0 404 Not Found');
+        require_once $viewsDir . '/layout/404.php';
+    }
+    exit();
+}
+
 // Rutas de Ayudas (usuarios autenticados)
 if (strpos($uri, '/ayudas') === 0) {
     AuthMiddleware::check();
