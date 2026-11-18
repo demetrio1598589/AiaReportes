@@ -67,18 +67,6 @@ if (!$usuario) {
                     </article>
                 </a>
 
-                <a href="<?= BASE_PATH ?>index.php?uri=informes/justificarInforme"
-                    style="text-decoration: none; color: inherit;">
-                    <article class="card">
-                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/justificarInformes.jpg" class="card-img"
-                            alt="Justificar Informe">
-                        <div class="card-info">
-                            <h3>Justificar Informe</h3>
-                            <p>Presenta un informe justificado.</p>
-                        </div>
-                    </article>
-                </a>
-
                 <?php
                 $rol = strtolower($_SESSION['user_role'] ?? '');
                 if (in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra'])):
@@ -103,7 +91,7 @@ if (!$usuario) {
                             alt="Corregir Diarios">
                         <div class="card-info">
                             <h3>Corregir Diarios</h3>
-                            <p>Completa o corrige tus informes diarios.</p>
+                            <p>Corrige tus informes diarios observados o devueltos.</p>
                         </div>
                     </article>
                 </a>
@@ -115,7 +103,7 @@ if (!$usuario) {
                             alt="Corregir Semanales">
                         <div class="card-info">
                             <h3>Corregir Semanales</h3>
-                            <p>Modifica tu informe semanal rechazado.</p>
+                            <p>Corrige tus informes semanales observados o devueltos.</p>
                         </div>
                     </article>
                 </a>
@@ -127,7 +115,19 @@ if (!$usuario) {
                             alt="Mis Informes">
                         <div class="card-info">
                             <h3>Mis Informes</h3>
-                            <p>Historial de tus informes semanales y mensuales.</p>
+                            <p>Historial de tus informes semanales y diarios.</p>
+                        </div>
+                    </article>
+                </a>
+
+                <a href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes"
+                    style="text-decoration: none; color: inherit;">
+                    <article class="card">
+                        <img src="<?= BASE_PATH ?>public/img/dashboardCard/reportesDeInformes.jpg" class="card-img"
+                            alt="Calendario de informes">
+                        <div class="card-info">
+                            <h3>Calendario de informes</h3>
+                            <p>Vista mensual de tus informes por estado y asistencia.</p>
                         </div>
                     </article>
                 </a>
@@ -149,14 +149,14 @@ if (!$usuario) {
 
                 <?php if (in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'administrador_oficina'], true)): ?>
 
-                    <a href="<?= BASE_PATH ?>index.php?uri=informes/justificarInformeAprobar"
+                    <a href="<?= BASE_PATH ?>index.php?uri=informes/generados"
                         style="text-decoration: none; color: inherit;">
                         <article class="card">
                             <img src="<?= BASE_PATH ?>public/img/dashboardCard/validarInformes.jpg" class="card-img"
-                                alt="Aprobar Justificaciones">
+                                alt="Informes Generados">
                             <div class="card-info">
-                                <h3>Aprobar Justificaciones</h3>
-                                <p>Revisa y aprueba solicitudes de justificación.</p>
+                                <h3>Informes Generados</h3>
+                                <p>Revisa los informes creados sin asistencia o por justificación.</p>
                             </div>
                         </article>
                     </a>

@@ -126,8 +126,8 @@ $es_responsable_equipo = !empty($id_equipo_asignado);
                             <img src="<?= BASE_PATH ?>public/img/dashboardCard/registrarAsistenciaEquipo.jpg"
                                 class="card-img" alt="Registro Masivo">
                             <div class="card-info">
-                                <h3>Registrar Asistencia</h3>
-                                <p>Toma de lista por proyecto.</p>
+                                <h3>Registrar Lista de Asistencia</h3>
+                                <p>Registrar usuarios por lista de proyecto.</p>
                             </div>
                         </article>
                     </a>

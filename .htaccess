@@ -9,3 +9,8 @@
     # Route all requests to index.php
     RewriteRule ^ index.php [L,QSA]
 </IfModule>
+
+# Bloquear el acceso web a las credenciales locales
+<FilesMatch "^\.env(\..*)?$">
+    Require all denied
+</FilesMatch>

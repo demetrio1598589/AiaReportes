@@ -596,17 +596,36 @@ class InformeController
         }
     }
 
-    public function gestionarInformeSemanal($usuario_id, $fecha_target = null)
+    public function gestionarInformeSemanal($usuario_id, $fecha_target = null, $ventana_target = null)
     {
-        $fecha_uso = $fecha_target ?: date('Y-m-d');
-        // Para la semana actual o la de $fecha_uso
+        $hoy = date('Y-m-d');
+        $lunesActual = date('Y-m-d', strtotime('monday this week', strtotime($hoy)));
+
+        // Semana activa: nunca posterior a la semana actual.
+        $fecha_uso = $fecha_target ?: $hoy;
         $lunes = date('Y-m-d', strtotime('monday this week', strtotime($fecha_uso)));
-        $domingo = date('Y-m-d', strtotime('sunday this week', strtotime($fecha_uso)));
+        if ($lunes > $lunesActual) {
+            $lunes = $lunesActual;
+        }
+
+        // Inicio de la actividad: primera semana con informes del usuario.
+        $primeraActividad = $this->informeModel->obtenerPrimeraActividad($usuario_id);
+        $primerLunes = $primeraActividad
+            ? date('Y-m-d', strtotime('monday this week', strtotime($primeraActividad)))
+            : $lunesActual;
+        if ($primerLunes > $lunesActual) {
+            $primerLunes = $lunesActual;
+        }
+        if ($lunes < $primerLunes) {
+            $lunes = $primerLunes;
+        }
+
+        $domingo = date('Y-m-d', strtotime('sunday this week', strtotime($lunes)));
 
         // 1. Buscar informe semanal existente usando el nuevo método del modelo
         $informe = $this->informeModel->obtenerSemanalPorRango($usuario_id, $lunes, $domingo);
 
-        // 2. Obtener actividades DIARIAS usando el nuevo método específico
+        // 2. Obtener actividades e informes DIARIOS de la semana activa
         $actividades = $this->informeModel->obtenerActividadesSemanales($usuario_id, $lunes, $domingo);
         $informesDiarios = $this->informeModel->obtenerInformesDiariosSemana($usuario_id, $lunes, $domingo);
 
@@ -629,22 +648,90 @@ class InformeController
 
         $revision = $this->obtenerDatosRevision($informe['id_informe'] ?? null);
 
-        // Navegador de semanas: las 4 semanas del periodo de edición (30 días).
+        // Navegador de semanas: se agrupan de 4 en 4 las semanas que tienen
+        // actividad (informe semanal o algún informe diario). Las semanas sin
+        // actividad no se listan, así que cada bloque muestra 4 semanas con
+        // informes en lugar de 1 o 2.
+        $semanasActividad = $this->informeModel->obtenerSemanasConActividad($usuario_id, $primerLunes, $hoy);
+        $paginas = $semanasActividad ? array_chunk($semanasActividad, 4) : [];
+
+        // Página visible: por el ancla recibida (ventana) o por la semana abierta.
+        $indicePagina = null;
+        if (!empty($ventana_target)) {
+            $ancla = date('Y-m-d', strtotime('monday this week', strtotime($ventana_target)));
+            foreach ($paginas as $i => $pagina) {
+                if ($pagina[0] === $ancla) {
+                    $indicePagina = $i;
+                    break;
+                }
+            }
+        }
+        if ($indicePagina === null && $paginas) {
+            foreach ($paginas as $i => $pagina) {
+                if (end($pagina) <= $lunes) {
+                    $indicePagina = $i;
+                    break;
+                }
+            }
+            if ($indicePagina === null) {
+                $indicePagina = count($paginas) - 1;
+            }
+        }
+
+        $semanasPagina = $indicePagina !== null ? $paginas[$indicePagina] : [];
+        // La semana abierta se suma al bloque si aún hay espacio; así el bloque
+        // conserva como máximo 4 semanas.
+        if (!in_array($lunes, $semanasPagina, true) && count($semanasPagina) < 4) {
+            $semanasPagina[] = $lunes;
+            rsort($semanasPagina);
+        }
+        $semanasPagina = array_reverse($semanasPagina); // orden cronológico
+
+        $ventana = $indicePagina !== null ? $paginas[$indicePagina][0] : $lunes;
+
         $semanas = [];
-        for ($i = 3; $i >= 0; $i--) {
-            $iniSemana = date('Y-m-d', strtotime('-' . $i . ' weeks', strtotime($lunes)));
+        foreach ($semanasPagina as $iniSemana) {
             $finSemana = date('Y-m-d', strtotime('+6 days', strtotime($iniSemana)));
             $informeSemana = $this->informeModel->obtenerSemanalPorRango($usuario_id, $iniSemana, $finSemana);
+            $diariosSemana = $this->informeModel->contarInformesDiariosSemana($usuario_id, $iniSemana, $finSemana);
+            $esActual = $iniSemana === $lunes;
+
+            if ($informeSemana) {
+                $estadoSemana = (string) $informeSemana['estado_informe'];
+                $claseSemana = 'con-informe';
+            } elseif ($diariosSemana > 0) {
+                $estadoSemana = 'Sin informe semanal';
+                $claseSemana = 'por-generar';
+            } else {
+                $estadoSemana = 'Sin actividad';
+                $claseSemana = 'sin-actividad';
+            }
+
             $semanas[] = [
                 'inicio' => $iniSemana,
                 'fin' => $finSemana,
                 'numero' => (int) date('W', strtotime($iniSemana)),
                 'rango' => date('d/m', strtotime($iniSemana)) . ' - ' . date('d/m', strtotime($finSemana)),
                 'id_informe' => $informeSemana ? (int) $informeSemana['id_informe'] : 0,
-                'estado' => (string) ($informeSemana['estado_informe'] ?? 'Sin informe'),
-                'clase' => $informeSemana ? 'con-informe' : 'sin-informe',
-                'actual' => $iniSemana === $lunes,
+                'estado' => $estadoSemana,
+                'clase' => $claseSemana,
+                'actual' => $esActual,
+                'diarios' => $diariosSemana,
             ];
+        }
+
+        // Enlaces para desplazar el bloque de 4 semanas con actividad.
+        $ventanaAnterior = null;
+        $fechaAnterior = null;
+        if ($indicePagina !== null && isset($paginas[$indicePagina + 1])) {
+            $ventanaAnterior = $paginas[$indicePagina + 1][0];
+            $fechaAnterior = $ventanaAnterior;
+        }
+        $ventanaSiguiente = null;
+        $fechaSiguiente = null;
+        if ($indicePagina !== null && $indicePagina > 0) {
+            $ventanaSiguiente = $paginas[$indicePagina - 1][0];
+            $fechaSiguiente = $ventanaSiguiente;
         }
 
         // Título sugerido: INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX.
@@ -664,7 +751,7 @@ class InformeController
         $numeroSemana = str_pad(date('W', strtotime($lunes)), 2, '0', STR_PAD_LEFT);
         $tituloSugerido = 'INFORME SEMANAL ' . $numeroSemana . ' - SUPERVISIÓN DE PROYECTO ' . $codigoProyecto;
 
-        $siguienteVentana = date('Y-m-d', strtotime('+4 weeks', strtotime($lunes)));
+        $tieneDiarios = count($informesDiarios) > 0;
 
         return [
             'informe' => $informe,
@@ -679,12 +766,20 @@ class InformeController
             'proyecto' => ['id' => (int) $idProyecto, 'nombre' => $nombreProyecto, 'codigo' => $codigoProyecto],
             'numero_semana' => (int) $numeroSemana,
             'semanas' => $semanas,
-            'semanas_anterior' => date('Y-m-d', strtotime('-4 weeks', strtotime($lunes))),
-            'semanas_siguiente' => $siguienteVentana <= date('Y-m-d') ? $siguienteVentana : null,
+            'ventana' => $ventana,
+            'semanas_anterior' => $ventanaAnterior,
+            'semanas_siguiente' => $ventanaSiguiente,
+            'fecha_anterior' => $fechaAnterior,
+            'fecha_siguiente' => $fechaSiguiente,
+            'tiene_diarios' => $tieneDiarios,
+            'puede_crear' => !$informe && $tieneDiarios,
+            'sin_actividad' => !$informe && !$tieneDiarios,
             'contenido_html' => $this->componerContenidoSemanal($secciones, $incluir),
             'version_actual' => (int) ($informe['version_actual'] ?? 1),
             'versiones' => $informe ? $this->obtenerVersionesInforme((int) $informe['id_informe']) : [],
-            'es_editable' => (!$informe || in_array($informe['estado_informe'], ['Borrador', 'En Correccion', 'Observado'], true)),
+            'es_editable' => $informe
+                ? in_array($informe['estado_informe'], ['Borrador', 'En Correccion', 'Observado'], true)
+                : false,
             'observaciones' => $revision['observaciones'],
             'obs_resumen' => $revision['resumen'],
             'historial_estados' => $revision['historial_estados'],
@@ -811,7 +906,10 @@ class InformeController
         $accion = $post['accion'] ?? '';
         $esGuardarVersion = ($accion === 'guardar_version');
         $estado = $post['estado'] ?? 'Borrador'; // 'Borrador' o 'Enviado'
-        $titulo_informe = !empty($post['titulo_informe']) ? $post['titulo_informe'] : "Informe Semanal";
+        $fecha_uso = !empty($post['fecha_target']) ? $post['fecha_target'] : date('Y-m-d');
+        // El título es solo una sugerencia: se guarda únicamente lo que escriba
+        // el usuario y puede quedar vacío.
+        $titulo_informe = trim((string) ($post['titulo_informe'] ?? ''));
 
         if ($esGuardarVersion && $id_informe) {
             // Guardar versión no cambia el estado del informe.
@@ -827,16 +925,27 @@ class InformeController
         }
 
         $db = $this->informeModel->getConnection();
+
+        $lunesSemana = date('Y-m-d', strtotime('monday this week', strtotime($fecha_uso)));
+        $domingoSemana = date('Y-m-d', strtotime('sunday this week', strtotime($fecha_uso)));
+
+        // Solo corresponde crear el semanal si la semana tiene informes diarios.
+        if (!$id_informe
+            && $this->informeModel->contarInformesDiariosSemana($usuario_id, $lunesSemana, $domingoSemana) === 0) {
+            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($lunesSemana)
+                . "&error=" . urlencode('No hay informes diarios registrados en esta semana; no corresponde generar el informe semanal.'));
+            exit;
+        }
+
         $db->beginTransaction();
 
         try {
-            $fecha_uso = !empty($post['fecha_target']) ? $post['fecha_target'] : date('Y-m-d');
             $fecha_informe = date('Y-m-d', strtotime('sunday this week', strtotime($fecha_uso)));
 
             if (!$id_informe) {
                 // Verificar si ya existe un informe para esta semana para evitar duplicados
-                $lunes = date('Y-m-d', strtotime('monday this week', strtotime($fecha_uso)));
-                $domingo = $fecha_informe;
+                $lunes = $lunesSemana;
+                $domingo = $domingoSemana;
                 
                 $checkExisting = $db->prepare("SELECT id_informe FROM informes WHERE id_usuario = ? AND tipo_informe = 'Semanal' AND fecha_informe BETWEEN ? AND ?");
                 $checkExisting->execute([$usuario_id, $lunes, $domingo]);
@@ -948,6 +1057,7 @@ class InformeController
             $db->commit();
 
             $fecha_redir = !empty($post['fecha_target']) ? $post['fecha_target'] : $fecha_informe;
+            $ventana_redir = !empty($post['ventana']) ? '&ventana=' . urlencode((string) $post['ventana']) : '';
 
             if ($estado === 'Enviado' && $estadoAnterior !== 'Enviado') {
                 $this->registrarEnvioInforme((int) $id_informe, $estadoAnterior, (int) $usuario_id);
@@ -960,22 +1070,23 @@ class InformeController
                         (int) $usuario_id,
                         $post['comentario_version'] ?? null
                     );
-                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&version_ok=" . $version['numero']);
+                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&version_ok=" . $version['numero'] . $ventana_redir);
                 } catch (\Throwable $e) {
-                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()));
+                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()) . $ventana_redir);
                 }
                 exit;
             }
 
             // Mantener la ventana de la semana editada (Borrador o Enviado)
             $success = ($estado === 'Enviado') ? 'sent' : 'saved';
-            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&success=" . $success);
+            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&success=" . $success . $ventana_redir);
             exit;
 
         } catch (\Exception $e) {
             if ($db->inTransaction()) $db->rollBack();
             $fecha_redir = !empty($post['fecha_target']) ? $post['fecha_target'] : date('Y-m-d');
-            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()));
+            $ventana_redir = !empty($post['ventana']) ? '&ventana=' . urlencode((string) $post['ventana']) : '';
+            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()) . $ventana_redir);
             exit;
         }
     }
@@ -1283,6 +1394,11 @@ class InformeController
     public function obtenerSemanalesPorCorregir($usuario_id)
     {
         return $this->informeModel->obtenerSemanalesFaltantesOCorrecion($usuario_id);
+    }
+
+    public function obtenerCalendarioInformes($usuario_id, $desde, $hasta)
+    {
+        return $this->informeModel->obtenerDatosCalendario($usuario_id, $desde, $hasta);
     }
 
     public function obtenerHistorial($filtros, $page = 1)

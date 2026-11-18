@@ -1,10 +1,18 @@
 -- Consolidado de las migraciones SQL 001-014 de AiaReportes.
--- Aplicar solo una vez sobre una base que tenga el esquema base, despues de crear un respaldo.
+-- Aplicar solo una vez sobre una base que tenga el esquema base, después de crear un respaldo.
 -- No ejecutar si estas migraciones ya fueron aplicadas en la base de datos.
--- Los backfills de datos no estan incluidos: requieren el modelo PHP.
--- Ejecutar despues:
+-- Los backfills de datos no están incluidos: requieren el modelo PHP.
+-- Al final se registran las 14 migraciones en `schema_migrations` con el checksum
+-- de cada archivo, para que `migrations/migration.php --status` las reconozca.
+--
+-- Uso, con la base de datos seleccionada:
+--   C:\xampp\mysql\bin\mysql.exe -u root aiaingen_appusers < aia_actualizacion.sql
+--
+-- Ejecutar después:
 --   C:\xampp\php\php.exe migrations\backfill_versiones_iniciales.php
 --   C:\xampp\php\php.exe migrations\backfill_contenido_diario.php
+
+SET NAMES utf8mb4;
 
 -- >>> INICIO 001_alter_informes_estado_y_columnas.sql >>>
 -- Migración 001
@@ -461,3 +469,33 @@ ALTER TABLE informes
 ALTER TABLE informes
   ADD COLUMN IF NOT EXISTS contenido_actualizado_en DATETIME NULL AFTER contenido_html;
 -- <<< FIN 014_add_contenido_actualizado.sql <<<
+
+-- >>> INICIO schema_migrations >>>
+-- Registro de las 14 migraciones incluidas en este consolidado. Así el ejecutor
+-- `migrations/migration.php` no intenta aplicarlas de nuevo.
+CREATE TABLE IF NOT EXISTS `schema_migrations` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `migracion` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `checksum` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `fecha_aplicacion` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_schema_migrations_migracion` (`migracion`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `schema_migrations` (`migracion`, `checksum`) VALUES
+('001_alter_informes_estado_y_columnas.sql', 'ccda120e5f8722f57d5bf0529b7675f35d812b22a79deeba4a78ec57db408fec'),
+('002_add_indices_informes.sql', '20080f6731382981757a96855c36d41427978cd26b4ad8b5c701016e9855ab59'),
+('003_add_fk_informes_revisor_area.sql', '78f8841fa87c8de70e93d857f7235e1dc1c087ec82a193847e2c963787e2178f'),
+('004_create_informe_versiones.sql', '577ddcc53370c14435548c3c6848c6c9fa4422bc30a93bd5da716384cc230b9a'),
+('005_create_informe_observaciones.sql', 'ce3e3674434f4e11a22b1aa99cfa565d0e95c311f52dc30370f986e294e54fe9'),
+('006_create_informe_observacion_eventos.sql', '1ef4f5c04ca839682b5ee30ada19dc638065c0cba685aecffcf7791f9bbec5cc'),
+('007_create_informe_historial_estados.sql', '63618e10926103cca209527df9f886bb4d7705f0489c623c41a08c2b60f6e3a1'),
+('008_create_informe_cambios.sql', 'aeb380732ad1bfa3f6e3337ad2487cfe231fffe09317387ed7bc75333a1524ff'),
+('009_create_informe_adjuntos.sql', 'c8399c333a8a3208830f3ed660c522e1c2f1babe35a8bcf5b1047232e2f913dd'),
+('010_create_vistas_seguimiento.sql', 'd07b4a0055e05137c9c7583954d76a8a5a06ef84cb21242ba622ea71411c0b0e'),
+('011_add_campos_editor_secciones.sql', '7f1834a778d4394e657b23e91b5df5beb6385587023e3f2b905b70b04a1d2732'),
+('012_extend_observaciones_secciones.sql', 'd93d5389c4f39c365b2db470e551fcce7c4d0a0c9b887a9866a3f82c8c3f0c11'),
+('013_add_auditoria_generacion.sql', '149a7e0f7c488c8b682ced7e650c95be38e6df3256f56371170ce7c3b1172134'),
+('014_add_contenido_actualizado.sql', '98643905ac9e8a62d711af4263776f9dcab7707271e24cecc26040c654ec76f8')
+ON DUPLICATE KEY UPDATE `checksum` = VALUES(`checksum`);
+-- <<< FIN schema_migrations <<<

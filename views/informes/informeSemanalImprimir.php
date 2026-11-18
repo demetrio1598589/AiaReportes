@@ -58,7 +58,7 @@ $areaDepartamentoPersonalizada = "OPERACIONES";
 
 // Corrección de índices de usuario según AuthController
 $nombreCompleto = strtoupper(($usuario['nombres'] ?? '') . ' ' . ($usuario['apellidos'] ?? ''));
-$esPracticante = (($usuario['nombre_rol'] ?? '') === 'Practicante');
+$esPracticante = strtolower((string) ($usuario['nombre_rol'] ?? '')) === 'practicante';
 
 // Formatear fechas
 $fechaInicio = FechaHelper::formatoCortoConDia($data['rango']['inicio']);
@@ -381,6 +381,13 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
     ?>
 
     <div class="page">
+        <?php if ($tituloInforme !== ''): ?>
+            <h2>Título del Informe</h2>
+            <div class="section-content" style="font-weight: bold; font-size: 1.2em;">
+                <?= htmlspecialchars($tituloInforme) ?>
+            </div>
+        <?php endif; ?>
+
         <h2><?= $roman[$s_idx++] ?>. Introducción</h2>
         <div class="section-content informe-html-print">
             <?= ($secciones['introduccion'] ?? '') !== '' ? $secciones['introduccion'] : '<p>Sin introducción.</p>' ?>
@@ -395,38 +402,40 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
             <?php $seccionOpcional('Objetivos Específicos', $secciones['objetivos_especificos'] ?? ''); ?>
         <?php endif; ?>
 
-        <?php if (!empty($incluir['conclusiones'])): ?>
-            <?php $seccionOpcional('Conclusiones', $secciones['conclusiones'] ?? ''); ?>
+        <h2><?= $roman[$s_idx++] ?>. Informes Diarios de la Semana</h2>
+        <?php
+        $informesDiariosPrint = $data['informes_diarios'] ?? [];
+        $actividadesPorDia = [];
+        foreach (($data['actividades'] ?? []) as $act) {
+            $actividadesPorDia[$act['fecha_informe']][] = $act;
+        }
+        $fechasImpresas = [];
+        ?>
+
+        <?php if (empty($informesDiariosPrint) && empty($actividadesPorDia)): ?>
+            <p>No se registraron informes diarios en este periodo.</p>
         <?php endif; ?>
 
-        <?php if (!empty($incluir['recomendaciones'])): ?>
-            <?php $seccionOpcional('Recomendaciones', $secciones['recomendaciones'] ?? ''); ?>
-        <?php endif; ?>
+        <?php foreach ($informesDiariosPrint as $diario): ?>
+            <?php
+            $fechaDiario = $diario['fecha_informe'];
+            $fechasImpresas[$fechaDiario] = true;
+            $itemsDia = $actividadesPorDia[$fechaDiario] ?? [];
+            $contenidoDiario = trim((string) ($diario['contenido_html'] ?? ''));
+            ?>
+            <div class="dia-item">
+                <div class="dia-header">
+                    <span>
+                        <?= htmlspecialchars(FechaHelper::diaSemanaMayusculas($fechaDiario)) ?> -
+                        <?= htmlspecialchars(FechaHelper::fechaCorta($fechaDiario)) ?>
+                    </span>
+                    <span><?= htmlspecialchars((string) ($diario['estado_informe'] ?? 'Borrador')) ?></span>
+                </div>
 
-        <?php if (!empty($incluir['lecciones_aprendidas'])): ?>
-            <?php $seccionOpcional('Lecciones Aprendidas', $secciones['lecciones_aprendidas'] ?? ''); ?>
-        <?php endif; ?>
-
-        <h2><?= $roman[$s_idx++] ?>. Actividades Diarias Realizadas</h2>
-        <?php if (empty($data['actividades'])): ?>
-            <p>No se registraron actividades en este periodo.</p>
-        <?php else:
-            $actividadesPorDia = [];
-            foreach ($data['actividades'] as $act) {
-                $actividadesPorDia[$act['fecha_informe']][] = $act;
-            }
-
-            foreach ($actividadesPorDia as $fecha => $items):
-                $nombreDiaEs = FechaHelper::diaSemanaMayusculas($fecha);
-                $fechaFormateada = FechaHelper::fechaCorta($fecha);
-                ?>
-                <div class="dia-item">
-                    <div class="dia-header">
-                        <span><?= htmlspecialchars($nombreDiaEs) ?> - <?= htmlspecialchars($fechaFormateada) ?></span>
-                        <span><?= htmlspecialchars($items[0]['titulo_informe'] ?? 'INFORME DIARIO') ?></span>
-                    </div>
-                    <?php $countAct = 1;
-                    foreach ($items as $it): ?>
+                <?php if ($contenidoDiario !== ''): ?>
+                    <div class="informe-html-print" style="margin-top: 10px;"><?= $contenidoDiario ?></div>
+                <?php elseif (!empty($itemsDia)): ?>
+                    <?php $countAct = 1; foreach ($itemsDia as $it): ?>
                         <div class="actividad-box">
                             <strong><?= $countAct++ ?>. <?= htmlspecialchars($it['titulo_actividad']) ?>:</strong>
                             <?php if (!empty($it['descripcion_es_html'])): ?>
@@ -434,36 +443,67 @@ $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
                             <?php else: ?>
                                 <p style="margin: 5px 0;"><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
                             <?php endif; ?>
-
-                            <?php if (!empty($it['fotos'])):
-                                $fotos_raw = explode(',', $it['fotos']);
-                                $fotos_validas = [];
-                                foreach($fotos_raw as $f) {
-                                    $f = trim($f);
-                                    if(!empty($f)) $fotos_validas[] = $f;
-                                }
-                                $fotos_mostrar = array_slice($fotos_validas, 0, 2);
-                                $num_fotos = count($fotos_mostrar);
-                                ?>
-                                <div class="foto-grid" <?= $num_fotos === 1 ? 'style="grid-template-columns: 1fr;"' : '' ?>>
-                                    <?php foreach ($fotos_mostrar as $f): ?>
-                                        <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>public/Uploads/informes/<?= $f ?>"
-                                            class="foto-print" <?= $num_fotos === 1 ? 'style="height: 300px;"' : '' ?>>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
+                <?php else: ?>
+                    <p style="margin: 8px 0 0;">Sin contenido registrado en este informe diario.</p>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+
+        <?php foreach ($actividadesPorDia as $fecha => $items): ?>
+            <?php if (!empty($fechasImpresas[$fecha])) continue; ?>
+            <div class="dia-item">
+                <div class="dia-header">
+                    <span><?= htmlspecialchars(FechaHelper::diaSemanaMayusculas($fecha)) ?> - <?= htmlspecialchars(FechaHelper::fechaCorta($fecha)) ?></span>
+                    <span><?= htmlspecialchars($items[0]['titulo_informe'] ?? 'INFORME DIARIO') ?></span>
                 </div>
-            <?php endforeach;
-        endif; ?>
+                <?php $countAct = 1; foreach ($items as $it): ?>
+                    <div class="actividad-box">
+                        <strong><?= $countAct++ ?>. <?= htmlspecialchars($it['titulo_actividad']) ?>:</strong>
+                        <?php if (!empty($it['descripcion_es_html'])): ?>
+                            <div class="informe-html-print" style="margin: 5px 0;"><?= $it['descripcion_actividad'] ?></div>
+                        <?php else: ?>
+                            <p style="margin: 5px 0;"><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
+                        <?php endif; ?>
+                        <?php if (!empty($it['fotos'])):
+                            $fotos_raw = explode(',', $it['fotos']);
+                            $fotos_validas = [];
+                            foreach ($fotos_raw as $f) {
+                                $f = trim($f);
+                                if (!empty($f)) $fotos_validas[] = $f;
+                            }
+                            $fotos_mostrar = array_slice($fotos_validas, 0, 2);
+                            $num_fotos = count($fotos_mostrar);
+                        ?>
+                            <div class="foto-grid" <?= $num_fotos === 1 ? 'style="grid-template-columns: 1fr;"' : '' ?>>
+                                <?php foreach ($fotos_mostrar as $f): ?>
+                                    <img src="<?= (defined('BASE_PATH') ? BASE_PATH : '') ?>public/Uploads/informes/<?= $f ?>"
+                                        class="foto-print" <?= $num_fotos === 1 ? 'style="height: 300px;"' : '' ?>>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endforeach; ?>
     </div>
 
     <div class="page">
-        <h2>Título del Informe</h2>
-        <div class="section-content" style="font-weight: bold; font-size: 1.2em;">
-            <?= htmlspecialchars($tituloInforme !== '' ? $tituloInforme : 'Informe sin título') ?>
-        </div>
+        <?php
+        $conclusionesPrint = trim((string) ($secciones['conclusiones'] ?? ''));
+        if (($data['es_editable'] ?? false) || $conclusionesPrint !== '' || !empty($incluir['conclusiones'])):
+            $seccionOpcional('Conclusiones', $secciones['conclusiones'] ?? '');
+        endif;
+        ?>
+
+        <?php if (!empty($incluir['recomendaciones'])): ?>
+            <?php $seccionOpcional('Recomendaciones', $secciones['recomendaciones'] ?? ''); ?>
+        <?php endif; ?>
+
+        <?php if ($esPracticante && !empty($incluir['lecciones_aprendidas'])): ?>
+            <?php $seccionOpcional('Lecciones Aprendidas', $secciones['lecciones_aprendidas'] ?? ''); ?>
+        <?php endif; ?>
 
         <div class="signature-area">
             <div class="signature-container">

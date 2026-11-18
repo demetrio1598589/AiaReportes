@@ -82,7 +82,17 @@ if ($id_viendo > 0) {
     }
 } else {
     $search = $_GET['search'] ?? null;
-    $tipoFiltro = in_array(($_GET['tipo'] ?? ''), ['Diario', 'Semanal'], true) ? $_GET['tipo'] : null;
+    // Por defecto el listado abre filtrado por semanales. "Todos" y "Diario"
+    // se seleccionan de forma explícita.
+    $tipoParam = (string) ($_GET['tipo'] ?? 'Semanal');
+    if ($tipoParam === 'Todos') {
+        $tipoFiltro = null;
+    } elseif (in_array($tipoParam, ['Diario', 'Semanal'], true)) {
+        $tipoFiltro = $tipoParam;
+    } else {
+        $tipoFiltro = 'Semanal';
+    }
+    $tipoEfectivo = $tipoFiltro ?? 'Todos';
     $page = isset($_GET['page']) ? (int) $_GET['page'] : 1;
     if ($page < 1)
         $page = 1;
@@ -98,7 +108,18 @@ if ($id_viendo > 0) {
 $estadoInforme = (string) ($informe['estado_informe'] ?? '');
 $puedeRevisar = in_array($estadoInforme, ['Enviado', 'En Revision', 'Observado', 'En Correccion'], true);
 $obsAbiertas = (int) ($obsResumen['abiertas'] ?? 0);
-$puedeAprobar = $puedeRevisar && $obsAbiertas === 0;
+
+// El semanal es el hito primordial: al aprobarse cierra sus observaciones y
+// aprueba sus diarios, por eso no se bloquea por esos contadores. Un diario sí
+// exige tener las observaciones cerradas antes de aprobarse.
+$esInformeSemanal = (bool) ($informe && (string) ($informe['tipo_informe'] ?? '') === 'Semanal');
+$diariosPendientesSemanal = 0;
+if ($esInformeSemanal) {
+    $revisionModelDetalle = new \App\Models\InformeRevisionModel((new \Config\Database())->getConnection());
+    $diariosPendientesSemanal = $revisionModelDetalle->diariosPendientesDeSemanal((int) $informe['id_informe']);
+}
+
+$puedeAprobar = $esInformeSemanal ? $puedeRevisar : ($puedeRevisar && $obsAbiertas === 0);
 
 $seccionesObservacion = \App\Models\InformeRevisionModel::secciones();
 $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
@@ -616,7 +637,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                 ?>
                 <div class="filter-tabs" role="tablist" aria-label="Filtrar informes por tipo">
                     <a class="filter-tab <?= $tipoFiltro === null ? 'activo' : '' ?>"
-                        href="<?= $filtroBase . $sufijoBusqueda ?>" role="tab"
+                        href="<?= $filtroBase . '&tipo=Todos' . $sufijoBusqueda ?>" role="tab"
                         aria-selected="<?= $tipoFiltro === null ? 'true' : 'false' ?>">Todos</a>
                     <a class="filter-tab <?= $tipoFiltro === 'Diario' ? 'activo' : '' ?>"
                         href="<?= $filtroBase . '&tipo=Diario' . $sufijoBusqueda ?>" role="tab"
@@ -628,9 +649,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 
                 <form method="GET" class="search-container">
                     <input type="hidden" name="uri" value="informes/validarInforme">
-                    <?php if ($tipoFiltro): ?>
-                        <input type="hidden" name="tipo" value="<?= htmlspecialchars($tipoFiltro) ?>">
-                    <?php endif; ?>
+                    <input type="hidden" name="tipo" value="<?= htmlspecialchars($tipoEfectivo) ?>">
                     <input type="text" name="search" placeholder="Buscar por nombre, apellidos o DNI..."
                         value="<?= htmlspecialchars($search ?? '') ?>">
                     <button type="submit" class="btn-search">🔍 Buscar</button>
@@ -701,9 +720,9 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                             <div class="pagination">
                                 <?php
                                 $query_search = $search ? "&search=" . urlencode($search) : "";
-                                if ($tipoFiltro) {
-                                    $query_search .= "&tipo=" . urlencode($tipoFiltro);
-                                }
+                                // Se conserva siempre el filtro activo (incluido "Todos"),
+                                // si no la paginación volvería al valor por defecto.
+                                $query_search .= "&tipo=" . urlencode($tipoEfectivo);
 
                                 if ($page > 1): ?>
                                     <a href="?uri=informes/validarInforme&page=<?= $page - 1 ?><?= $query_search ?>">« Anterior</a>
@@ -944,10 +963,17 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                             placeholder="Comentario de aprobación (opcional)"></textarea>
                                     </div>
                                     <button type="submit" class="btn-aprobar" <?= $puedeAprobar ? '' : 'disabled' ?>
-                                        onclick="return confirm('¿Aprobar el informe y registrar la versión final?')">
+                                        onclick="return confirm('<?= $esInformeSemanal
+                                            ? '¿Aprobar el informe semanal? Se cerrarán sus observaciones y se aprobarán los diarios de la semana.'
+                                            : '¿Aprobar el informe y registrar la versión final?' ?>')">
                                         Aprobar Informe
                                     </button>
-                                    <?php if (!$puedeAprobar): ?>
+                                    <?php if ($esInformeSemanal): ?>
+                                        <small style="width:100%; text-align:center; color:#475569;">
+                                            Al aprobar el semanal se cerrarán las observaciones abiertas<?= $obsAbiertas > 0 ? " ({$obsAbiertas})" : '' ?>
+                                            y se aprobarán los informes diarios de la semana<?= $diariosPendientesSemanal > 0 ? " ({$diariosPendientesSemanal})" : '' ?>.
+                                        </small>
+                                    <?php elseif (!$puedeAprobar): ?>
                                         <small style="width:100%; text-align:center; color:#b45309; font-weight:600;">
                                             La aprobación está bloqueada: existen <?= $obsAbiertas ?> observación(es)
                                             Pendiente(s) o En Proceso.

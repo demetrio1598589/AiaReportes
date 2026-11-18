@@ -1224,16 +1224,16 @@ Alcance:
 - Sanitizar HTML en servidor.
 - Guardado normal sin crear versión.
 - Botón **Guardar versión** con snapshot manual.
-- Informe semanal: introducción y objetivos generales siempre visibles; checks para objetivos específicos, conclusiones, recomendaciones y lecciones aprendidas; título al inicio del editor (hasta la revisión del 2026-11-15 estuvo al final).
+- Informe semanal: título al inicio; introducción, objetivos generales y conclusiones siempre incluidas; informes diarios de la semana separados por día; recomendaciones colapsadas con check que habilita y expande; lecciones aprendidas solo para **Practicante**, también colapsadas con check; objetivos específicos solo en informes anteriores (revisión del 2026-11-17).
 - Informe diario: sin título opcional y con **Añadir actividad** dentro del editor, cada actividad enmarcada con descripción enriquecida.
 
 Implementación realizada:
 
 - **TinyMCE 7.9.3 autohospedado** en `public/vendor/tinymce`, licencia GPL, sin CDN ni build.
 - **Sanitización:** `app/utils/HtmlSanitizer.php` aplica listas blancas de etiquetas, atributos, estilos y esquemas de URL; elimina `script`, `iframe`, `svg`, eventos `on*` y `javascript:`.
-- **Informe semanal por secciones:** editores TinyMCE independientes para introducción, objetivos generales, objetivos específicos, conclusiones, recomendaciones y lecciones aprendidas. La introducción y los objetivos generales siempre se incluyen; las otras cuatro tienen un check **Incluir en el informe** que se guarda en `informe_textos`.
-- **Documento semanal compuesto:** al guardar se compone `contenido_html` con las secciones incluidas, sanitizado para versiones e impresión. El título queda fuera del contenido y se imprime como última sección separada; en el editor se ubica al inicio desde el 2026-11-15.
-- **Impresión semanal:** renderiza introducción, objetivos generales, secciones incluidas, actividades diarias y el título al final.
+- **Informe semanal por secciones:** orden fijo **título → introducción → objetivos generales → objetivos específicos (solo informes anteriores) → informes diarios de la semana separados por día → conclusiones → recomendaciones → lecciones aprendidas**. Cada sección editable usa TinyMCE con la misma configuración que el informe diario (español, formatos, tablas, enlaces e imágenes). La introducción, los objetivos generales y las conclusiones siempre se incluyen; recomendaciones y lecciones se guardan con su check en `informe_textos` y las lecciones solo se muestran a usuarios **Practicante**.
+- **Documento semanal compuesto:** al guardar se compone `contenido_html` con introducción, objetivos generales, conclusiones siempre, y las secciones opcionales marcadas; los informes diarios no se duplican dentro del HTML porque se leen de los diarios de la semana. El título queda fuera del contenido y, desde el 2026-11-17, se imprime como primera sección.
+- **Impresión semanal:** renderiza título, introducción, objetivos generales, objetivos específicos solo si existían, informes diarios por día con el HTML del diario, conclusiones siempre, recomendaciones y lecciones incluidas; la firma cierra el documento.
 - **Informe diario sin título opcional:** se retiraron el check y el campo de título de `informeDiario.php` y de `editarInformeDiarioDeLaSemana.php`.
 - **Actividades del diario:** el botón **➕ Añadir actividad** vive en el encabezado de la sección y crea bloques enmarcados con título, descripción y fotos. Cada descripción usa TinyMCE y se guarda como HTML sanitizado con la bandera `descripcion_es_html`; las descripciones históricas en texto plano se convierten a HTML solo para el editor y se siguen mostrando como texto cuando la bandera es 0.
 - **Render enriquecido:** `verInformeDiario.php`, `validarInforme.php`, `informeSemanal.php` y `informeSemanalImprimir.php` muestran las descripciones HTML cuando corresponde.
@@ -1244,7 +1244,7 @@ Implementación realizada:
 
 Verificación realizada:
 
-- **Semanal:** guardado de borrador con seis secciones, cuatro flags y título; `contenido_html` solo con secciones incluidas; **Guardar versión** creó la v1 `Manual` con snapshot completo; impresión con secciones incluidas, actividades y título final.
+- **Semanal:** guardado de borrador con el nuevo orden, conclusiones forzada a incluida y recomendaciones con check; `contenido_html` compuesto en orden; **Guardar versión** creó la v1 `Manual` con snapshot completo; impresión con el mismo orden y los informes diarios embebidos.
 - **Diario:** sin título opcional; **➕ Añadir actividad** creó un bloque con TinyMCE; el guardado almacenó la descripción HTML con bandera 1; el visor mostró el formato; **Guardar versión** creó la v2 con la actividad en el snapshot.
 - **Edición especial de la semana:** sin título opcional, con **Añadir actividad** y editores por actividad.
 - **Impresión semanal:** las actividades enriquecidas renderizaron negritas y listas.
@@ -1381,23 +1381,132 @@ Implementación realizada:
 
 - **Navegador superior de semanas:** `informeSemanal.php` incorpora `.semana-nav` con 4 tiles: la semana consultada y las 3 anteriores (30 días de edición). Cada tile muestra `SEM xx` (semana ISO), el rango `dd/mm - dd/mm` y el estado del informe; la semana activa se resalta. Incluye buscador de fecha y enlaces **4 semanas anteriores / 4 semanas siguientes**, con el enlace siguiente deshabilitado cuando la ventana supera la fecha actual.
 - **Layout de tres columnas:** el editor usa `.revision-layout`; el documento y el formulario quedan en `.revision-main` y el panel `.revision-side` muestra estado → observaciones → versiones, reutilizando `_observacionesInforme.php` y `_versionesInforme.php`. Debajo de 1100 px el panel se apila.
-- **Título al inicio:** el bloque **Título del informe** se movió del final al inicio del formulario, con la etiqueta **Se muestra al inicio**, el texto de ayuda `INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX` solo como placeholder y el título sugerido precargado. Se guarda en `informes.titulo_informe` y no forma parte de `contenido_html`.
+- **Título al inicio:** el bloque **Título del informe** se movió del final al inicio del formulario, con la etiqueta **Se muestra al inicio**, el texto de ayuda `INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX` solo como placeholder y el título sugerido precargado (desde el ajuste del 2026-11-17 el campo inicia vacío y el sugerido queda solo como placeholder). Se guarda en `informes.titulo_informe` y no forma parte de `contenido_html`.
 - **Encabezado del documento:** el banner muestra primero el **proyecto** y debajo el **periodo**; se retiró el título en grande para no repetirlo con el campo que está justo debajo.
 - **Ancho completo:** el editor semanal usa el mismo ancho que el informe diario y la validación (sin `max-width` ni márgenes laterales propios); documento y panel lateral ocupan todo el espacio disponible.
 - **Controlador:** `InformeController::gestionarInformeSemanal()` devuelve `titulo_sugerido`, `proyecto`, `numero_semana`, `semanas`, `semanas_anterior` y `semanas_siguiente`; el proyecto sale de la asignación actual y, si no existe, del último informe.
 - **Guardado y versiones:** el guardado normal y la corrección no crean versiones; **Guardar versión** mantiene el modal y el snapshot manual. El título se persiste en cada guardado.
-- **Impresión:** `informeSemanalImprimir.php` no cambia; el título sigue al final junto a la firma.
+- **Impresión:** `informeSemanalImprimir.php` mantuvo el título al final hasta el 2026-11-17; con el nuevo orden el título pasa al inicio y los informes diarios reemplazan a las actividades sueltas.
 - **Estilos:** navegador responsive (4 columnas en escritorio, 2 en tablet, 1 en móvil) y contenedor ampliado a 1320 px.
 
 Verificación realizada:
 
 - **Guardado real:** un borrador temporal (informe 467) con título e introducción persistió `titulo_informe` y `informe_textos`, compuso `contenido_html` y no creó versiones, observaciones ni historial.
 - **Guardar versión:** creó la v1 `Manual`/`Autor` con snapshot que incluye título, HTML compuesto y textos; el estado siguió en `Borrador`.
-- **Título precargado:** un segundo borrador (informe 469) guardó el título sugerido sin editarlo; encabezado y campo conservaron `INFORME SEMANAL 46 - SUPERVISIÓN DE PROYECTO 01` y no se crearon versiones.
+- **Título precargado:** un segundo borrador (informe 469) guardó el título sugerido sin editarlo; encabezado y campo conservaron `INFORME SEMANAL 46 - SUPERVISIÓN DE PROYECTO 01` y no se crearon versiones. (Comportamiento reemplazado el 2026-11-17: el campo ya no se precarga.)
 - **Navegador:** las semanas 43 a 46 se mostraron con rango y estado; la activa resaltada; buscador y enlaces operativos.
 - **Layout:** el ancho del contenido coincide con el informe diario y la validación; a 1920 px → 1022 + 390 px en el mismo renglón, a 1400 px → 679 + 390 px y a 1280 px → 562 + 390 px; de 1100 px hacia abajo se apila sin desborde horizontal.
 - **Consola y sintaxis:** sin errores de consola; `php -l` sin errores.
 - **Limpieza:** se eliminaron los informes temporales 467 y 469, sus textos y sus versiones; el Admin quedó con 0 semanales y las 4 semanas volvieron a **Sin informe**.
+
+#### Orden definitivo de secciones del informe semanal (2026-11-17)
+
+Solicitud del usuario: cerrar el orden del informe semanal con **título, introducción, objetivos generales** (los objetivos específicos quedan solo para informes anteriores a la implementación), **informes diarios separados por día de la semana, conclusiones, recomendaciones** (colapsadas, el check habilita y expande) y **lecciones aprendidas** (solo para usuarios Practicante, también colapsadas con check). El editor de texto debe ser igual al del informe diario.
+
+Implementación realizada:
+
+- **Orden del documento:** `informeSemanal.php` quedó con las secciones TÍTULO → INTRODUCCIÓN → OBJETIVOS GENERALES → INFORMES DIARIOS DE LA SEMANA → CONCLUSIONES → RECOMENDACIONES → LECCIONES APRENDIDAS. El banner mantiene proyecto arriba y periodo debajo.
+- **Objetivos específicos:** solo se renderizan si el informe ya existía y tenía contenido o la marca guardada; los informes nuevos ya no los muestran y el controlador deja la sección vacía. Al guardar se conserva su bandera para no perder informes antiguos.
+- **Informes diarios por día:** la sección lee los diarios de la semana desde `InformeModel::obtenerInformesDiariosSemana()` y muestra `contenido_html` de cada diario dentro de una tarjeta con día, fecha y estado; si el HTML está vacío cae a las actividades legadas de `informe_detalles` y, si tampoco hay, indica que no hay contenido.
+- **Conclusiones fijas:** dejó de ser opcional. El controlador fuerza `incluir_conclusiones = 1` al guardar y `componerContenidoSemanal()` la coloca siempre después de los informes diarios.
+- **Recomendaciones colapsables:** el bloque inicia con la clase `.seccion-colapsada` y el check **Incluir en el informe** lo habilita y expande; al desmarcarlo vuelve a colapsar. Se usa `max-height: 0` en vez de `hidden` para que TinyMCE pueda medir el ancho al inicializar.
+- **Lecciones aprendidas por rol:** la sección solo se renderiza cuando `nombre_rol` es **Practicante**, también colapsada con check; para los demás roles no aparece, pero si el informe ya tenía lecciones se conservan mediante campos ocultos al guardar. La impresión también las omite para quien no es practicante.
+- **Editor unificado:** los editores del semanal usan la misma configuración que `_editorInformeDiario.php`: TinyMCE 7.9.3 en español, barra con formatos, listas, alineación, enlaces, tablas, imágenes y pantalla completa, y subida de imágenes a `informes/subirImagenEditor`.
+- **Impresión:** `informeSemanalImprimir.php` pasó al nuevo orden: título al inicio, introducción, objetivos generales, objetivos específicos solo si existían, informes diarios por día con su `contenido_html`, conclusiones siempre, recomendaciones y lecciones incluidas; la firma cierra el documento. El título queda sin numeración y la introducción abre la numeración romana.
+
+Verificación realizada:
+
+- **Orden renderizado:** Admin con un diario del martes 17/11/2026 mostró las seis secciones en el orden solicitado, la tarjeta **MARTES - 17/11/2026 · BORRADOR** y el HTML del diario embebido; sin objetivos específicos y sin lecciones para Admin.
+- **Colapsables:** recomendaciones inició en 85 px y el check la expandió a 479 px; al desmarcar volvió a colapsar. Se confirmó que los cuatro editores TinyMCE del semanal se inicializaron con 360 px de alto.
+- **Guardado Admin:** el borrador temporal 472 persistió introducción, objetivos generales, conclusiones y recomendaciones; `informe_textos` guardó `incluir_conclusiones = 1` forzado, `incluir_recomendaciones = 1`, `incluir_objetivos_especificos = 0` y `contenido_html` en el orden nuevo; no se crearon versiones. El informe se eliminó después.
+- **Practicante:** un usuario temporal con rol Practicante (id 38) vio **Lecciones aprendidas** colapsada, la expandió con el check y guardó el borrador 474 con `incluir_lecciones_aprendidas = 1`; la impresión incluyó la lección. El usuario y su informe se eliminaron al terminar.
+- **Impresión:** el informe temporal 473 imprimió el orden nuevo con el título al inicio y la firma al final; el esquema final deja el título sin numeración y numera desde I. Introducción. Se eliminó después.
+- **Responsive y consola:** sin desborde horizontal y sin errores de consola en las vistas probadas; `php -l` sin errores en la vista semanal y su impresión.
+
+#### Navegación por bloques de 4 semanas, título sugerido y estados vacíos del semanal (2026-11-17)
+
+Solicitud del usuario: agregar en el semanal un botón para ir al informe diario, similar al del diario para ir al semanal; al navegar a una semana anterior mantener visibles las 4 semanas de la ventana para no perder la última; mostrar semanas solo desde el inicio de labor del usuario (incluido un usuario nuevo); no listar semanas sin informes diarios; y al abrir una semana sin semanal mostrar un estado vacío con opción de crear solo si hubo diarios, o el mensaje de que no corresponde si no los hubo. Después: agrupar las semanas de 4 en 4 para que ningún bloque muestre solo 1 o 2, y dejar el título únicamente como sugerencia (el campo ya no se rellena automáticamente).
+
+Implementación realizada:
+
+- **Acceso al informe diario:** el panel lateral del semanal incorpora el botón **📝 Ir a informe diario** con el mismo estilo naranja que **🗓️ Ir a informe semanal** del diario. Apunta al último diario de la semana; en la semana actual sin diarios abre la fecha de hoy y, en semanas pasadas, el lunes de la semana.
+- **Bloques de 4 semanas con actividad:** `gestionarInformeSemanal()` acepta `fecha` y `ventana`. `InformeModel::obtenerSemanasConActividad()` devuelve los lunes con informe semanal o diario y se agrupan en bloques de 4; las semanas sin actividad no se listan, así cada bloque muestra 4 semanas con informes (la última página puede quedar con menos). Los tiles y el guardado arrastran `ventana`, y las flechas **‹ / ›** recorren los bloques de 4. **↺ Semana actual** aparece cuando la semana activa no es la actual.
+- **Inicio de actividad:** `InformeModel::obtenerPrimeraActividad()` devuelve el primer `fecha_informe` del usuario y la navegación no baja de la semana de ese lunes; un usuario nuevo queda anclado a su primera semana con actividad.
+- **Estados de cada semana:** cada semana del bloque se evalúa con `obtenerSemanalPorRango()` y `contarInformesDiariosSemana()`. Los estados son **Sin informe semanal** (hay diarios, falta el semanal), **Sin actividad** (semana abierta sin diarios) y el estado real del semanal cuando existe.
+- **Estado vacío con creación:** si la semana tiene diarios pero no semanal, el editor no se renderiza; en su lugar aparece **Esta semana aún no tiene informe semanal**, la lista de días con diario y el botón **➕ Crear informe semanal**, que crea el borrador con la ventana conservada.
+- **Estado sin diarios:** si la semana no tiene ningún diario se muestra **No corresponde generar un informe semanal**, con el enlace al informe diario y sin botón de creación.
+- **Validación en servidor:** `guardarSemanal()` rechaza la creación cuando `contarInformesDiariosSemana()` es 0 y redirige con el aviso; el editor semanal ya no se ofrece vacío y `es_editable` es `false` cuando no hay informe.
+- **Título sugerido, no autocompletado:** el campo de título inicia vacío y el texto `INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX` queda solo como `placeholder`; `guardarSemanal()` guarda únicamente lo que escriba el usuario y admite dejarlo vacío.
+- **Título impreso y versiones anteriores:** en `informeSemanalImprimir.php` el título va al inicio **sin numeración** y la introducción abre la numeración romana (I, II, …); si no hay título escrito, el bloque de título se omite y el documento empieza en I. Introducción. El historial no cambia: `versionesInforme.php` sigue mostrando el `titulo` y el `contenido_html` guardados en cada snapshot, por lo que los informes y versiones anteriores se consultan con su formato original.
+
+Verificación realizada:
+
+- **Bloques de 4 en 4:** con diarios de prueba en las semanas 43, 44 y 45 más las existentes 46 y 47, el primer bloque mostró **SEM 44, 45, 46 y 47**; **‹ 4 semanas anteriores** abrió el bloque **SEM 16, 17, 37 y 43**, y **4 semanas siguientes** regresó al primero. Al abrir la semana 45 desde su tile se conservó el bloque completo.
+- **Filtrado:** las semanas sin actividad (por ejemplo la 40) no aparecen en ningún bloque; la 44 sin diarios quedó como **Sin actividad** solo al abrirla directamente.
+- **Estados vacíos:** la semana 46 mostró **Esta semana aún no tiene informe semanal** con los días 09, 10 y 11/11 y el botón de creación; la semana 44 mostró **No corresponde generar un informe semanal** sin botón de creación.
+- **Creación y guardado:** el botón creó el semanal 477 de la semana 47 y el borrador 479 de la semana 45 con su diario embebido; ambos conservaron `ventana` en la URL tras guardar. El semanal 477 se editó y guardó su introducción sin errores.
+- **Título sugerido:** el semanal 486 se creó sin título; el campo quedó vacío con el placeholder `INFORME SEMANAL 46 - SUPERVISIÓN DE PROYECTO 01`, el guardado mantuvo `titulo_informe` vacío y la impresión omitió el bloque de título, comenzando en **I. Introducción**.
+- **Rechazo en servidor:** un POST de creación para la semana 45 sin diarios redirigió con el aviso **No hay informes diarios registrados en esta semana; no corresponde generar el informe semanal** y no abrió el editor.
+- **Botón al diario:** en la semana 47 apuntó al diario del 17/11; en una semana pasada con diario, al último diario registrado.
+- **Impresión y compatibilidad:** la vista previa mostró **TÍTULO DEL INFORME** sin número, **I. Introducción**, **II. Objetivos generales** y **III. Informes diarios de la semana**. El historial del semanal 433 renderizó sus tres versiones con el título y las secciones guardadas, sin errores.
+- **Limpieza y sintaxis:** se eliminaron el semanal 479, el diario 478, los usuarios temporales 39 (DNI `88888888`) y 40 (DNI `77777777`), el borrador 468 del Gerente General, los diarios de prueba 482–484 y el semanal 486; el Admin volvió a 0 semanales. `php -l` sin errores y consola sin errores.
+
+#### Correcciones revisadas, filtros de Mis Informes y lista de generados (2026-11-17)
+
+Solicitud del usuario: en Corregir Diarios y Corregir Semanales mostrar los informes que ya fueron revisados y necesitan corrección; en Mis Informes filtrar por tipo con Semanales por defecto y búsqueda por fecha; reemplazar Aprobar Justificaciones por la lista de informes generados con usuario, día o semana y motivo; y retirar Justificar Informe porque cada usuario ya genera su propio informe.
+
+Implementación realizada:
+
+- **Correcciones revisadas:** `InformeModel::obtenerDiariosFaltantesOCorrecion()` y `obtenerSemanalesFaltantesOCorrecion()` incluyen los estados **Observado** y **En Correccion**, los informes con `observaciones_abiertas > 0` y los diarios de una semana observada. Cada fila trae `categoria` (`correccion` o `faltante`), el número de observaciones abiertas, la última observación y `fecha_ultima_revision`; se ordenan primero las correcciones y luego los faltantes.
+- **Vistas de corrección:** `corregirInformeDiario.php` y `corregirInformeSemanal.php` separan **📝 Revisados que necesitan corrección** de **📅 Días/Semanas pendientes**. Las correcciones muestran el motivo, las observaciones abiertas y la última revisión; las semanas se presentan como rango lunes–domingo con su número ISO.
+- **Mis Informes:** `misInformes.php` agrega pestañas **Todos / Semanales / Diarios** (Semanales por defecto) y filtros **Desde / Hasta** con validación de formato. Los filtros se envían a `obtenerHistorial()` y se conservan en la paginación; el estado vacío distingue el tipo consultado.
+- **Informes generados:** la tarjeta **Aprobar Justificaciones** se reemplazó por **Informes Generados** (`views/informes/generados.php`), que lista los informes con `generado_sin_asistencia = 1`, origen **Sin Asistencia** o una justificación asociada. Muestra generado el, usuario y DNI, día o semana generada, motivo, quién generó, estado y enlace para verlo; admite filtros por tipo y rango de fechas. `InformeModel::obtenerInformesGenerados()` concentra la consulta y respeta el proyecto del Residente de Obra.
+- **Justificar Informe retirado:** se quitó la tarjeta de `gestionInformes.php`; la ruta antigua redirige al informe diario y `justificarInformeAprobar` redirige a `informes/generados` para no romper enlaces guardados. La tabla `justificaciones_informes` y sus datos históricos se conservan y alimentan la nueva lista.
+
+Verificación:
+
+- **Correcciones con datos reales:** el semanal 429 del usuario 18 apareció como **Revisado con observaciones** con 2 observaciones abiertas y su fecha de revisión; el diario 281 del usuario 13 apareció como **Devuelto para corrección**. El resto de semanas pendientes se mantuvo en su sección.
+- **Mis Informes:** el Admin (0 semanales) abrió Mis Informes en **Semanales** con el estado vacío correcto; **Diarios** mostró sus 9 informes y el rango 01–30/11/2026 filtró 4. Las pestañas y los filtros conservaron el tipo y las fechas.
+- **Generados:** la página mostró 18 registros con usuario, DNI, día/semana, motivo, generador, estado y enlace; el filtro **Semanales** devolvió las justificaciones semanales. Las rutas antiguas redirigieron a `informeDiario` y `generados`.
+- **Sintaxis:** `php -l` sin errores en modelo, vistas, tarjetas y redirecciones; consola sin errores.
+
+#### Paginación de generados, filtro semanal del historial y calendario mensual (2026-11-17)
+
+Solicitud del usuario: paginar **Informes Generados** como los demás listados; hacer que **Historial Maestro** se filtre por **Semanales** al entrar; y agregar la tarjeta **Calendario de informes** con vista mensual por estado (aprobado, observado, pendiente o sin informe cotejado con asistencia), con acceso a los diarios y semanales.
+
+Implementación realizada:
+
+- **Informes Generados paginado:** `obtenerInformesGenerados()` recibe `$limit`/`$offset`, `contarInformesGenerados()` calcula el total y `condicionesInformesGenerados()` comparte los filtros entre listado y conteo. La vista usa 20 registros por página, muestra “Mostrando X de Y” y conserva tipo y fechas en los enlaces de paginación; el Residente de Obra sigue restringido a su proyecto.
+- **Historial Maestro en Semanales:** cuando la URL no envía `tipo`, la vista usa **Semanal**; **Todos los tipos** sigue disponible enviando `tipo=` vacío. El resto de filtros y la paginación no cambian.
+- **Calendario mensual:** nueva vista `views/informes/calendarioInformes.php` con cuadrícula lunes–domingo, navegación mes anterior/siguiente y botón **Hoy**. Cada día se colorea como **Aprobado**, **Observado / en corrección**, **Pendiente** (borrador, enviado o en revisión), **Sin informe** (hubo asistencia), **Sin actividad** (sin asistencia ni informe) o **Aún no aplica** (fecha posterior a hoy, que todavía no se puede evaluar). Cada fila de semana muestra su número ISO, rango, estado del semanal y enlace para abrirlo o crearlo; las semanas futuras sin diarios también indican **Aún no aplica**.
+- **Enlaces del calendario:** los días abren `informeDiario&fecha=...` y las semanas abren `informeSemanal&fecha=...`; el texto del enlace cambia a **Ver diario**, **Corregir**, **Crear informe**, **Abrir semanal** o **Crear semanal** según el estado.
+- **Datos del calendario:** `InformeModel::obtenerDatosCalendario()` devuelve los diarios, semanales y asistencias del rango visible; `InformeController::obtenerCalendarioInformes()` expone la consulta. La vista calcula el rango lunes–domingo que cubre el mes completo y resume solo los días del mes.
+- **Tarjeta:** **Calendario de informes** se agregó a `gestionInformes.php` para todos los roles, con la imagen `reportesDeInformes.jpg`.
+
+Verificación:
+
+- **Generados:** la lista mostró “Mostrando 18 de 18 informes generados” sin paginación porque no supera los 20 registros; el conteo y los filtros responden al tipo y al rango de fechas, y una página fuera de rango se ajusta a la última disponible.
+- **Historial Maestro:** al entrar sin parámetros, el selector quedó en **Semanal** y las filas mostraron únicamente el distintivo **Semanal**; **Todos los tipos** continúa disponible.
+- **Calendario:** noviembre de 2026 se mostró como **Noviembre 2026** con resumen de 4 pendientes, 13 sin actividad y 13 aún no aplica para el Admin; los diarios 9, 10, 11 y 17 abrieron el editor y las semanas 46 y 47 ofrecieron **Crear semanal**. El enlace del semanal abrió la semana del 09/11 sin errores. Los días posteriores al 17/11 mostraron **Aún no aplica** y no se contaron como sin actividad.
+- **Sintaxis:** `php -l` sin errores en `InformeModel.php`, `InformeController.php`, `generados.php`, `historialInformes.php`, `calendarioInformes.php` y `gestionInformes.php`.
+
+#### Configuración .env y consolidado de migraciones (2026-11-17)
+
+Solicitud del usuario: corregir la conexión de `config/Database.php` y mover las credenciales a un archivo `.env`; corregir `aia_actualizacion.sql` para que incluya todas las migraciones.
+
+Implementación realizada:
+
+- **Cargador de entorno:** `config/Env.php` lee el archivo `.env` de la raíz sin depender de Composer. Admite comentarios, comillas, `export` y valores vacíos; las variables ya definidas en el sistema operativo tienen prioridad.
+- **Conexión:** `config/Database.php` toma `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` y `DB_CHARSET`. Mantiene compatibilidad con `AIA_DB_HOST`, `AIA_DB_PORT`, `AIA_DB_NAME`, `AIA_DB_USER` y `AIA_DB_PASS`. El DSN incluye puerto y `charset=utf8mb4`; el detalle del error se envía a `error_log` y al navegador solo se expone un mensaje genérico.
+- **Archivos de entorno:** `.env` contiene la configuración local (XAMPP/MariaDB, usuario `root`, contraseña vacía); `.env.example` sirve de plantilla, `.gitignore` excluye `.env` y sus variantes locales, y `.htaccess` bloquea el acceso web a `.env`.
+- **Consolidado SQL:** `aia_actualizacion.sql` conserva los bloques 001–014 y agrega al final la creación de `schema_migrations` con el checksum SHA-256 de cada migración. Así `migrations/migration.php --status` reconoce las 14 migraciones como aplicadas después de actualizar una base antigua. El encabezado documenta el comando de importación y los backfills posteriores.
+- **Documentación:** `README.md` y `migrations/README.md` explican el uso de `.env`, la compatibilidad con `AIA_DB_*` y el propósito del consolidado.
+
+Verificación:
+
+- **Conexión:** PHP CLI cargó `.env`, conectó con PDO a `aiaingen_appusers` y confirmó `DB_HOST=localhost`, usuario `root` y contraseña vacía. El calendario web y las consultas siguieron funcionando con la nueva conexión. La petición directa a `/.env` devolvió **403**.
+- **Consolidado:** se creó una base temporal a partir de un esquema anterior, se aplicó `aia_actualizacion.sql` sin errores y quedaron las 14 filas en `schema_migrations`, las tablas y vistas de revisión, y las columnas de las migraciones 001–014. `migration.php --status` mostró las 14 migraciones como **APLICADA** y `--dry-run --no-data` no encontró pendientes. La base temporal se eliminó al terminar.
+- **Sintaxis:** `php -l` sin errores en `config/Env.php` y `config/Database.php`; la página web cargó sin errores PHP ni de consola.
 
 ### P7 — Días sin asistencia y trazabilidad
 

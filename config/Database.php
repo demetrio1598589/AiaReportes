@@ -3,49 +3,79 @@ namespace Config;
 
 use PDO;
 use PDOException;
+use RuntimeException;
 
-class Database {
+require_once __DIR__ . '/Env.php';
 
-    private $host = 'localhost';
-    private $db_name = "aiaingen_appusers";
-    private $username = "root";
-    private $password = "";
+class Database
+{
+    private string $host;
+    private string $port;
+    private string $db_name;
+    private string $username;
+    private string $password;
+    private string $charset;
 
-    public $conn;
+    public ?PDO $conn = null;
 
-    /**
-     * Permite apuntar a otra base de datos (pruebas o ambientes alternos)
-     * mediante variables de entorno, sin cambiar los valores por defecto.
-     */
-    public function __construct() {
-        $this->host = getenv('AIA_DB_HOST') ?: $this->host;
-        $this->db_name = getenv('AIA_DB_NAME') ?: $this->db_name;
-        $this->username = getenv('AIA_DB_USER') ?: $this->username;
+    public function __construct()
+    {
+        Env::load(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
-        $password = getenv('AIA_DB_PASS');
-        if ($password !== false) {
-            $this->password = $password;
+        // Se admiten las variables DB_* y, por compatibilidad, las antiguas AIA_DB_*.
+        $this->host = Env::get('DB_HOST') ?? Env::get('AIA_DB_HOST') ?? 'localhost';
+
+        $port = Env::get('DB_PORT') ?? Env::get('AIA_DB_PORT') ?? '3306';
+        $this->port = ctype_digit($port) ? $port : '3306';
+
+        $this->db_name = Env::get('DB_DATABASE') ?? Env::get('AIA_DB_NAME') ?? '';
+        $this->username = Env::get('DB_USERNAME') ?? Env::get('AIA_DB_USER') ?? '';
+        $this->password = Env::get('DB_PASSWORD') ?? Env::get('AIA_DB_PASS') ?? '';
+
+        $charset = Env::get('DB_CHARSET', 'utf8mb4') ?? 'utf8mb4';
+        $this->charset = preg_match('/^[A-Za-z0-9_]+$/', $charset) ? $charset : 'utf8mb4';
+
+        if ($this->db_name === '') {
+            throw new RuntimeException('La variable DB_DATABASE no está definida en el archivo .env.');
+        }
+
+        if ($this->username === '') {
+            throw new RuntimeException('La variable DB_USERNAME no está definida en el archivo .env.');
         }
     }
 
-    public function getConnection() {
+    public function getConnection(): PDO
+    {
+        if ($this->conn instanceof PDO) {
+            return $this->conn;
+        }
 
-        $this->conn = null;
+        $dsn = sprintf(
+            'mysql:host=%s;port=%s;dbname=%s;charset=%s',
+            $this->host,
+            $this->port,
+            $this->db_name,
+            $this->charset
+        );
 
         try {
-
             $this->conn = new PDO(
-                "mysql:host=" . $this->host . ";dbname=" . $this->db_name,
+                $dsn,
                 $this->username,
-                $this->password
+                $this->password,
+                [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                ]
             );
+        } catch (PDOException $exception) {
+            // El detalle queda en el log; no se expone al navegador.
+            error_log('AiaReportes DB: ' . $exception->getMessage());
 
-            $this->conn->exec("SET NAMES utf8mb4");
-            $this->conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-
-        } catch(PDOException $exception) {
-
-            echo "Error de conexión: " . $exception->getMessage();
+            throw new RuntimeException(
+                'No se pudo conectar a la base de datos. Revise las credenciales del archivo .env.',
+                0,
+                $exception
+            );
         }
 
         return $this->conn;

@@ -1,0 +1,5 @@
+# Credenciales y configuración local
+.env
+.env.local
+.env.*.local
+!.env.example

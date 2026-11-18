@@ -19,25 +19,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $fecha_req = $_GET['fecha'] ?? null;
-$data = $controller->gestionarInformeSemanal($usuario['id_usuario'], $fecha_req);
+$ventana_req = $_GET['ventana'] ?? null;
+$data = $controller->gestionarInformeSemanal($usuario['id_usuario'], $fecha_req, $ventana_req);
 
 $informe = $data['informe'];
 $esEditable = $data['es_editable'];
-$tituloEfectivo = trim((string) ($data['titulo'] ?? '')) !== ''
-    ? (string) $data['titulo']
-    : (string) ($data['titulo_sugerido'] ?? 'INFORME SEMANAL');
+$esPracticante = strtolower((string) ($usuario['nombre_rol'] ?? ($_SESSION['user_role'] ?? ''))) === 'practicante';
+$tituloGuardado = trim((string) ($data['titulo'] ?? ''));
 
 // Formatear fechas para el título
 $fechaInicio = FechaHelper::formatoCortoConDia($data['rango']['inicio']);
 $fechaFin = FechaHelper::formatoCortoConDia($data['rango']['fin']);
 $semanasNav = $data['semanas'] ?? [];
+$lunesActualNav = date('Y-m-d', strtotime('monday this week', strtotime(date('Y-m-d'))));
+$tieneInforme = !empty($informe);
+$tieneDiarios = !empty($data['informes_diarios']);
+$fechaDiarioDestino = $data['rango']['inicio'];
+if ($tieneDiarios) {
+    $fechaDiarioDestino = $data['informes_diarios'][count($data['informes_diarios']) - 1]['fecha_informe'];
+} elseif ($data['rango']['inicio'] <= date('Y-m-d') && $data['rango']['fin'] >= date('Y-m-d')) {
+    $fechaDiarioDestino = date('Y-m-d');
+}
+$urlInformeDiario = BASE_PATH . 'index.php?uri=informes/informeDiario&fecha=' . urlencode($fechaDiarioDestino);
 
 // La navegación por semanas es una columna más del informe, por eso se prepara antes.
 ob_start();
 ?>
 <div class="semana-nav">
     <div class="semana-nav-header">
-        <h3><span>📅</span> Semanas del periodo de edición <small>(4 semanas · 30 días)</small></h3>
+        <h3><span>📅</span> Semanas con informes
+            <small>(<?= count($semanasNav) ?> <?= count($semanasNav) === 1 ? 'semana' : 'semanas' ?>)</small></h3>
         <form method="GET" class="semana-nav-buscar">
             <input type="hidden" name="uri" value="informes/informeSemanal">
             <label for="semana-nav-fecha">Buscar otra semana</label>
@@ -51,7 +62,7 @@ ob_start();
     <div class="semana-tiles">
         <?php foreach ($semanasNav as $semana): ?>
             <a class="semana-tile <?= htmlspecialchars($semana['clase']) ?> <?= $semana['actual'] ? 'activo' : '' ?>"
-                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($semana['inicio']) ?>"
+                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($semana['inicio']) ?>&ventana=<?= htmlspecialchars($data['ventana']) ?>"
                 title="Semana <?= (int) $semana['numero'] ?>: <?= htmlspecialchars($semana['estado']) ?>">
                 <span class="semana-etiqueta">Sem <?= (int) $semana['numero'] ?></span>
                 <span class="semana-rango"><?= htmlspecialchars($semana['rango']) ?></span>
@@ -61,11 +72,24 @@ ob_start();
     </div>
 
     <div class="semana-nav-links">
-        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['semanas_anterior']) ?>">
-            ‹ 4 semanas anteriores
-        </a>
+        <?php if (!empty($data['semanas_anterior'])): ?>
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['fecha_anterior']) ?>&ventana=<?= htmlspecialchars($data['semanas_anterior']) ?>">
+                ‹ 4 semanas anteriores
+            </a>
+        <?php else: ?>
+            <span>‹ 4 semanas anteriores</span>
+        <?php endif; ?>
+
+        <?php if ($data['rango']['inicio'] !== $lunesActualNav): ?>
+            <a class="semana-nav-hoy"
+                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= date('Y-m-d') ?>"
+                title="Volver a la semana actual">
+                ↺ Semana actual
+            </a>
+        <?php endif; ?>
+
         <?php if (!empty($data['semanas_siguiente'])): ?>
-            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['semanas_siguiente']) ?>">
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['fecha_siguiente']) ?>&ventana=<?= htmlspecialchars($data['semanas_siguiente']) ?>">
                 4 semanas siguientes ›
             </a>
         <?php else: ?>
@@ -351,6 +375,66 @@ $navSemanasHtml = ob_get_clean();
             color: #94a3b8;
         }
 
+        /* Secciones colapsables (recomendaciones y lecciones) */
+        .seccion-colapsable .section-title {
+            color: #64748b;
+        }
+
+        .seccion-colapsable.seccion-incluida .section-title {
+            color: var(--primary-blue);
+        }
+
+        .seccion-cuerpo {
+            overflow: hidden;
+        }
+
+        .seccion-colapsada .seccion-cuerpo {
+            max-height: 0;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .seccion-info {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #475569;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            padding: 5px 10px;
+            border-radius: 20px;
+            white-space: nowrap;
+        }
+
+        .dia-aviso {
+            background: #fff5f5;
+            border: 1px solid #feb2b2;
+            color: #c53030;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+        }
+
+        .dia-contenido {
+            padding: 20px;
+        }
+
+        .dia-vacio {
+            padding: 16px 20px;
+            color: #64748b;
+            font-size: 0.9rem;
+        }
+
+        .dia-estado {
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: #1d4ed8;
+            background: #dbeafe;
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+
         .titulo-final {
             font-size: 1.15rem;
             font-weight: 700;
@@ -612,6 +696,24 @@ $navSemanasHtml = ob_get_clean();
             color: #b45309;
         }
 
+        .semana-tile.por-generar {
+            background: #fffbeb;
+            border-color: #fde68a;
+        }
+
+        .semana-tile.por-generar .semana-estado {
+            color: #b45309;
+        }
+
+        .semana-tile.sin-actividad {
+            background: #f1f5f9;
+            border-color: #e2e8f0;
+        }
+
+        .semana-tile.sin-actividad .semana-estado {
+            color: #94a3b8;
+        }
+
         .semana-nav-links {
             display: flex;
             justify-content: space-between;
@@ -629,6 +731,10 @@ $navSemanasHtml = ob_get_clean();
             text-decoration: underline;
         }
 
+        .semana-nav-links a.semana-nav-hoy {
+            color: #047857;
+        }
+
         .semana-nav-links span {
             font-size: 0.8rem;
             color: #cbd5e1;
@@ -637,6 +743,80 @@ $navSemanasHtml = ob_get_clean();
         /* Título al inicio del informe */
         .titulo-informe-seccion .form-control {
             font-weight: 700;
+        }
+
+        /* Acceso al informe diario desde el panel lateral */
+        .btn-ir-diario {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: #fc7f00;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.92rem;
+            padding: 11px 16px;
+            border-radius: 8px;
+            text-decoration: none;
+            margin-top: 10px;
+            transition: background 0.15s;
+        }
+
+        .btn-ir-diario:hover {
+            background: #e67300;
+        }
+
+        /* Estado vacío: semana sin informe o sin actividad */
+        .estado-vacio {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 10px;
+            padding: 42px 28px;
+        }
+
+        .estado-vacio .estado-vacio-icono {
+            font-size: 2.4rem;
+            line-height: 1;
+        }
+
+        .estado-vacio h3 {
+            margin: 0;
+            font-size: 1.2rem;
+            color: var(--text-dark);
+        }
+
+        .estado-vacio p {
+            margin: 0;
+            max-width: 560px;
+            color: var(--text-muted);
+            line-height: 1.6;
+            font-size: 0.95rem;
+        }
+
+        .estado-vacio .btn-pill {
+            margin-top: 8px;
+        }
+
+        .estado-vacio-lista {
+            list-style: none;
+            padding: 0;
+            margin: 6px 0 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+        }
+
+        .estado-vacio-lista li {
+            font-size: 0.8rem;
+            font-weight: 700;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+            border-radius: 999px;
+            padding: 5px 12px;
         }
 
         @media (max-width: 1100px) {
@@ -699,9 +879,11 @@ $navSemanasHtml = ob_get_clean();
                     <div class="revision-nav"><?= $navSemanasHtml ?></div>
 
                     <div class="revision-main">
+                <?php if ($tieneInforme): ?>
                 <form action="" method="POST" id="mainForm">
                     <input type="hidden" name="id_informe" value="<?= $informe['id_informe'] ?? '' ?>">
-                    <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
+                    <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? $data['rango']['inicio']) ?>">
+                    <input type="hidden" name="ventana" value="<?= htmlspecialchars($data['ventana'] ?? '') ?>">
 
                     <div class="unified-card">
                         <div class="report-header-banner">
@@ -720,34 +902,38 @@ $navSemanasHtml = ob_get_clean();
                                 </div>
                                 <?php if ($esEditable): ?>
                                     <input type="text" name="titulo_informe" id="titulo_informe" class="form-control"
-                                        placeholder="INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX"
-                                        value="<?= htmlspecialchars($tituloEfectivo) ?>">
+                                        placeholder="<?= htmlspecialchars((string) ($data['titulo_sugerido'] ?? 'INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX')) ?>"
+                                        value="<?= htmlspecialchars($tituloGuardado) ?>">
+                                <?php elseif ($tituloGuardado !== ''): ?>
+                                    <div class="titulo-final"><?= htmlspecialchars($tituloGuardado) ?></div>
                                 <?php else: ?>
-                                    <div class="titulo-final"><?= htmlspecialchars($tituloEfectivo) ?></div>
+                                    <div class="titulo-final" style="color: #94a3b8; font-weight: 500;">Sin título definido</div>
                                 <?php endif; ?>
                             </div>
 
                             <?php
                             $secciones = $data['secciones'] ?? [];
                             $incluir = $data['incluir'] ?? [];
-                            $seccionesOpcionales = [
-                                'objetivos_especificos' => [
-                                    'titulo' => 'Objetivos específicos',
-                                    'ayuda' => 'Detalle los objetivos específicos que se propusieron para esta semana.',
-                                ],
-                                'conclusiones' => [
-                                    'titulo' => 'Conclusiones',
-                                    'ayuda' => 'Resuma los resultados y logros obtenidos durante la semana.',
-                                ],
-                                'recomendaciones' => [
-                                    'titulo' => 'Recomendaciones',
-                                    'ayuda' => 'Registre las recomendaciones que considere necesarias.',
-                                ],
-                                'lecciones_aprendidas' => [
-                                    'titulo' => 'Lecciones aprendidas',
-                                    'ayuda' => 'Anote las lecciones y aprendizajes obtenidos.',
-                                ],
-                            ];
+                            $informesDiarios = $data['informes_diarios'] ?? [];
+                            $actividadesPorFecha = [];
+                            foreach (($data['actividades'] ?? []) as $actividad) {
+                                $actividadesPorFecha[$actividad['fecha_informe']][] = $actividad;
+                            }
+
+                            // Los objetivos específicos solo se conservan en informes
+                            // anteriores a la implementación del nuevo orden.
+                            $objetivosEspecificosLegacy = trim((string) ($secciones['objetivos_especificos'] ?? '')) !== ''
+                                || (!empty($informe) && !empty($incluir['objetivos_especificos']));
+
+                            $conclusionesTexto = trim((string) ($secciones['conclusiones'] ?? ''));
+                            $mostrarConclusiones = $esEditable || $conclusionesTexto !== '' || !empty($incluir['conclusiones']);
+
+                            $incluirRecomendaciones = !empty($incluir['recomendaciones']);
+                            $textoRecomendaciones = trim((string) ($secciones['recomendaciones'] ?? ''));
+                            $mostrarRecomendaciones = $esEditable || $incluirRecomendaciones || $textoRecomendaciones !== '';
+
+                            $incluirLecciones = !empty($incluir['lecciones_aprendidas']);
+                            $textoLecciones = trim((string) ($secciones['lecciones_aprendidas'] ?? ''));
                             ?>
 
                             <!-- Introducción (siempre incluida) -->
@@ -780,91 +966,183 @@ $navSemanasHtml = ob_get_clean();
                                 <?php endif; ?>
                             </div>
 
-                            <!-- Secciones opcionales con check de inclusión -->
-                            <?php foreach ($seccionesOpcionales as $clave => $meta): ?>
-                                <?php
-                                $incluida = !empty($incluir[$clave]);
-                                if (!$esEditable && !$incluida) {
-                                    continue;
-                                }
-                                ?>
-                                <div class="section-container seccion-editor <?= $incluida ? '' : 'seccion-no-incluida' ?>"
-                                    data-seccion="<?= $clave ?>">
+                            <!-- Objetivos específicos: solo informes anteriores -->
+                            <?php if ($objetivosEspecificosLegacy): ?>
+                                <div class="section-container seccion-editor" data-seccion="objetivos_especificos">
                                     <div class="section-header">
-                                        <span class="section-title"><?= htmlspecialchars($meta['titulo']) ?></span>
+                                        <span class="section-title">Objetivos específicos</span>
+                                        <span class="seccion-fija">Sección anterior</span>
+                                    </div>
+                                    <p class="informe-editor-help">
+                                        Esta sección se conserva solo en informes anteriores a la implementación. Ya no se
+                                        solicita en los informes nuevos.
+                                    </p>
+                                    <?php if ($esEditable): ?>
+                                        <input type="hidden" name="incluir_objetivos_especificos"
+                                            value="<?= !empty($incluir['objetivos_especificos']) ? '1' : '' ?>">
+                                        <textarea class="section-editor" name="objetivos_especificos_html"
+                                            id="objetivos_especificos_html"
+                                            rows="6"><?= htmlspecialchars($secciones['objetivos_especificos'] ?? '') ?></textarea>
+                                    <?php else: ?>
+                                        <div class="informe-html"><?= $secciones['objetivos_especificos'] ?? '' ?></div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+
+                            <!-- Informes diarios de la semana, separados por día -->
+                            <div class="section-container seccion-informes-diarios">
+                                <div class="section-header">
+                                    <span class="section-title">Informes diarios de la semana</span>
+                                    <span class="seccion-info">
+                                        <?= count($informesDiarios) ?> día<?= count($informesDiarios) === 1 ? '' : 's' ?>
+                                    </span>
+                                </div>
+                                <p class="informe-editor-help">
+                                    Se cargan automáticamente desde sus informes diarios, separados por día de la semana.
+                                </p>
+
+                                <?php if (empty($informesDiarios)): ?>
+                                    <div class="dia-aviso">
+                                        <strong>Nota:</strong> No se han registrado informes diarios en esta semana. Complete
+                                        sus informes diarios para que aparezcan aquí.
+                                    </div>
+                                <?php else: ?>
+                                    <?php foreach ($informesDiarios as $diario): ?>
+                                        <?php
+                                        $fechaDiario = $diario['fecha_informe'];
+                                        $items = $actividadesPorFecha[$fechaDiario] ?? [];
+                                        $contenidoDiario = trim((string) ($diario['contenido_html'] ?? ''));
+                                        ?>
+                                        <div class="dia-card">
+                                            <div class="dia-card-header">
+                                                <span>
+                                                    <?= htmlspecialchars(FechaHelper::diaSemanaMayusculas($fechaDiario)) ?> -
+                                                    <?= htmlspecialchars(FechaHelper::fechaCorta($fechaDiario)) ?>
+                                                </span>
+                                                <span class="dia-estado">
+                                                    <?= htmlspecialchars((string) ($diario['estado_informe'] ?? 'Borrador')) ?>
+                                                </span>
+                                            </div>
+
+                                            <?php if ($contenidoDiario !== ''): ?>
+                                                <div class="dia-contenido informe-html"><?= $contenidoDiario ?></div>
+                                            <?php elseif (!empty($items)): ?>
+                                                <div class="actividades-grid">
+                                                    <?php $countAct = 1; foreach ($items as $it): ?>
+                                                        <div class="actividad-item">
+                                                            <h4><?= $countAct++ ?>. <?= htmlspecialchars($it['titulo_actividad']) ?></h4>
+                                                            <?php if (!empty($it['descripcion_es_html'])): ?>
+                                                                <div class="informe-html"><?= $it['descripcion_actividad'] ?></div>
+                                                            <?php else: ?>
+                                                                <p><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
+                                                            <?php endif; ?>
+                                                            <?php if (!empty($it['fotos'])): ?>
+                                                                <div class="fotos-strip">
+                                                                    <?php
+                                                                    $fotos_arr = explode(',', $it['fotos']);
+                                                                    foreach ($fotos_arr as $f):
+                                                                        $f = trim($f);
+                                                                        if (empty($f)) continue;
+                                                                        $r = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . $f;
+                                                                    ?>
+                                                                        <img src="<?= $r ?>" class="foto-thumb" onclick="openLightbox('<?= $r ?>')" loading="lazy">
+                                                                    <?php endforeach; ?>
+                                                                </div>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            <?php else: ?>
+                                                <div class="dia-vacio">Sin contenido registrado en este informe diario.</div>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </div>
+
+                            <!-- Conclusiones (siempre incluidas) -->
+                            <?php if ($mostrarConclusiones): ?>
+                                <div class="section-container seccion-editor" data-seccion="conclusiones">
+                                    <div class="section-header">
+                                        <span class="section-title">Conclusiones</span>
+                                        <span class="seccion-fija">Siempre incluida</span>
+                                    </div>
+                                    <p class="informe-editor-help">Resuma los resultados y logros obtenidos durante la semana.</p>
+                                    <?php if ($esEditable): ?>
+                                        <textarea class="section-editor" name="conclusiones_html" id="conclusiones_html"
+                                            rows="6"><?= htmlspecialchars($secciones['conclusiones'] ?? '') ?></textarea>
+                                    <?php else: ?>
+                                        <div class="informe-html"><?= $secciones['conclusiones'] ?? '' ?></div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+
+                            <!-- Recomendaciones (colapsada; el check habilita y expande) -->
+                            <?php if ($mostrarRecomendaciones): ?>
+                                <div class="section-container seccion-editor seccion-colapsable <?= ($esEditable && !$incluirRecomendaciones) ? 'seccion-colapsada' : '' ?> <?= $incluirRecomendaciones ? 'seccion-incluida' : '' ?>"
+                                    data-seccion="recomendaciones">
+                                    <div class="section-header">
+                                        <span class="section-title">Recomendaciones</span>
                                         <?php if ($esEditable): ?>
                                             <label class="seccion-check">
-                                                <input type="checkbox" name="incluir_<?= $clave ?>" value="1"
-                                                    <?= $incluida ? 'checked' : '' ?>>
+                                                <input type="checkbox" name="incluir_recomendaciones" value="1"
+                                                    <?= $incluirRecomendaciones ? 'checked' : '' ?>>
                                                 Incluir en el informe
                                             </label>
                                         <?php else: ?>
                                             <span class="seccion-fija">Incluida</span>
                                         <?php endif; ?>
                                     </div>
-                                    <p class="informe-editor-help"><?= htmlspecialchars($meta['ayuda']) ?></p>
-                                    <?php if ($esEditable): ?>
-                                        <textarea class="section-editor" name="<?= $clave ?>_html" id="<?= $clave ?>_html"
-                                            rows="6"><?= htmlspecialchars($secciones[$clave] ?? '') ?></textarea>
-                                    <?php else: ?>
-                                        <div class="informe-html"><?= $secciones[$clave] ?? '' ?></div>
-                                    <?php endif; ?>
+                                    <div class="seccion-cuerpo">
+                                        <p class="informe-editor-help">Registre las recomendaciones que considere necesarias.</p>
+                                        <?php if ($esEditable): ?>
+                                            <textarea class="section-editor" name="recomendaciones_html" id="recomendaciones_html"
+                                                rows="6"><?= htmlspecialchars($secciones['recomendaciones'] ?? '') ?></textarea>
+                                        <?php else: ?>
+                                            <div class="informe-html"><?= $secciones['recomendaciones'] ?? '' ?></div>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
-                            <?php endforeach; ?>
+                            <?php endif; ?>
 
-                            <!-- Actividades de referencia (se generan desde los informes diarios) -->
-                            <div class="section-container">
-                                <div class="section-header">
-                                    <span class="section-title">Actividades registradas en los informes diarios</span>
-                                </div>
-                                <p class="informe-editor-help" style="margin: 0 20px 12px;">
-                                    Esta sección se genera automáticamente desde los informes diarios y es solo de referencia.
-                                </p>
-                                <div class="content-area">
-                                    <?php if (empty($data['actividades'])): ?>
-                                        <div style="background: #fff5f5; border: 1px solid #feb2b2; color: #c53030; padding: 15px; border-radius: 8px; font-size: 0.9rem;">
-                                            <strong>Nota:</strong> No se han detectado actividades en los informes diarios de esta semana. 
-                                            Por favor, asegúrese de completar sus informes diarios para que aparezcan aquí.
+                            <!-- Lecciones aprendidas: solo practicantes -->
+                            <?php if ($esPracticante): ?>
+                                <?php $mostrarLecciones = $esEditable || $incluirLecciones || $textoLecciones !== ''; ?>
+                                <?php if ($mostrarLecciones): ?>
+                                    <div class="section-container seccion-editor seccion-colapsable <?= ($esEditable && !$incluirLecciones) ? 'seccion-colapsada' : '' ?> <?= $incluirLecciones ? 'seccion-incluida' : '' ?>"
+                                        data-seccion="lecciones_aprendidas">
+                                        <div class="section-header">
+                                            <span class="section-title">Lecciones aprendidas</span>
+                                            <?php if ($esEditable): ?>
+                                                <label class="seccion-check">
+                                                    <input type="checkbox" name="incluir_lecciones_aprendidas" value="1"
+                                                        <?= $incluirLecciones ? 'checked' : '' ?>>
+                                                    Incluir en el informe
+                                                </label>
+                                            <?php else: ?>
+                                                <span class="seccion-fija">Incluida</span>
+                                            <?php endif; ?>
                                         </div>
-                                    <?php else:
-                                        $grouped = [];
-                                        foreach ($data['actividades'] as $a) { $grouped[$a['fecha_informe']][] = $a; }
-                                        
-                                        foreach ($grouped as $fecha => $items):
-                                            $nombre_dia = FechaHelper::diaSemanaMayusculas($fecha);
-                                        ?>
-                                        <div class="dia-card">
-                                            <div class="dia-card-header">
-                                                <span><?= htmlspecialchars($nombre_dia) ?> - <?= htmlspecialchars(FechaHelper::fechaCorta($fecha)) ?></span>
-                                            </div>
-                                            <div class="actividades-grid">
-                                                <?php $countAct = 1; foreach ($items as $it): ?>
-                                                <div class="actividad-item">
-                                                    <h4><?= $countAct++ ?>. <?= htmlspecialchars($it['titulo_actividad']) ?></h4>
-                                                    <?php if (!empty($it['descripcion_es_html'])): ?>
-                                                        <div class="informe-html"><?= $it['descripcion_actividad'] ?></div>
-                                                    <?php else: ?>
-                                                        <p><?= nl2br(htmlspecialchars($it['descripcion_actividad'])) ?></p>
-                                                    <?php endif; ?>
-                                                    <?php if (!empty($it['fotos'])): ?>
-                                                        <div class="fotos-strip">
-                                                            <?php 
-                                                            $fotos_arr = explode(',', $it['fotos']); 
-                                                            foreach ($fotos_arr as $f): 
-                                                                $f = trim($f); if(empty($f)) continue;
-                                                                $r = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . $f;
-                                                            ?>
-                                                                <img src="<?= $r ?>" class="foto-thumb" onclick="openLightbox('<?= $r ?>')" loading="lazy">
-                                                            <?php endforeach; ?>
-                                                        </div>
-                                                    <?php endif; ?>
-                                                </div>
-                                                <?php endforeach; ?>
-                                            </div>
+                                        <div class="seccion-cuerpo">
+                                            <p class="informe-editor-help">Anote las lecciones y aprendizajes obtenidos.</p>
+                                            <?php if ($esEditable): ?>
+                                                <textarea class="section-editor" name="lecciones_aprendidas_html"
+                                                    id="lecciones_aprendidas_html"
+                                                    rows="6"><?= htmlspecialchars($secciones['lecciones_aprendidas'] ?? '') ?></textarea>
+                                            <?php else: ?>
+                                                <div class="informe-html"><?= $secciones['lecciones_aprendidas'] ?? '' ?></div>
+                                            <?php endif; ?>
                                         </div>
-                                        <?php endforeach; endif; ?>
-                                </div>
-                            </div>
+                                    </div>
+                                <?php endif; ?>
+                            <?php elseif ($esEditable && $textoLecciones !== ''): ?>
+                                <!-- Un usuario que no es practicante no edita lecciones: se conservan si ya existían. -->
+                                <input type="hidden" name="lecciones_aprendidas_html"
+                                    value="<?= htmlspecialchars($secciones['lecciones_aprendidas'] ?? '') ?>">
+                                <?php if ($incluirLecciones): ?>
+                                    <input type="hidden" name="incluir_lecciones_aprendidas" value="1">
+                                <?php endif; ?>
+                            <?php endif; ?>
 
                         </div> <!-- End form-body -->
 
@@ -904,6 +1182,58 @@ $navSemanasHtml = ob_get_clean();
                         </div>
                     </div> <!-- End unified-card -->
                 </form>
+                <?php else: ?>
+                    <div class="unified-card">
+                        <div class="report-header-banner">
+                            <?php if (!empty($data['proyecto']['nombre'])): ?>
+                                <div class="banner-proyecto">Proyecto: <?= htmlspecialchars($data['proyecto']['nombre']) ?></div>
+                            <?php endif; ?>
+                            <div class="period">Periodo: <?= $fechaInicio ?> al <?= $fechaFin ?></div>
+                        </div>
+
+                        <div class="form-body">
+                            <?php if (!empty($data['puede_crear'])): ?>
+                                <div class="estado-vacio">
+                                    <span class="estado-vacio-icono">🗓️</span>
+                                    <h3>Esta semana aún no tiene informe semanal</h3>
+                                    <p>
+                                        Se encontraron <?= count($data['informes_diarios']) ?>
+                                        informe<?= count($data['informes_diarios']) === 1 ? '' : 's' ?> diario<?= count($data['informes_diarios']) === 1 ? '' : 's' ?>
+                                        en esta semana. Crea el informe semanal para consolidarlos; luego podrás completar
+                                        la introducción, los objetivos, las conclusiones y las demás secciones.
+                                    </p>
+                                    <ul class="estado-vacio-lista">
+                                        <?php foreach ($data['informes_diarios'] as $diario): ?>
+                                            <li><?= htmlspecialchars(FechaHelper::diaSemanaMayusculas($diario['fecha_informe'])) ?>
+                                                <?= htmlspecialchars(FechaHelper::fechaCorta($diario['fecha_informe'])) ?></li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                    <form action="" method="POST">
+                                        <input type="hidden" name="id_informe" value="">
+                                        <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($data['rango']['inicio']) ?>">
+                                        <input type="hidden" name="ventana" value="<?= htmlspecialchars($data['ventana'] ?? '') ?>">
+                                        <input type="hidden" name="estado" value="Borrador">
+                                        <button type="submit" name="accion" value="crear" class="btn-pill btn-primary">
+                                            ➕ Crear informe semanal
+                                        </button>
+                                    </form>
+                                </div>
+                            <?php else: ?>
+                                <div class="estado-vacio">
+                                    <span class="estado-vacio-icono">ℹ️</span>
+                                    <h3>No corresponde generar un informe semanal</h3>
+                                    <p>
+                                        No hay informes diarios registrados en esta semana. El informe semanal se arma a
+                                        partir de los informes diarios, así que primero registra tu trabajo del día.
+                                    </p>
+                                    <a href="<?= $urlInformeDiario ?>" class="btn-pill btn-primary" style="text-decoration: none;">
+                                        📝 Ir a informe diario
+                                    </a>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <?php if (isset($_GET['version_ok'])): ?>
                     <div class="aia-alert aia-alert-success" style="margin-top:16px;">
@@ -919,31 +1249,40 @@ $navSemanasHtml = ob_get_clean();
                     </div> <!-- .revision-main -->
 
                     <aside class="revision-side">
-                        <div class="estado-panel">
-                            <span class="estado-panel-titulo">Estado del informe</span>
-                            <span class="estado-panel-valor">
-                                <?= htmlspecialchars(strtoupper((string) ($data['informe']['estado_informe'] ?? 'Borrador'))) ?>
-                            </span>
+                        <div class="estado-bloque">
+                            <div class="estado-panel">
+                                <span class="estado-panel-titulo">Estado del informe</span>
+                                <span class="estado-panel-valor">
+                                    <?= htmlspecialchars(strtoupper((string) ($data['informe']['estado_informe'] ?? 'Sin informe'))) ?>
+                                </span>
+                            </div>
+
+                            <a class="btn-ir-diario" href="<?= $urlInformeDiario ?>"
+                                title="Abrir el informe diario de esta semana">
+                                📝 Ir a informe diario
+                            </a>
                         </div>
 
-                        <?php
-                        $idInforme = (int) ($data['informe']['id_informe'] ?? 0);
-                        $observaciones = $data['observaciones'] ?? [];
-                        $obsResumen = $data['obs_resumen'] ?? [];
-                        $modoPanel = 'redactor';
-                        $estadoInforme = $data['informe']['estado_informe'] ?? 'Borrador';
-                        $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
-                        $puedeGestionar = false;
-                        $destino = 'semanal';
-                        $fechaDestino = $data['rango']['inicio'] ?? date('Y-m-d');
-                        require __DIR__ . '/_observacionesInforme.php';
-                        ?>
+                        <?php if ($tieneInforme): ?>
+                            <?php
+                            $idInforme = (int) ($data['informe']['id_informe'] ?? 0);
+                            $observaciones = $data['observaciones'] ?? [];
+                            $obsResumen = $data['obs_resumen'] ?? [];
+                            $modoPanel = 'redactor';
+                            $estadoInforme = $data['informe']['estado_informe'] ?? 'Borrador';
+                            $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
+                            $puedeGestionar = false;
+                            $destino = 'semanal';
+                            $fechaDestino = $data['rango']['inicio'] ?? date('Y-m-d');
+                            require __DIR__ . '/_observacionesInforme.php';
+                            ?>
 
-                        <?php
-                        $versiones = $data['versiones'] ?? [];
-                        $versionActual = $data['version_actual'] ?? 1;
-                        require __DIR__ . '/_versionesInforme.php';
-                        ?>
+                            <?php
+                            $versiones = $data['versiones'] ?? [];
+                            $versionActual = $data['version_actual'] ?? 1;
+                            require __DIR__ . '/_versionesInforme.php';
+                            ?>
+                        <?php endif; ?>
                     </aside> <!-- .revision-side -->
                 </div> <!-- .revision-layout -->
             </div>
@@ -1016,20 +1355,29 @@ $navSemanasHtml = ob_get_clean();
         <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/vendor/tinymce/tinymce.min.js"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
+                const TINYMCE_ES = '<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/vendor/tinymce/langs/es.js';
+                const URL_SUBIDA = '<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>index.php?uri=informes/subirImagenEditor';
+
                 if (window.tinymce) {
                     tinymce.init({
                         selector: 'textarea.section-editor',
                         license_key: 'gpl',
-                        height: 320,
+                        language: 'es',
+                        language_url: TINYMCE_ES,
+                        height: 360,
+                        min_height: 260,
                         menubar: false,
                         toolbar_mode: 'sliding',
                         branding: false,
                         promotion: false,
                         plugins: 'lists link table image code fullscreen autolink',
                         toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | alignleft aligncenter alignright | link table image | removeformat code fullscreen',
-                        block_formats: 'Párrafo=p; Título 2=h2; Título 3=h3; Título 4=h4',
-                        content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.6; } h2 { color: #111827; margin: 18px 0 8px; } ul { padding-left: 22px; } table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #cbd5e1; padding: 6px; } img { max-width: 100%; height: auto; }',
-                        paste_data_images: false,
+                        block_formats: 'Párrafo=p; Título 3=h3; Título 4=h4',
+                        content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.65; } h3 { margin-top: 1.3em; } table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #cbd5e1; padding: 6px; } img { max-width: 100%; height: auto; border-radius: 6px; } figure { margin: 14px 0; } figcaption { color: #64748b; font-size: 0.9em; }',
+                        paste_data_images: true,
+                        automatic_uploads: true,
+                        images_upload_url: URL_SUBIDA,
+                        images_upload_credentials: true,
                         convert_urls: false,
                         setup: function (editor) {
                             editor.on('change', function () {
@@ -1042,9 +1390,10 @@ $navSemanasHtml = ob_get_clean();
                 document.querySelectorAll('.seccion-check input[type="checkbox"]').forEach(function (chk) {
                     chk.addEventListener('change', function () {
                         const contenedor = chk.closest('.seccion-editor');
-                        if (contenedor) {
-                            contenedor.classList.toggle('seccion-no-incluida', !chk.checked);
-                        }
+                        if (!contenedor) return;
+                        contenedor.classList.toggle('seccion-no-incluida', !chk.checked);
+                        contenedor.classList.toggle('seccion-incluida', chk.checked);
+                        contenedor.classList.toggle('seccion-colapsada', !chk.checked);
                     });
                 });
 

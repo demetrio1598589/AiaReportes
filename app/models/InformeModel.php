@@ -467,70 +467,266 @@ class InformeModel
 
     // --- CORRECCIONES ---
 
+    /**
+     * Informes diarios que requieren trabajo del autor.
+     *
+     * Incluye dos grupos:
+     * - correccion: informes revisados por un revisor (Observado) o devueltos
+     *   (En Correccion), además de los diarios de una semana observada.
+     * - faltante: días con asistencia y sin informe diario.
+     */
     public function obtenerDiariosFaltantesOCorrecion($usuario_id)
     {
         $sql = "
-            SELECT a.fecha as fecha_target, 'Faltante' as motivo, a.id_proyecto, a.id_asistencia, NULL as id_informe, 'Falta Crear' as estado, 'Diario' as tipo
-            FROM asistencias a
-            LEFT JOIN informes i ON a.fecha = i.fecha_informe AND i.id_usuario = a.id_usuario AND i.tipo_informe = 'Diario'
-            WHERE a.id_usuario = :id AND i.id_informe IS NULL
-
-            UNION
-
-            SELECT i.fecha_informe as fecha_target, 'En Corrección' as motivo, i.id_proyecto, i.id_asistencia, i.id_informe, i.estado_informe as estado, 'Diario' as tipo
+            SELECT i.fecha_informe AS fecha_target,
+                   CASE
+                       WHEN i.estado_informe = 'Observado' THEN 'Revisado con observaciones'
+                       WHEN i.estado_informe = 'En Correccion' THEN 'Devuelto para corrección'
+                       ELSE 'Semanal observado'
+                   END AS motivo,
+                   i.id_proyecto, i.id_asistencia, i.id_informe,
+                   i.estado_informe AS estado, 'Diario' AS tipo,
+                   GREATEST(
+                       (SELECT COUNT(*) FROM informe_observaciones o
+                         WHERE o.id_informe = i.id_informe
+                           AND o.estado_observacion IN ('Pendiente', 'En Proceso')),
+                       COALESCE(sem.observaciones_abiertas, 0)
+                   ) AS observaciones_abiertas,
+                   COALESCE(
+                       (SELECT o.observacion FROM informe_observaciones o
+                         WHERE o.id_informe = i.id_informe
+                           AND o.estado_observacion IN ('Pendiente', 'En Proceso')
+                         ORDER BY o.id_observacion DESC LIMIT 1),
+                       (SELECT o.observacion FROM informe_observaciones o
+                         WHERE o.id_informe = sem.id_informe
+                           AND o.estado_observacion IN ('Pendiente', 'En Proceso')
+                         ORDER BY o.id_observacion DESC LIMIT 1)
+                   ) AS ultima_observacion,
+                   COALESCE(i.fecha_ultima_revision, sem.fecha_ultima_revision) AS fecha_revision,
+                   'correccion' AS categoria
             FROM informes i
-            WHERE i.id_usuario = :id AND i.tipo_informe = 'Diario' AND i.estado_informe = 'En Correccion'
-            
-            UNION
+            LEFT JOIN informes sem ON sem.id_informe = (
+                SELECT MAX(s.id_informe) FROM informes s
+                WHERE s.id_usuario = i.id_usuario
+                  AND s.tipo_informe = 'Semanal'
+                  AND YEARWEEK(s.fecha_informe, 1) = YEARWEEK(i.fecha_informe, 1)
+            )
+            WHERE i.id_usuario = :id
+              AND i.tipo_informe = 'Diario'
+              AND (
+                  i.estado_informe IN ('En Correccion', 'Observado')
+                  OR i.observaciones_abiertas > 0
+                  OR (sem.id_informe IS NOT NULL
+                      AND (sem.estado_informe IN ('En Correccion', 'Observado')
+                           OR sem.observaciones_abiertas > 0))
+              )
 
-            SELECT i_diario.fecha_informe as fecha_target, 'Semanal Rechazado' as motivo, i_diario.id_proyecto, i_diario.id_asistencia, i_diario.id_informe, i_diario.estado_informe as estado, 'Diario' as tipo
-            FROM informes i_sem
-            JOIN informes i_diario ON i_diario.id_usuario = i_sem.id_usuario 
-                  AND i_diario.tipo_informe = 'Diario' 
-                  AND YEARWEEK(i_diario.fecha_informe, 1) = YEARWEEK(i_sem.fecha_informe, 1)
-            WHERE i_sem.id_usuario = :id AND i_sem.tipo_informe = 'Semanal' AND i_sem.estado_informe = 'En Correccion'
+            UNION ALL
 
-            ORDER BY fecha_target DESC
+            SELECT a.fecha AS fecha_target, 'Faltante' AS motivo, a.id_proyecto, a.id_asistencia,
+                   NULL AS id_informe, 'Falta Crear' AS estado, 'Diario' AS tipo,
+                   0 AS observaciones_abiertas, NULL AS ultima_observacion,
+                   NULL AS fecha_revision, 'faltante' AS categoria
+            FROM asistencias a
+            LEFT JOIN informes i ON a.fecha = i.fecha_informe
+                  AND i.id_usuario = a.id_usuario AND i.tipo_informe = 'Diario'
+            WHERE a.id_usuario = :id AND i.id_informe IS NULL
         ";
         $stmt = $this->conn->prepare($sql);
         $stmt->execute(['id' => $usuario_id]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return $this->ordenarCorrecciones($filas);
     }
 
     public function obtenerSemanalesFaltantesOCorrecion($usuario_id)
     {
         $sql = "
-            SELECT i.fecha_informe as fecha_target, 'En Corrección' as motivo, i.id_informe, i.estado_informe as estado, 'Semanal' as tipo
+            SELECT i.fecha_informe AS fecha_target,
+                   CASE
+                       WHEN i.estado_informe = 'Observado' THEN 'Revisado con observaciones'
+                       WHEN i.estado_informe = 'En Correccion' THEN 'Devuelto para corrección'
+                       ELSE 'Requiere corrección'
+                   END AS motivo,
+                   i.id_informe, i.estado_informe AS estado, 'Semanal' AS tipo,
+                   GREATEST(i.observaciones_abiertas, (
+                       SELECT COUNT(*) FROM informe_observaciones o
+                        WHERE o.id_informe = i.id_informe
+                          AND o.estado_observacion IN ('Pendiente', 'En Proceso')
+                   )) AS observaciones_abiertas,
+                   (SELECT o.observacion FROM informe_observaciones o
+                     WHERE o.id_informe = i.id_informe
+                       AND o.estado_observacion IN ('Pendiente', 'En Proceso')
+                     ORDER BY o.id_observacion DESC LIMIT 1) AS ultima_observacion,
+                   i.fecha_ultima_revision AS fecha_revision,
+                   'correccion' AS categoria
             FROM informes i
-            WHERE i.id_usuario = :id AND i.tipo_informe = 'Semanal' AND i.estado_informe = 'En Correccion'
-            ORDER BY fecha_target DESC
-        ";
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute(['id' => $usuario_id]);
-        $enCorreccion = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            WHERE i.id_usuario = :id
+              AND i.tipo_informe = 'Semanal'
+              AND (i.estado_informe IN ('En Correccion', 'Observado') OR i.observaciones_abiertas > 0)
 
-        $sqlFaltantes = "
-            SELECT DISTINCT DATE_ADD(i_dia.fecha_informe, INTERVAL (6 - WEEKDAY(i_dia.fecha_informe)) DAY) as fecha_target, 
-                   'Faltante' as motivo, NULL as id_informe, 'Falta Crear' as estado, 'Semanal' as tipo
+            UNION ALL
+
+            SELECT DISTINCT DATE_ADD(i_dia.fecha_informe, INTERVAL (6 - WEEKDAY(i_dia.fecha_informe)) DAY) AS fecha_target,
+                   'Faltante' AS motivo, NULL AS id_informe, 'Falta Crear' AS estado, 'Semanal' AS tipo,
+                   0 AS observaciones_abiertas, NULL AS ultima_observacion,
+                   NULL AS fecha_revision, 'faltante' AS categoria
             FROM informes i_dia
-            LEFT JOIN informes i_sem ON i_sem.id_usuario = i_dia.id_usuario 
-                  AND i_sem.tipo_informe = 'Semanal' 
+            LEFT JOIN informes i_sem ON i_sem.id_usuario = i_dia.id_usuario
+                  AND i_sem.tipo_informe = 'Semanal'
                   AND YEARWEEK(i_sem.fecha_informe, 1) = YEARWEEK(i_dia.fecha_informe, 1)
-            WHERE i_dia.id_usuario = :id 
+            WHERE i_dia.id_usuario = :id
                   AND i_dia.tipo_informe = 'Diario'
                   AND i_sem.id_informe IS NULL
                   AND YEARWEEK(i_dia.fecha_informe, 1) < YEARWEEK(CURDATE(), 1)
-            ORDER BY fecha_target DESC
         ";
-        $stmt2 = $this->conn->prepare($sqlFaltantes);
-        $stmt2->execute(['id' => $usuario_id]);
-        $faltantes = $stmt2->fetchAll(PDO::FETCH_ASSOC);
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id' => $usuario_id]);
 
-        $resultado = array_merge($enCorreccion, $faltantes);
-        usort($resultado, function ($a, $b) {
-            return strtotime($b['fecha_target']) - strtotime($a['fecha_target']);
+        return $this->ordenarCorrecciones($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Ordena las correcciones: primero lo revisado que requiere corrección y
+     * luego los faltantes, ambos de la fecha más reciente a la más antigua.
+     */
+    private function ordenarCorrecciones(array $filas): array
+    {
+        usort($filas, static function ($a, $b) {
+            $categoriaA = ($a['categoria'] ?? '') === 'correccion' ? 0 : 1;
+            $categoriaB = ($b['categoria'] ?? '') === 'correccion' ? 0 : 1;
+
+            if ($categoriaA !== $categoriaB) {
+                return $categoriaA <=> $categoriaB;
+            }
+
+            return strtotime((string) $b['fecha_target']) - strtotime((string) $a['fecha_target']);
         });
-        return $resultado;
+
+        return $filas;
+    }
+
+    /**
+     * Informes generados por el sistema para otro usuario o a partir de una
+     * justificación: quién los generó, para qué día/semana y con qué motivo.
+     */
+    public function obtenerInformesGenerados($proyectoId = null, $filtros = [], $limit = 20, $offset = 0)
+    {
+        $sql = "SELECT i.id_informe, i.id_usuario, i.tipo_informe, i.fecha_informe,
+                       i.estado_informe, i.origen_informe, i.generado_sin_asistencia,
+                       i.motivo_generacion, i.fecha_generacion, i.id_proyecto,
+                       p.nombre_proyecto,
+                       CONCAT_WS(' ', u.nombres, u.apellidos) AS autor, u.dni,
+                       CONCAT_WS(' ', g.nombres, g.apellidos) AS generador,
+                       ji.motivo AS motivo_justificacion,
+                       ji.estado_aprobacion, ji.fecha_solicitud
+                FROM informes i
+                JOIN usuarios u ON u.id_usuario = i.id_usuario
+                LEFT JOIN usuarios g ON g.id_usuario = i.id_usuario_generador
+                LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
+                LEFT JOIN justificaciones_informes ji ON ji.id_informe = i.id_informe";
+
+        $params = [];
+        $sql .= $this->condicionesInformesGenerados($proyectoId, $filtros, $params);
+        $sql .= " ORDER BY COALESCE(i.fecha_generacion, ji.fecha_solicitud, i.fecha_informe) DESC
+                  LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function contarInformesGenerados($proyectoId = null, $filtros = [])
+    {
+        $sql = "SELECT COUNT(DISTINCT i.id_informe)
+                FROM informes i
+                LEFT JOIN justificaciones_informes ji ON ji.id_informe = i.id_informe";
+
+        $params = [];
+        $sql .= $this->condicionesInformesGenerados($proyectoId, $filtros, $params);
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Condiciones compartidas por el listado y el conteo de informes generados.
+     */
+    private function condicionesInformesGenerados($proyectoId, array $filtros, array &$params): string
+    {
+        $sql = " WHERE (i.generado_sin_asistencia = 1
+                        OR i.origen_informe = 'Sin Asistencia'
+                        OR ji.id_justificacion IS NOT NULL)";
+
+        if ($proyectoId) {
+            $sql .= " AND i.id_proyecto = :id_proyecto";
+            $params['id_proyecto'] = (int) $proyectoId;
+        }
+
+        if (!empty($filtros['tipo_informe'])) {
+            $sql .= " AND i.tipo_informe = :tipo_informe";
+            $params['tipo_informe'] = $filtros['tipo_informe'];
+        }
+
+        if (!empty($filtros['fecha_desde'])) {
+            $sql .= " AND i.fecha_informe >= :fecha_desde";
+            $params['fecha_desde'] = $filtros['fecha_desde'];
+        }
+
+        if (!empty($filtros['fecha_hasta'])) {
+            $sql .= " AND i.fecha_informe <= :fecha_hasta";
+            $params['fecha_hasta'] = $filtros['fecha_hasta'];
+        }
+
+        return $sql;
+    }
+
+    /**
+     * Datos del calendario mensual de un usuario: informes diarios,
+     * semanales y asistencias del rango consultado.
+     *
+     * @return array{diarios:array<int,array<string,mixed>>,semanales:array<int,array<string,mixed>>,asistencias:array<int,string>}
+     */
+    public function obtenerDatosCalendario($usuario_id, $desde, $hasta): array
+    {
+        $sqlDiarios = "SELECT id_informe, fecha_informe, estado_informe, titulo_informe,
+                              origen_informe, observaciones_abiertas
+                       FROM informes
+                       WHERE id_usuario = :id AND tipo_informe = 'Diario'
+                         AND fecha_informe BETWEEN :desde AND :hasta
+                       ORDER BY fecha_informe";
+        $stmt = $this->conn->prepare($sqlDiarios);
+        $stmt->execute(['id' => $usuario_id, 'desde' => $desde, 'hasta' => $hasta]);
+        $diarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $sqlSemanales = "SELECT id_informe, fecha_informe, estado_informe, titulo_informe,
+                                observaciones_abiertas
+                         FROM informes
+                         WHERE id_usuario = :id AND tipo_informe = 'Semanal'
+                           AND fecha_informe BETWEEN :desde AND :hasta
+                         ORDER BY fecha_informe";
+        $stmt = $this->conn->prepare($sqlSemanales);
+        $stmt->execute(['id' => $usuario_id, 'desde' => $desde, 'hasta' => $hasta]);
+        $semanales = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $sqlAsistencias = "SELECT fecha
+                           FROM asistencias
+                           WHERE id_usuario = :id AND fecha BETWEEN :desde AND :hasta
+                           ORDER BY fecha";
+        $stmt = $this->conn->prepare($sqlAsistencias);
+        $stmt->execute(['id' => $usuario_id, 'desde' => $desde, 'hasta' => $hasta]);
+        $asistencias = array_map(static function ($fila) {
+            return (string) $fila['fecha'];
+        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+        return [
+            'diarios' => $diarios,
+            'semanales' => $semanales,
+            'asistencias' => $asistencias,
+        ];
     }
 
     public function obtenerHistorial($filtros = [], $limit = 20, $offset = 0)
@@ -793,6 +989,50 @@ class InformeModel
         $stmt = $this->conn->prepare($sql);
         $stmt->execute([$usuario_id, $lunes, $domingo]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Cantidad de informes diarios registrados en una semana.
+     */
+    public function contarInformesDiariosSemana($usuario_id, $lunes, $domingo)
+    {
+        $sql = "SELECT COUNT(*) FROM informes
+                WHERE id_usuario = ? AND tipo_informe = 'Diario'
+                AND fecha_informe BETWEEN ? AND ?";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$usuario_id, $lunes, $domingo]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Fecha del primer informe (diario o semanal) del usuario.
+     * Sirve para mostrar las semanas solo desde el inicio de su actividad.
+     */
+    public function obtenerPrimeraActividad($usuario_id)
+    {
+        $sql = "SELECT MIN(fecha_informe) FROM informes WHERE id_usuario = ?";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$usuario_id]);
+        $fecha = $stmt->fetchColumn();
+        return $fecha ?: null;
+    }
+
+    /**
+     * Lunes de las semanas que tienen actividad (informe semanal o algún diario).
+     * Se devuelven de la más reciente a la más antigua.
+     */
+    public function obtenerSemanasConActividad($usuario_id, $desde, $hasta)
+    {
+        $sql = "SELECT DISTINCT DATE_SUB(fecha_informe, INTERVAL WEEKDAY(fecha_informe) DAY) AS semana
+                FROM informes
+                WHERE id_usuario = ? AND tipo_informe IN ('Diario', 'Semanal')
+                AND fecha_informe BETWEEN ? AND ?
+                ORDER BY semana DESC";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([$usuario_id, $desde, $hasta]);
+        return array_map(static function ($fila) {
+            return (string) $fila['semana'];
+        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
     public function getConnection()

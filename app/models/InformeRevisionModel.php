@@ -457,10 +457,49 @@ class InformeRevisionModel
     }
 
     /**
-     * Aprueba el informe y deja una versión final de aprobación.
-     * Se bloquea si quedan observaciones Pendiente o En Proceso.
+     * Cantidad de informes diarios de la semana de un informe semanal que aún
+     * no están aprobados. Devuelve 0 si el informe no es semanal (la condición
+     * de aprobación semanal se cumple de forma vacua).
      *
-     * @return array{id_version:int, numero:int, hash:string}
+     * La fecha del semanal es el domingo de la semana; los diarios comparten
+     * el mismo usuario y caen entre el lunes y ese domingo.
+     */
+    public function diariosPendientesDeSemanal(int $idInforme): int
+    {
+        $informe = $this->obtenerInforme($idInforme);
+        if (!$informe || (string) ($informe['tipo_informe'] ?? '') !== 'Semanal') {
+            return 0;
+        }
+
+        $domingo = (string) $informe['fecha_informe'];
+        $lunes = date('Y-m-d', strtotime('monday this week', strtotime($domingo)));
+
+        $sql = "SELECT COUNT(*) FROM informes
+                WHERE id_usuario = :id_usuario
+                  AND tipo_informe = 'Diario'
+                  AND fecha_informe BETWEEN :lunes AND :domingo
+                  AND estado_informe <> 'Aprobado'";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            ':id_usuario' => (int) $informe['id_usuario'],
+            ':lunes' => $lunes,
+            ':domingo' => $domingo,
+        ]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Aprueba el informe y deja una versión final de aprobación.
+     *
+     * El informe diario conserva el bloqueo clásico: no se aprueba si quedan
+     * observaciones Pendiente o En Proceso (la validación diaria es un caso
+     * especial; por lo general el diario puede quedar en cualquier estado).
+     * El informe semanal, en cambio, es el hito primordial: al aprobarse
+     * cierra todas sus observaciones —aunque no estén marcadas como
+     * subsanadas— y aprueba los informes diarios de su semana.
+     *
+     * @return array{id_version:int, numero:int, hash:string, observaciones_cerradas:int, diarios_aprobados:int}
      */
     public function aprobar(int $idInforme, int $idRevisor, ?string $comentario = null): array
     {
@@ -469,20 +508,33 @@ class InformeRevisionModel
             throw new RuntimeException('El informe no existe.');
         }
 
-        $abiertas = $this->contarAbiertas($idInforme);
-        if ($abiertas > 0) {
-            throw new RuntimeException(
-                'No se puede aprobar: existen ' . $abiertas . ' observación(es) pendiente(s) o en proceso.'
-            );
-        }
+        $esSemanal = (string) ($informe['tipo_informe'] ?? '') === 'Semanal';
 
         $estadoAnterior = (string) $informe['estado_informe'];
         if (!in_array($estadoAnterior, ['Enviado', 'En Revision', 'Observado', 'En Correccion'], true)) {
             throw new RuntimeException('El informe no se encuentra en una etapa de aprobación.');
         }
 
+        // Un diario sí exige observaciones cerradas antes de aprobarse.
+        if (!$esSemanal) {
+            $abiertas = $this->contarAbiertas($idInforme);
+            if ($abiertas > 0) {
+                throw new RuntimeException(
+                    'No se puede aprobar: existen ' . $abiertas . ' observación(es) pendiente(s) o en proceso.'
+                );
+            }
+        }
+
         $this->conn->beginTransaction();
         try {
+            $observacionesCerradas = 0;
+            $diariosAprobados = 0;
+
+            // El semanal cierra sus observaciones aunque el autor no las haya marcado.
+            if ($esSemanal) {
+                $observacionesCerradas = $this->cerrarObservacionesDeAprobacion($idInforme, $idRevisor);
+            }
+
             $contenido = $this->versionModel->construirContenido($idInforme);
             $json = $this->versionModel->serializar($contenido);
             $hash = $this->versionModel->calcularHash($json);
@@ -512,15 +564,111 @@ class InformeRevisionModel
                 $comentarioLimpio !== '' ? $comentarioLimpio : 'Informe aprobado por el revisor.'
             );
 
+            // El semanal es primordial: arrastra a la aprobación de sus diarios.
+            if ($esSemanal) {
+                $diariosAprobados = $this->aprobarDiariosDeSemanal($informe, $idRevisor);
+            }
+
             $this->conn->commit();
 
-            return ['id_version' => $idVersion, 'numero' => $numero, 'hash' => $hash];
+            return [
+                'id_version' => $idVersion,
+                'numero' => $numero,
+                'hash' => $hash,
+                'observaciones_cerradas' => $observacionesCerradas,
+                'diarios_aprobados' => $diariosAprobados,
+            ];
         } catch (\Throwable $e) {
             if ($this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }
             throw $e;
         }
+    }
+
+    /**
+     * Cierra las observaciones del informe que no estén cerradas, dejando
+     * constancia del evento. Lo usa la aprobación del informe semanal.
+     */
+    private function cerrarObservacionesDeAprobacion(int $idInforme, int $idRevisor): int
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id_observacion FROM informe_observaciones
+             WHERE id_informe = :id AND estado_observacion <> 'Cerrada'"
+        );
+        $stmt->execute([':id' => $idInforme]);
+        $pendientes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (empty($pendientes)) {
+            return 0;
+        }
+
+        $update = $this->conn->prepare(
+            "UPDATE informe_observaciones SET estado_observacion = 'Cerrada' WHERE id_observacion = :id"
+        );
+        foreach ($pendientes as $obs) {
+            $update->execute([':id' => (int) $obs['id_observacion']]);
+            $this->registrarEvento(
+                (int) $obs['id_observacion'],
+                $idRevisor,
+                'Cerrada',
+                'Cerrada automáticamente al aprobar el informe semanal.'
+            );
+        }
+
+        $this->sincronizarAbiertas($idInforme);
+
+        return count($pendientes);
+    }
+
+    /**
+     * Aprueba los informes diarios de la semana del semanal (mismo usuario,
+     * lunes a domingo) y deja constancia en el historial de cada diario.
+     *
+     * @param array<string, mixed> $semanal fila del informe semanal
+     */
+    private function aprobarDiariosDeSemanal(array $semanal, int $idRevisor): int
+    {
+        $domingo = (string) $semanal['fecha_informe'];
+        $lunes = date('Y-m-d', strtotime('monday this week', strtotime($domingo)));
+
+        $stmt = $this->conn->prepare(
+            "SELECT id_informe, estado_informe FROM informes
+             WHERE id_usuario = :id_usuario
+               AND tipo_informe = 'Diario'
+               AND fecha_informe BETWEEN :lunes AND :domingo
+               AND estado_informe <> 'Aprobado'"
+        );
+        $stmt->execute([
+            ':id_usuario' => (int) $semanal['id_usuario'],
+            ':lunes' => $lunes,
+            ':domingo' => $domingo,
+        ]);
+        $diarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (empty($diarios)) {
+            return 0;
+        }
+
+        $update = $this->conn->prepare(
+            "UPDATE informes
+             SET estado_informe = 'Aprobado',
+                 fecha_aprobacion = COALESCE(fecha_aprobacion, NOW())
+             WHERE id_informe = :id"
+        );
+        foreach ($diarios as $diario) {
+            $idDiario = (int) $diario['id_informe'];
+            $update->execute([':id' => $idDiario]);
+            $this->versionModel->registrarHistorialEstado(
+                $idDiario,
+                (string) $diario['estado_informe'],
+                'Aprobado',
+                $idRevisor,
+                'Aprobado automáticamente al aprobar el informe semanal de la semana.'
+            );
+        }
+
+        return count($diarios);
     }
 
     public function historialEstados(int $idInforme, int $limite = 50): array

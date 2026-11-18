@@ -12,9 +12,16 @@ use App\Utils\FechaHelper;
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Administrador_Oficina']);
 $controller = new InformeController();
 
+$tipoSolicitado = array_key_exists('tipo', $_GET)
+    ? (string) ($_GET['tipo'] ?? '')
+    : 'Semanal';
+if (!in_array($tipoSolicitado, ['', 'Diario', 'Semanal', 'Mensual'], true)) {
+    $tipoSolicitado = 'Semanal';
+}
+
 $filtros = [
     'search' => $_GET['search'] ?? null,
-    'tipo_informe' => $_GET['tipo'] ?? null,
+    'tipo_informe' => $tipoSolicitado !== '' ? $tipoSolicitado : null,
     'id_proyecto' => $_GET['proyecto'] ?? null,
     'origen' => $_GET['origen'] ?? null,
     'fecha_desde' => $_GET['desde'] ?? null,
@@ -210,8 +217,8 @@ $total_pages = ceil($total_records / $limit);
                         href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=historial"
                         title="Ver la guía de historial y reportes">? Ayuda</a>
                 </h2>
-                <p style="color: #718096;">Administración y consulta de reportes diarios, semanales y mensuales de todo el
-                    personal.</p>
+                <p style="color: #718096;">Administración y consulta de reportes de todo el personal. Por defecto se
+                    muestran los informes semanales.</p>
             </div>
 
             <!-- Filtros -->

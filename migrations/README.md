@@ -38,7 +38,7 @@ Opciones adicionales:
 - `--no-data`: omite los scripts de datos.
 - `--help`: muestra la ayuda.
 
-La conexión puede apuntarse a otra base sin editar `config/Database.php` mediante las variables de entorno `AIA_DB_HOST`, `AIA_DB_NAME`, `AIA_DB_USER` y `AIA_DB_PASS`.
+La conexión se toma del archivo `.env` de la raíz (`DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_CHARSET`). Las variables del sistema tienen prioridad sobre el archivo y se mantienen los nombres anteriores `AIA_DB_HOST`, `AIA_DB_PORT`, `AIA_DB_NAME`, `AIA_DB_USER` y `AIA_DB_PASS` por compatibilidad. No es necesario editar `config/Database.php`.
 
 ## Dump de reinstalación
 
@@ -48,6 +48,10 @@ La conexión puede apuntarse a otra base sin editar `config/Database.php` median
 2. Ejecutar `php migrations/migration.php`: aplica las migraciones pendientes y ejecuta los backfills (`backfill_versiones_iniciales.php` y `backfill_contenido_diario.php`). Ambos son idempotentes y pueden repetirse sin duplicar datos.
 
 El backfill `backfill_contenido_diario.php` construye `contenido_html` para los informes diarios que aún guardan su contenido en `informe_detalles`/`informe_fotos`; no modifica los informes semanales ni borra el legado.
+
+## Actualización de una base existente
+
+`aia_actualizacion.sql` consolida las migraciones `001`–`014` para una base creada antes del esquema de revisiones. Al final crea `schema_migrations` y registra el checksum de cada migración, de modo que `migration.php --status` las reconozca como aplicadas. Aplicar solo una vez, con respaldo previo y la base seleccionada; después ejecutar los backfills de datos indicados en el encabezado.
 
 ## Registro de migraciones aplicadas
 
