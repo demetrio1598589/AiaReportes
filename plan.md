@@ -1647,6 +1647,31 @@ Estado de implementación (2026-11-15):
 - **Paquete cerrado:** P8 pasa a estado **Hecho**.
 - **Fecha:** 2026-11-15.
 
+### Ajustes posteriores �?" Informes diarios, calendario y editor (2026-11-18)
+
+Alcance:
+
+- Proyecto preseleccionado en la generaci��n de informes diarios, con buscador para cambiarlo.
+- Navegaci��n del informe diario limitada a 5 semanas; las fechas anteriores se consultan desde el calendario.
+- Estados del calendario diferenciados por color y color propio para **Requiere subsanaci��n**.
+- Diǭlogo de enlaces del editor con URL y texto, apertura en ventana nueva y sin campo **T��tulo**.
+
+Cambios aplicados:
+
+- **Proyecto por defecto:** el modal de generaci��n sin asistencia ordena los proyectos asignados por fecha y preselecciona el proyecto actual del usuario (`AsistenciaModel::obtenerProyectoActual`). Si no hay coincidencia usa el primero de la lista.
+- **B��squeda de proyecto:** se agreg�� un campo de bǧsqueda que filtra las opciones por nombre sin distinguir mayǧsculas ni tildes; al no haber coincidencias se conserva el proyecto preseleccionado.
+- **Navegaci��n de 5 semanas:** **Semana anterior** se oculta al llegar al l��mite y se muestra un aviso con enlace al calendario. El buscador de d��as usa la misma fecha m��nima. Las URLs directas del calendario siguen abriendo fechas antiguas.
+- **Calendario:** se separaron los colores de **Aprobado**, **Requiere subsanaci��n**, **Observado**, **En revisi��n**, **Enviado**, **Borrador**, **Sin informe**, **Sin actividad** y **A��n no aplica**. Se actualizaron el resumen, la leyenda, las semanas y el texto de acci��n (**Subsanar**).
+- **Editor de enlaces:** `public/js/editor-enlaces.js` registra un bot��n propio en los editores diario y semanal. El diǭlogo pide **URL de la pǡgina** y **Texto a mostrar**, antepone `https://` cuando falta el esquema e inserta `target="_blank"` con `rel="noopener noreferrer"`. No se muestra el campo **T��tulo**.
+
+Verificaci��n:
+
+- `php -l` sin errores en `informeDiario.php`, `_editorInformeDiario.php`, `informeSemanal.php` y `calendarioInformes.php`; `node --check` sin errores en `editor-enlaces.js`.
+- **Proyecto por defecto:** la sesi��n de prueba abri�� el modal del 2026-11-16 con **Sede Administrativa Principal** seleccionada; el buscador filtr�� por nombre y mostr�� el aviso cuando no hubo coincidencias.
+- **Navegaci��n:** la semana actual mostr�� **Semana anterior**; la semana del 2026-10-05 qued�� en el l��mite con el aviso y el enlace al calendario.
+- **Calendario:** noviembre de 2026 se renderiz�� sin errores PHP y los borradores usaron su color propio; la leyenda y el resumen incluyeron **Requiere subsanaci��n** y **Observado**.
+- **Editor:** el bot��n **Insertar o editar enlace** abri�� un diǭlogo con solo URL y texto; al insertar `ejemplo.com/pagina` con el texto **Texto de prueba** gener�� `<a href="https://ejemplo.com/pagina" target="_blank" rel="noopener noreferrer">Texto de prueba</a>` y no se registraron errores de consola.
+
 ### Reglas de avance entre paquetes
 
 1. No iniciar un paquete sin cerrar el anterior.

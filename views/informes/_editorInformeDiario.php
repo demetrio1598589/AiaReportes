@@ -70,6 +70,7 @@ if (!empty($actualizadoEn)) {
     </div>
 
     <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/vendor/tinymce/tinymce.min.js"></script>
+    <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/editor-enlaces.js?v=20261118"></script>
     <script>
         (function () {
             'use strict';
@@ -360,7 +361,9 @@ if (!empty($actualizadoEn)) {
                     branding: false,
                     promotion: false,
                     plugins: 'lists link table image code fullscreen autolink',
-                    toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | alignleft aligncenter alignright | link table insertarImagen | removeformat code fullscreen',
+                    toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | alignleft aligncenter alignright | insertarEnlace table insertarImagen | removeformat code fullscreen',
+                    link_title: false,
+                    link_default_target: '_blank',
                     block_formats: 'Párrafo=p; Título 3=h3; Título 4=h4',
                     placeholder: 'Redacte aquí el informe del día. Use “Insertar actividad” para ordenar el documento.',
                     content_style: 'body { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.65; } h3 { margin-top: 1.3em; } table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #cbd5e1; padding: 6px; } img { max-width: 100%; height: auto; border-radius: 6px; } figure { margin: 14px 0; } figcaption { color: #64748b; font-size: 0.9em; }',
@@ -384,6 +387,13 @@ if (!empty($actualizadoEn)) {
                         ed.on('init', function () {
                             contenidoInicial = ed.getContent();
                         });
+
+                        if (window.AiaEditorEnlaces) {
+                            window.AiaEditorEnlaces.registrarBoton(ed);
+                            ed.addShortcut('Meta+K', 'Insertar o editar enlace', function () {
+                                window.AiaEditorEnlaces.abrirDialogo(ed);
+                            });
+                        }
 
                         // Botón de imagen: por defecto abre el archivo del equipo.
                         // El menú desplegable permite insertar una imagen por URL.

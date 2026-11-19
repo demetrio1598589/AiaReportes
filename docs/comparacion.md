@@ -689,3 +689,23 @@ Verificación:
 - En la revisión del paquete 5 se aplicó la migración `014_add_contenido_actualizado.sql`, que agrega `informes.contenido_actualizado_en`, y se ejecutó el backfill `backfill_contenido_diario.php` (300 informes diarios). El dump de reinstalación incluye el esquema y la fila `014` de `schema_migrations`.
 - En la revisión del 2026-11-17 se aplicó `015_create_notificacion_informe.sql`, que crea la tabla `notificacion_informe` con sus índices y claves foráneas. El consolidado, el dump de instalación y `schema_migrations` incluyen el bloque y el checksum de la migración `015`.
 - La auditoría estructurada de usuarios ya utiliza las tablas de historial creadas en P4 y la interfaz de revisión de P6.
+
+#### Ajustes de informes diarios, calendario y editor de enlaces (2026-11-18)
+
+Solicitud del usuario: preseleccionar el proyecto del usuario en los informes diarios y permitir buscar otro; limitar la navegación del informe diario a 5 semanas; diferenciar por color los estados del calendario y agregar uno para los informes que requieren subsanación; y pedir URL y texto al insertar enlaces, abriéndolos en una ventana nueva y sin el campo **Título**.
+
+Cambios aplicados:
+
+- **Proyecto por defecto:** el modal de generación sin asistencia ordena los proyectos asignados por fecha y preselecciona el proyecto actual del usuario (`AsistenciaModel::obtenerProyectoActual`). Si no hay coincidencia usa el primero de la lista.
+- **Búsqueda de proyecto:** campo de búsqueda que filtra por nombre sin distinguir mayúsculas ni tildes. Si no hay coincidencias se conserva el proyecto preseleccionado y se muestra un aviso.
+- **Navegación de 5 semanas:** **Semana anterior** se oculta al llegar al límite y aparece un aviso con enlace al calendario. El buscador de días usa la misma fecha mínima; las URLs directas del calendario siguen abriendo fechas antiguas.
+- **Calendario:** se separaron los colores de **Aprobado**, **Requiere subsanación**, **Observado**, **En revisión**, **Enviado**, **Borrador**, **Sin informe**, **Sin actividad** y **Aún no aplica**. Se actualizaron el resumen, la leyenda, las semanas y el texto de acción (**Subsanar**).
+- **Editor de enlaces:** `public/js/editor-enlaces.js` registra un botón propio en los editores diario y semanal. El diálogo pide **URL de la página** y **Texto a mostrar**, antepone `https://` cuando falta el esquema e inserta `target="_blank"` con `rel="noopener noreferrer"`. No se muestra el campo **Título**.
+
+Verificación:
+
+- `php -l` sin errores en `informeDiario.php`, `_editorInformeDiario.php`, `informeSemanal.php` y `calendarioInformes.php`; `node --check` sin errores en `editor-enlaces.js`.
+- **Proyecto por defecto:** la sesión de prueba abrió el modal del 2026-11-16 con **Sede Administrativa Principal** seleccionada; el buscador filtró por nombre y mostró el aviso cuando no hubo coincidencias.
+- **Navegación:** la semana actual mostró **Semana anterior**; la semana del 2026-10-05 quedó en el límite con el aviso y el enlace al calendario.
+- **Calendario:** noviembre de 2026 se renderizó sin errores PHP y los borradores usaron su color propio; la leyenda y el resumen incluyeron **Requiere subsanación** y **Observado**.
+- **Editor:** el botón **Insertar o editar enlace** abrió un diálogo con solo URL y texto; al insertar `ejemplo.com/pagina` con el texto **Texto de prueba** generó `<a href="https://ejemplo.com/pagina" target="_blank" rel="noopener noreferrer">Texto de prueba</a>` y no se registraron errores de consola.

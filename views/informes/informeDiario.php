@@ -42,13 +42,34 @@ $puedeGenerarDesdeAsistencia = !$tieneInforme && !$debeMarcarAsistencia
 $fechaFueraDeRango = !$tieneInforme && !$debeMarcarAsistencia && !$fechaEnRangoGeneracion;
 
 $proyectosGeneracion = [];
+$proyectoPorDefecto = 0;
 if ($puedeGenerarSinAsistencia) {
     $proyectoModel = new \App\Models\ProyectoModel();
     $proyectosAsignados = array_values(array_filter(
         $proyectoModel->getByUsuario((int) $id_usuario),
         static fn(array $proyecto): bool => ($proyecto['estado_proyecto'] ?? 'Activo') === 'Activo'
     ));
+
+    // El proyecto más reciente del usuario se usa como opción preseleccionada.
+    usort($proyectosAsignados, static function (array $a, array $b): int {
+        return strcmp(
+            (string) ($b['fecha_asignacion'] ?? ''),
+            (string) ($a['fecha_asignacion'] ?? '')
+        );
+    });
+
     $proyectosGeneracion = $proyectosAsignados ?: $proyectoModel->obtenerProyectosActivos();
+
+    $proyectoPreferido = (int) ((new \App\Models\AsistenciaModel())->obtenerProyectoActual((int) $id_usuario) ?? 0);
+    foreach ($proyectosGeneracion as $proyecto) {
+        if ((int) ($proyecto['id_proyecto'] ?? 0) === $proyectoPreferido) {
+            $proyectoPorDefecto = $proyectoPreferido;
+            break;
+        }
+    }
+    if ($proyectoPorDefecto === 0 && !empty($proyectosGeneracion)) {
+        $proyectoPorDefecto = (int) ($proyectosGeneracion[0]['id_proyecto'] ?? 0);
+    }
 }
 
 $db = (new \Config\Database())->getConnection();
@@ -62,6 +83,13 @@ $lunesVista = date('Y-m-d', strtotime('-' . ($diaSemanaVista - 1) . ' days', str
 $domingoVista = date('Y-m-d', strtotime('+6 days', strtotime($lunesVista)));
 $semanaAnterior = date('Y-m-d', strtotime('-7 days', strtotime($lunesVista)));
 $semanaSiguiente = date('Y-m-d', strtotime('+7 days', strtotime($lunesVista)));
+
+// La navegación del informe diario retrocede como máximo 5 semanas desde la
+// semana actual. Las fechas más antiguas se consultan desde el calendario.
+$lunesSemanaActual = date('Y-m-d', strtotime('monday this week'));
+$lunesLimiteRetroceso = date('Y-m-d', strtotime('-5 weeks', strtotime($lunesSemanaActual)));
+$puedeIrSemanaAnterior = $semanaAnterior >= $lunesLimiteRetroceso;
+$fechaMinimaNavegacion = min($fechaVista, $lunesLimiteRetroceso);
 
 $stmtAsistSemana = $db->prepare(
     "SELECT fecha FROM asistencias WHERE id_usuario = ? AND fecha BETWEEN ? AND ?"
@@ -132,6 +160,7 @@ ob_start();
             <label for="dia-nav-fecha">Buscar otro día</label>
             <input type="date" id="dia-nav-fecha" name="fecha"
                 value="<?= htmlspecialchars($fechaVista) ?>"
+                min="<?= htmlspecialchars($fechaMinimaNavegacion) ?>"
                 max="<?= htmlspecialchars($fechaMaximaGeneracion) ?>" required>
             <button type="submit">Ir</button>
         </form>
@@ -167,9 +196,13 @@ ob_start();
     </div>
 
     <div class="dia-nav-semana">
-        <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaAnterior ?>">
-            ‹ Semana anterior
-        </a>
+        <?php if ($puedeIrSemanaAnterior): ?>
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaAnterior ?>">
+                ‹ Semana anterior
+            </a>
+        <?php else: ?>
+            <span>‹ Semana anterior</span>
+        <?php endif; ?>
         <?php if ($semanaSiguiente <= $fechaMaximaGeneracion): ?>
             <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaSiguiente ?>">
                 Semana siguiente ›
@@ -178,6 +211,12 @@ ob_start();
             <span>Semana siguiente ›</span>
         <?php endif; ?>
     </div>
+    <?php if (!$puedeIrSemanaAnterior): ?>
+        <p class="dia-nav-aviso">
+            Solo se navega hasta 5 semanas atrás. Para fechas anteriores use el
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode(date('Y-m', strtotime($lunesLimiteRetroceso))) ?>">calendario de informes</a>.
+        </p>
+    <?php endif; ?>
 </div>
 <?php
 $navDiasHtml = ob_get_clean();
@@ -607,6 +646,13 @@ $navDiasHtml = ob_get_clean();
             resize: vertical;
         }
 
+        .generacion-modal-card .generacion-ayuda {
+            display: block;
+            margin-top: 6px;
+            color: #64748b;
+            font-size: 0.78rem;
+        }
+
         .generacion-modal-acciones {
             display: flex;
             justify-content: flex-end;
@@ -832,6 +878,17 @@ $navDiasHtml = ob_get_clean();
         .dia-nav-semana span {
             font-size: 0.8rem;
             color: #cbd5e1;
+        }
+
+        .dia-nav-aviso {
+            margin: 8px 0 0;
+            font-size: 0.78rem;
+            color: #64748b;
+        }
+
+        .dia-nav-aviso a {
+            color: #2563eb;
+            font-weight: 600;
         }
 
         /* Columna de estado: bloque de estado + acceso al informe semanal */
@@ -1098,11 +1155,19 @@ $navDiasHtml = ob_get_clean();
                             min="<?= htmlspecialchars($fechaMinimaGeneracion) ?>"
                             max="<?= htmlspecialchars($fechaMaximaGeneracion) ?>" required>
 
+                        <label for="generacion-proyecto-buscar">Buscar proyecto</label>
+                        <input type="search" id="generacion-proyecto-buscar"
+                            placeholder="Escriba el nombre del proyecto u obra" autocomplete="off">
+                        <small class="generacion-ayuda" id="generacion-proyecto-ayuda">
+                            El proyecto del usuario aparece seleccionado por defecto.
+                        </small>
+
                         <label for="generacion-proyecto">Proyecto / Obra</label>
                         <select id="generacion-proyecto" name="id_proyecto" required>
                             <option value="">Seleccione un proyecto...</option>
                             <?php foreach ($proyectosGeneracion as $proyecto): ?>
-                                <option value="<?= (int) $proyecto['id_proyecto'] ?>">
+                                <option value="<?= (int) $proyecto['id_proyecto'] ?>"
+                                    <?= (int) $proyecto['id_proyecto'] === $proyectoPorDefecto ? 'selected' : '' ?>>
                                     <?= htmlspecialchars((string) $proyecto['nombre_proyecto']) ?>
                                 </option>
                             <?php endforeach; ?>
@@ -1153,7 +1218,50 @@ $navDiasHtml = ob_get_clean();
             const btnCancelar = document.getElementById('generacion-cancelar');
             const inputFecha = document.getElementById('generacion-fecha');
             const inputMotivo = document.getElementById('generacion-motivo');
+            const inputBuscarProyecto = document.getElementById('generacion-proyecto-buscar');
+            const selectProyecto = document.getElementById('generacion-proyecto');
+            const ayudaProyecto = document.getElementById('generacion-proyecto-ayuda');
             const DIAS_MAXIMOS = <?= (int) $diasGeneracion ?>;
+
+            if (inputBuscarProyecto && selectProyecto) {
+                const opcionesProyecto = Array.from(selectProyecto.options);
+                const normalizarTexto = function (texto) {
+                    return String(texto || '')
+                        .toLowerCase()
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '');
+                };
+
+                inputBuscarProyecto.addEventListener('input', function () {
+                    const termino = normalizarTexto(inputBuscarProyecto.value.trim());
+                    let visibles = 0;
+
+                    opcionesProyecto.forEach(function (opcion) {
+                        if (opcion.value === '') return;
+                        const coincide = termino === '' ||
+                            normalizarTexto(opcion.textContent).includes(termino);
+                        opcion.hidden = !coincide;
+                        if (coincide) visibles++;
+                    });
+
+                    if (visibles === 0) {
+                        if (ayudaProyecto) ayudaProyecto.textContent = 'No se encontraron proyectos con ese nombre.';
+                        return;
+                    }
+
+                    if (ayudaProyecto) {
+                        ayudaProyecto.textContent = 'El proyecto del usuario aparece seleccionado por defecto.';
+                    }
+
+                    const seleccionActual = selectProyecto.selectedOptions[0];
+                    if (!seleccionActual || seleccionActual.hidden) {
+                        const primeraVisible = opcionesProyecto.find(function (opcion) {
+                            return opcion.value !== '' && !opcion.hidden;
+                        });
+                        if (primeraVisible) selectProyecto.value = primeraVisible.value;
+                    }
+                });
+            }
 
             function abrirModal() {
                 modal.classList.add('abierto');

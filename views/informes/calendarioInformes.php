@@ -59,18 +59,35 @@ foreach ($datos['semanales'] as $semanal) {
 $clasificar = static function (?array $informe, bool $tuvoAsistencia, bool $esFuturo = false): array {
     if ($informe) {
         $estado = (string) ($informe['estado_informe'] ?? '');
+        $observacionesAbiertas = (int) ($informe['observaciones_abiertas'] ?? 0);
+
         if ($estado === 'Aprobado') {
             return ['clase' => 'aprobado', 'texto' => 'Aprobado'];
         }
-        if (in_array($estado, ['Observado', 'En Correccion'], true)) {
-            return [
-                'clase' => 'observado',
-                'texto' => $estado === 'Observado' ? 'Observado' : 'En corrección',
-            ];
+
+        // Un informe en corrección o con observaciones pendientes requiere que
+        // el autor subsane antes de volver a revisión.
+        if ($observacionesAbiertas > 0 || $estado === 'En Correccion') {
+            return ['clase' => 'subsanar', 'texto' => 'Requiere subsanación'];
         }
+
+        if ($estado === 'Observado') {
+            return ['clase' => 'observado', 'texto' => 'Observado'];
+        }
+
         if ($estado === 'En Revision') {
-            return ['clase' => 'pendiente', 'texto' => 'En revisión'];
+            return ['clase' => 'revision', 'texto' => 'En revisión'];
         }
+        if ($estado === 'Enviado') {
+            return ['clase' => 'enviado', 'texto' => 'Enviado'];
+        }
+        if ($estado === 'Borrador') {
+            return ['clase' => 'borrador', 'texto' => 'Borrador'];
+        }
+        if ($estado === 'Archivado') {
+            return ['clase' => 'archivado', 'texto' => 'Archivado'];
+        }
+
         return ['clase' => 'pendiente', 'texto' => $estado !== '' ? $estado : 'Pendiente'];
     }
 
@@ -118,7 +135,19 @@ while ($cursor <= $finGrid) {
 $semanas = array_chunk($dias, 7);
 
 // Resumen del mes visible (solo los días del mes, no los de los bordes).
-$resumen = ['aprobado' => 0, 'observado' => 0, 'pendiente' => 0, 'sin-informe' => 0, 'sin-actividad' => 0, 'futuro' => 0];
+$resumen = [
+    'aprobado' => 0,
+    'subsanar' => 0,
+    'observado' => 0,
+    'revision' => 0,
+    'enviado' => 0,
+    'borrador' => 0,
+    'pendiente' => 0,
+    'archivado' => 0,
+    'sin-informe' => 0,
+    'sin-actividad' => 0,
+    'futuro' => 0,
+];
 foreach ($dias as $fecha) {
     if (substr($fecha, 0, 7) !== $mes) {
         continue;
@@ -346,6 +375,16 @@ foreach ($dias as $fecha) {
             color: #047857;
         }
 
+        .estado-subsanar {
+            background: #f5f3ff;
+            border-color: #ddd6fe;
+        }
+
+        .estado-subsanar .cal-dia-estado,
+        .estado-subsanar .semana-estado {
+            color: #6d28d9;
+        }
+
         .estado-observado {
             background: #fef2f2;
             border-color: #fecaca;
@@ -356,6 +395,36 @@ foreach ($dias as $fecha) {
             color: #b91c1c;
         }
 
+        .estado-revision {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+        }
+
+        .estado-revision .cal-dia-estado,
+        .estado-revision .semana-estado {
+            color: #1d4ed8;
+        }
+
+        .estado-enviado {
+            background: #eef2ff;
+            border-color: #c7d2fe;
+        }
+
+        .estado-enviado .cal-dia-estado,
+        .estado-enviado .semana-estado {
+            color: #4338ca;
+        }
+
+        .estado-borrador {
+            background: #fffbeb;
+            border-color: #fde68a;
+        }
+
+        .estado-borrador .cal-dia-estado,
+        .estado-borrador .semana-estado {
+            color: #b45309;
+        }
+
         .estado-pendiente {
             background: #fffbeb;
             border-color: #fde68a;
@@ -364,6 +433,16 @@ foreach ($dias as $fecha) {
         .estado-pendiente .cal-dia-estado,
         .estado-pendiente .semana-estado {
             color: #b45309;
+        }
+
+        .estado-archivado {
+            background: #f1f5f9;
+            border-color: #e2e8f0;
+        }
+
+        .estado-archivado .cal-dia-estado,
+        .estado-archivado .semana-estado {
+            color: #64748b;
         }
 
         .estado-sin-informe {
@@ -457,10 +536,16 @@ foreach ($dias as $fecha) {
             <div class="cal-resumen">
                 <span class="cal-chip"><span class="punto" style="background:#10b981;"></span>
                     <?= (int) $resumen['aprobado'] ?> aprobados</span>
+                <span class="cal-chip"><span class="punto" style="background:#8b5cf6;"></span>
+                    <?= (int) $resumen['subsanar'] ?> requieren subsanación</span>
                 <span class="cal-chip"><span class="punto" style="background:#ef4444;"></span>
                     <?= (int) $resumen['observado'] ?> observados</span>
+                <span class="cal-chip"><span class="punto" style="background:#3b82f6;"></span>
+                    <?= (int) $resumen['revision'] ?> en revisión</span>
+                <span class="cal-chip"><span class="punto" style="background:#6366f1;"></span>
+                    <?= (int) $resumen['enviado'] ?> enviados</span>
                 <span class="cal-chip"><span class="punto" style="background:#f59e0b;"></span>
-                    <?= (int) $resumen['pendiente'] ?> pendientes</span>
+                    <?= (int) $resumen['borrador'] ?> borradores</span>
                 <span class="cal-chip"><span class="punto" style="background:#f97316;"></span>
                     <?= (int) $resumen['sin-informe'] ?> sin informe</span>
                 <span class="cal-chip"><span class="punto" style="background:#cbd5e1;"></span>
@@ -536,10 +621,13 @@ foreach ($dias as $fecha) {
                             $textoEnlace = 'Abrir diario';
                             if ($diario) {
                                 $estadoDiario = (string) ($diario['estado_informe'] ?? '');
+                                $obsDiario = (int) ($diario['observaciones_abiertas'] ?? 0);
                                 if ($estadoDiario === 'Aprobado') {
                                     $textoEnlace = 'Ver diario';
-                                } elseif (in_array($estadoDiario, ['Observado', 'En Correccion'], true)) {
-                                    $textoEnlace = 'Corregir';
+                                } elseif ($obsDiario > 0 || in_array($estadoDiario, ['Observado', 'En Correccion'], true)) {
+                                    $textoEnlace = 'Subsanar';
+                                } elseif ($estadoDiario === 'Borrador') {
+                                    $textoEnlace = 'Editar diario';
                                 }
                             } elseif ($tuvoAsistencia) {
                                 $textoEnlace = 'Crear informe';
@@ -563,8 +651,11 @@ foreach ($dias as $fecha) {
 
             <div class="cal-leyenda">
                 <span class="item"><span class="punto" style="background:#10b981;"></span> Aprobado</span>
-                <span class="item"><span class="punto" style="background:#ef4444;"></span> Observado / en corrección</span>
-                <span class="item"><span class="punto" style="background:#f59e0b;"></span> Pendiente (borrador o enviado)</span>
+                <span class="item"><span class="punto" style="background:#8b5cf6;"></span> Requiere subsanación</span>
+                <span class="item"><span class="punto" style="background:#ef4444;"></span> Observado</span>
+                <span class="item"><span class="punto" style="background:#3b82f6;"></span> En revisión</span>
+                <span class="item"><span class="punto" style="background:#6366f1;"></span> Enviado</span>
+                <span class="item"><span class="punto" style="background:#f59e0b;"></span> Borrador</span>
                 <span class="item"><span class="punto" style="background:#f97316;"></span> Sin informe (con asistencia)</span>
                 <span class="item"><span class="punto" style="background:#cbd5e1;"></span> Sin actividad</span>
                 <span class="item"><span class="punto" style="background:#64748b;"></span> Aún no aplica (fecha futura)</span>
