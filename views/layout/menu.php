@@ -33,7 +33,7 @@ $rolesAdmin = ['admin', 'gerente_general', 'administrador_oficina'];
     <a class="menu-brand" href="<?= $baseUrl ?><?= $dashboardPath ?>" title="Ir al dashboard">
         <img class="menu-brand-logo" src="<?= BASE_PATH ?>public/img/logoByN.png"
             alt="AIA Consultores y Constructores" loading="lazy">
-        <span class="menu-brand-text">Reportes</span>
+        <span class="menu-brand-text">Informes</span>
     </a>
 
     <div class="menu-header">

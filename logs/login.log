@@ -56,3 +56,5 @@ login called, method=POST, uri=/AiaReportes/index.php?uri=login
 POST={"dni":"00000000","password":"***"}
 login called, method=POST, uri=/AiaReportes/index.php?uri=login
 POST={"dni":"00000000","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"01598589","password":"***"}

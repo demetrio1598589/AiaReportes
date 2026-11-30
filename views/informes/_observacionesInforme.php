@@ -67,7 +67,8 @@ $claseEstado = static function (string $estado): string {
             <h3>Observaciones de revisión</h3>
             <p class="observaciones-help">
                 <?php if ($modoPanel === 'revisor'): ?>
-                    Registre observaciones por sección. Al guardar la revisión se crea una versión oficial inmutable.
+                    Registre observaciones por sección. Al guardar la revisión se crea una versión observada inmutable;
+                    el autor continuará la corrección en una nueva versión.
                 <?php else: ?>
                     Revise las observaciones del revisor. Al corregir, marque cada observación como subsanada.
                 <?php endif; ?>

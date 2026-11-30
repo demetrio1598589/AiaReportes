@@ -513,7 +513,7 @@ WHERE r.nombre_rol != 'Admin'";
              FROM asignaciones_proyecto ap
              INNER JOIN proyectos p ON p.id_proyecto = ap.id_proyecto
              WHERE ap.id_usuario = :id
-             ORDER BY p.nombre_proyecto ASC"
+             ORDER BY ap.fecha_asignacion DESC, ap.id_asignacion DESC"
         );
         $stmt->execute([':id' => $id]);
         $proyectos = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -577,7 +577,7 @@ WHERE r.nombre_rol != 'Admin'";
 
     /**
      * Actualiza datos y asociaciones del usuario en una sola transacción.
-     * Solo se aplican las asociaciones indicadas; las demás se conservan.
+     * La asignación de proyecto se reemplaza cuando gerencia reasigna al usuario.
      *
      * @throws \Throwable Si falla cualquier paso (rollback completo).
      */
@@ -753,7 +753,10 @@ WHERE r.nombre_rol != 'Admin'";
         $proyectoActual = 0;
         if (!$esNuevo) {
             $stmt = $this->conn->prepare(
-                "SELECT id_proyecto FROM asignaciones_proyecto WHERE id_usuario = :id LIMIT 1"
+                "SELECT id_proyecto FROM asignaciones_proyecto
+                 WHERE id_usuario = :id
+                 ORDER BY fecha_asignacion DESC, id_asignacion DESC
+                 LIMIT 1"
             );
             $stmt->execute([':id' => $idUsuario]);
             $proyectoActual = (int) $stmt->fetchColumn();

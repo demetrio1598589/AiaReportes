@@ -13,7 +13,7 @@ use RuntimeException;
  *
  * Concentra la lógica del panel del revisor y del panel del redactor:
  * - creación de observaciones ligadas a una versión oficial de revisión;
- * - subsanación por parte del autor sin crear una versión nueva;
+ * - registro del estado de subsanación por parte del autor;
  * - cierre y reapertura por parte del revisor;
  * - aprobación bloqueada mientras existan observaciones abiertas.
  */
@@ -299,6 +299,9 @@ class InformeRevisionModel
         $this->conn->beginTransaction();
         try {
             $contenido = $this->versionModel->construirContenido($idInforme);
+            if (isset($contenido['meta']) && is_array($contenido['meta'])) {
+                $contenido['meta']['estado_informe'] = 'Observado';
+            }
             $json = $this->versionModel->serializar($contenido);
             $hash = $this->versionModel->calcularHash($json);
             $numero = $this->versionModel->siguienteNumero($idInforme);

@@ -537,17 +537,28 @@ class UsuarioController
         }
 
         $correo = trim($data['correo'] ?? '');
-        if ($correo !== '' && !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        if ($correo === '') {
+            $errores['correo'] = 'El correo electrónico es obligatorio.';
+        } elseif (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
             $errores['correo'] = 'El correo electrónico no es válido.';
         }
 
         $telefono = trim($data['telefono'] ?? '');
-        if ($telefono !== '' && !preg_match('/^\d{6,15}$/', $telefono)) {
-            $errores['telefono'] = 'El teléfono debe contener entre 6 y 15 dígitos.';
+        if ($telefono !== '' && !preg_match('/^\d{9}$/', $telefono)) {
+            $errores['telefono'] = 'El celular debe contener exactamente 9 dígitos.';
         }
 
         if ((int) ($data['id_rol'] ?? 0) <= 0) {
             $errores['id_rol'] = 'Seleccione un rol para el usuario.';
+        }
+        if ((int) ($data['id_area'] ?? 0) <= 0) {
+            $errores['id_area'] = 'Seleccione un área principal para el usuario.';
+        }
+        if ((int) ($data['id_horario'] ?? 0) <= 0) {
+            $errores['id_horario'] = 'Seleccione un horario para el usuario.';
+        }
+        if ((int) ($data['id_proyecto'] ?? 0) <= 0) {
+            $errores['id_proyecto'] = 'Seleccione un proyecto para el usuario.';
         }
 
         $password = (string) ($data['password'] ?? '');
@@ -581,7 +592,7 @@ class UsuarioController
         }
 
         if ($correo !== '') {
-            $sql = "SELECT id_usuario FROM usuarios WHERE correo = :correo";
+            $sql = "SELECT id_usuario FROM usuarios WHERE LOWER(correo) = LOWER(:correo)";
             $params = [':correo' => $correo];
             if ($esEdicion) {
                 $sql .= " AND id_usuario <> :id";

@@ -57,6 +57,12 @@ $totalVersiones = count($versiones);
         </div>
     <?php endif; ?>
     <?php if ($idInforme > 0 && $totalVersiones > 0): ?>
+        <p class="versiones-empty">
+            Las versiones anteriores son de solo lectura. Consúltelas para recuperar información; las correcciones se
+            guardan como nuevas versiones y no alteran las anteriores.
+        </p>
+    <?php endif; ?>
+    <?php if ($idInforme > 0 && $totalVersiones > 0): ?>
         <div class="versiones-panel-footer">
             <a href="<?= BASE_PATH ?>index.php?uri=informes/versionesInforme&id_informe=<?= $idInforme ?>">
                 Ver historial completo y comparador →

@@ -101,6 +101,15 @@ $roles = $rolModel->all();
             background: #fff3cd;
             color: #856404;
         }
+        .estado-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            margin-right: 6px;
+            border-radius: 50%;
+            background: #dc2626;
+            vertical-align: 1px;
+        }
         .pagination {
             display: flex;
             justify-content: center;
@@ -385,7 +394,15 @@ $roles = $rolModel->all();
                                                 <small style="color: #94a3b8; font-style: italic;">Sin área</small>
                                             <?php endif; ?>
                                         </td>
-                                        <td><span class="badge <?= strtolower($u['estado']) ?>"><?= $u['estado'] ?></span></td>
+                                        <?php $estadoUsuario = $u['estado'] ?? 'Inactivo'; ?>
+                                        <td>
+                                            <span class="badge <?= strtolower($estadoUsuario) ?>">
+                                                <?php if ($estadoUsuario !== 'Activo'): ?>
+                                                    <span class="estado-dot" aria-label="Estado diferente de activo"></span>
+                                                <?php endif; ?>
+                                                <?= htmlspecialchars($estadoUsuario, ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
+                                        </td>
                                         <td class="actions">
                                             <a class="btn-accion btn-editar"
                                                 href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/altaUsuario&amp;id=<?= (int) $u['id_usuario'] ?>">✏️ Editar</a>

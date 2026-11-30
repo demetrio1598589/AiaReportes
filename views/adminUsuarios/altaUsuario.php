@@ -180,6 +180,39 @@ $endpoint = $esEdicion
             box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.12);
         }
 
+        @keyframes ua-invalid-flash {
+            0%, 100% {
+                border-color: var(--aia-danger);
+                background-color: #fff;
+                box-shadow: 0 0 0 0 rgba(185, 28, 28, 0.08);
+            }
+
+            50% {
+                border-color: #b91c1c;
+                background-color: #fee2e2;
+                box-shadow: 0 0 0 4px rgba(185, 28, 28, 0.18);
+            }
+        }
+
+        .ua-field.ua-field-invalid label {
+            color: var(--aia-danger);
+        }
+
+        .ua-field.ua-field-invalid input,
+        .ua-field.ua-field-invalid select,
+        .ua-field.ua-field-invalid textarea {
+            animation: ua-invalid-flash 700ms ease-in-out 4;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .ua-field.ua-field-invalid input,
+            .ua-field.ua-field-invalid select,
+            .ua-field.ua-field-invalid textarea {
+                animation: none;
+                background-color: #fee2e2;
+            }
+        }
+
         .ua-field-error {
             min-height: 1em;
             color: var(--aia-danger);
@@ -458,6 +491,20 @@ $endpoint = $esEdicion
             font-size: var(--aia-text-sm);
             font-weight: 600;
             overflow-wrap: anywhere;
+        }
+
+        .ua-status-dot {
+            display: inline-block;
+            width: 9px;
+            height: 9px;
+            margin-right: 7px;
+            border-radius: 50%;
+            background: #dc2626;
+            vertical-align: 1px;
+        }
+
+        .ua-status-dot[hidden] {
+            display: none;
         }
 
         .ua-summary-actions {
@@ -754,15 +801,16 @@ $endpoint = $esEdicion
                                 </div>
 
                                 <div class="ua-field">
-                                    <label for="telefono">Teléfono</label>
-                                    <input type="text" id="telefono" name="telefono" maxlength="15" inputmode="numeric"
+                                    <label for="telefono">Celular</label>
+                                    <input type="text" id="telefono" name="telefono" maxlength="9" inputmode="numeric"
+                                        pattern="\d{9}"
                                         value="<?= $texto($usuario ?? [], 'telefono') ?>">
                                     <span class="ua-field-error" data-error-for="telefono"></span>
                                 </div>
 
                                 <div class="ua-field ua-field--full">
-                                    <label for="correo">Correo electrónico</label>
-                                    <input type="email" id="correo" name="correo" maxlength="150"
+                                    <label for="correo">Correo electrónico <span class="req">*</span></label>
+                                    <input type="email" id="correo" name="correo" maxlength="150" required
                                         autocomplete="email" value="<?= $texto($usuario ?? [], 'correo') ?>">
                                     <span class="ua-field-error" data-error-for="correo"></span>
                                 </div>
@@ -848,6 +896,7 @@ $endpoint = $esEdicion
                                     </label>
                                     <div class="ua-pass-row">
                                         <input type="password" id="password" name="password" minlength="6"
+                                            <?= !$esEdicion ? 'required' : '' ?>
                                             maxlength="72" autocomplete="new-password"
                                             placeholder="<?= $esEdicion ? 'Dejar vacío para conservar la actual' : 'Mínimo 6 caracteres' ?>">
                                         <button type="button" class="ua-btn-soft" id="btnGenerarPassword"
@@ -911,7 +960,7 @@ $endpoint = $esEdicion
                                 <div class="ua-field">
                                     <label for="id_area">Área principal <span class="req">*</span></label>
                                     <div class="ua-select-row">
-                                        <select id="id_area" name="id_area">
+                                        <select id="id_area" name="id_area" required>
                                             <option value="">Sin área principal</option>
                                             <?php foreach ($areas as $area): ?>
                                                 <option value="<?= (int) $area['id_area'] ?>"
@@ -924,6 +973,7 @@ $endpoint = $esEdicion
                                             <i class="bi bi-plus-lg"></i> Nuevo
                                         </button>
                                     </div>
+                                    <span class="ua-field-error" data-error-for="id_area"></span>
                                 </div>
 
                                 <div class="ua-field ua-field--full">
@@ -952,7 +1002,7 @@ $endpoint = $esEdicion
                                 <div class="ua-field">
                                     <label for="id_horario">Horario <span class="req">*</span></label>
                                     <div class="ua-select-row">
-                                        <select id="id_horario" name="id_horario">
+                                        <select id="id_horario" name="id_horario" required>
                                             <option value="">Sin horario asignado</option>
                                             <?php foreach ($horarios as $horario): ?>
                                                 <option value="<?= (int) $horario['id_tipo_horario'] ?>"
@@ -969,12 +1019,13 @@ $endpoint = $esEdicion
                                             <i class="bi bi-plus-lg"></i> Nuevo
                                         </button>
                                     </div>
+                                    <span class="ua-field-error" data-error-for="id_horario"></span>
                                 </div>
 
                                 <div class="ua-field">
                                     <label for="id_proyecto">Proyecto <span class="req">*</span></label>
                                     <div class="ua-select-row">
-                                        <select id="id_proyecto" name="id_proyecto">
+                                        <select id="id_proyecto" name="id_proyecto" required>
                                             <option value="">Sin proyecto asignado</option>
                                             <?php foreach ($proyectos as $proyecto): ?>
                                                 <option value="<?= (int) $proyecto['id_proyecto'] ?>"
@@ -987,6 +1038,7 @@ $endpoint = $esEdicion
                                             <i class="bi bi-plus-lg"></i> Nuevo
                                         </button>
                                     </div>
+                                    <span class="ua-field-error" data-error-for="id_proyecto"></span>
                                 </div>
                             </div>
                         </section>
@@ -1091,9 +1143,9 @@ $endpoint = $esEdicion
                         <h3><i class="bi bi-clipboard-check"></i> Resumen</h3>
                         <dl class="ua-summary-list">
                             <div class="ua-summary-item">
-                                <dt>Colaborador</dt>
+                                <dt>Nombre completo</dt>
                                 <dd id="resumenNombre"><?= $esEdicion
-                                    ? $texto($usuario, 'apellidos') . ', ' . $texto($usuario, 'nombres')
+                                    ? $texto($usuario, 'nombres') . ' ' . $texto($usuario, 'apellidos')
                                     : 'Sin completar' ?></dd>
                             </div>
                             <div class="ua-summary-item">
@@ -1103,10 +1155,6 @@ $endpoint = $esEdicion
                             <div class="ua-summary-item">
                                 <dt>Rol</dt>
                                 <dd id="resumenRol">Sin seleccionar</dd>
-                            </div>
-                            <div class="ua-summary-item">
-                                <dt>Cargo</dt>
-                                <dd id="resumenCargo">Sin cargo</dd>
                             </div>
                             <div class="ua-summary-item">
                                 <dt>Área principal</dt>
@@ -1122,7 +1170,7 @@ $endpoint = $esEdicion
                             </div>
                             <div class="ua-summary-item">
                                 <dt>Estado</dt>
-                                <dd id="resumenEstado">Activo</dd>
+                                <dd><span id="resumenEstadoPunto" class="ua-status-dot" aria-hidden="true" hidden></span><span id="resumenEstado">Activo</span></dd>
                             </div>
                         </dl>
 
@@ -1294,6 +1342,9 @@ $endpoint = $esEdicion
                 form.querySelectorAll('.is-invalid').forEach(function (el) {
                     el.classList.remove('is-invalid');
                 });
+                form.querySelectorAll('.ua-field-invalid').forEach(function (el) {
+                    el.classList.remove('ua-field-invalid');
+                });
                 form.querySelectorAll('[data-error-for]').forEach(function (el) {
                     el.textContent = '';
                 });
@@ -1306,6 +1357,10 @@ $endpoint = $esEdicion
                     const error = form.querySelector('[data-error-for="' + campo + '"]');
                     if (input) {
                         input.classList.add('is-invalid');
+                        const field = input.closest('.ua-field');
+                        if (field) {
+                            field.classList.add('ua-field-invalid');
+                        }
                     }
                     if (error) {
                         error.textContent = errores[campo];
@@ -1324,16 +1379,15 @@ $endpoint = $esEdicion
             function actualizarResumen() {
                 const nombre = [inputNombres.value.trim(), inputApellidos.value.trim()].filter(Boolean).join(' ');
                 document.getElementById('resumenNombre').textContent =
-                    inputApellidos.value.trim() && inputNombres.value.trim()
-                        ? inputApellidos.value.trim() + ', ' + inputNombres.value.trim()
-                        : (nombre || 'Sin completar');
+                    nombre || 'Sin completar';
                 document.getElementById('resumenDni').textContent = inputDni.value.trim() || 'Sin completar';
                 document.getElementById('resumenRol').textContent = textoSeleccionado(selectRol, 'Sin seleccionar');
-                document.getElementById('resumenCargo').textContent = textoSeleccionado(selectCargo, 'Sin cargo');
                 document.getElementById('resumenArea').textContent = textoSeleccionado(selectArea, 'Sin área');
                 document.getElementById('resumenHorario').textContent = textoSeleccionado(selectHorario, 'Sin horario');
                 document.getElementById('resumenProyecto').textContent = textoSeleccionado(selectProyecto, 'Sin proyecto');
-                document.getElementById('resumenEstado').textContent = selectEstado.value || 'Activo';
+                const estado = selectEstado.value || 'Activo';
+                document.getElementById('resumenEstado').textContent = estado;
+                document.getElementById('resumenEstadoPunto').hidden = estado === 'Activo';
             }
 
             function sincronizarAreasSecundarias() {
@@ -1586,10 +1640,17 @@ $endpoint = $esEdicion
                 btnCopiarPassword.disabled = inputPassword.value === '';
             });
 
-            [inputNombres, inputApellidos, inputDni, selectRol, selectCargo, selectArea, selectHorario,
+            [inputNombres, inputApellidos, inputDni, inputCorreo, inputTelefono, selectRol, selectCargo, selectArea, selectHorario,
                 selectProyecto, selectEstado].forEach(function (elemento) {
                 elemento.addEventListener('input', actualizarResumen);
                 elemento.addEventListener('change', actualizarResumen);
+            });
+
+            [inputDni, inputTelefono].forEach(function (input) {
+                input.addEventListener('input', function () {
+                    const maxDigitos = input === inputDni ? 8 : 9;
+                    input.value = input.value.replace(/\D/g, '').slice(0, maxDigitos);
+                });
             });
 
             selectArea.addEventListener('change', function () {
@@ -1614,14 +1675,25 @@ $endpoint = $esEdicion
                 if (!/^\d{8}$/.test(dni)) {
                     errores.dni = 'El DNI debe tener exactamente 8 dígitos.';
                 }
-                if (telefono !== '' && !/^\d{6,15}$/.test(telefono)) {
-                    errores.telefono = 'El teléfono debe contener entre 6 y 15 dígitos.';
+                if (telefono !== '' && !/^\d{9}$/.test(telefono)) {
+                    errores.telefono = 'El celular debe contener exactamente 9 dígitos.';
                 }
-                if (correo !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+                if (correo === '') {
+                    errores.correo = 'El correo electrónico es obligatorio.';
+                } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
                     errores.correo = 'El correo electrónico no es válido.';
                 }
                 if (!selectRol.value) {
                     errores.id_rol = 'Seleccione un rol para el usuario.';
+                }
+                if (!selectArea.value) {
+                    errores.id_area = 'Seleccione un área principal para el usuario.';
+                }
+                if (!selectHorario.value) {
+                    errores.id_horario = 'Seleccione un horario para el usuario.';
+                }
+                if (!selectProyecto.value) {
+                    errores.id_proyecto = 'Seleccione un proyecto para el usuario.';
                 }
                 if (!esEdicion && password === '') {
                     errores.password = 'La contraseña inicial es obligatoria.';
@@ -1642,7 +1714,43 @@ $endpoint = $esEdicion
                 const errores = validarCliente();
                 if (Object.keys(errores).length > 0) {
                     pintarErrores(errores);
-                    mostrarAlerta('error', 'Revise los campos marcados antes de guardar.');
+                    const camposObligatorios = [
+                        { elemento: inputNombres, etiqueta: 'Nombres' },
+                        { elemento: inputApellidos, etiqueta: 'Apellidos' },
+                        { elemento: inputDni, etiqueta: 'DNI' },
+                        { elemento: inputCorreo, etiqueta: 'Correo electrónico' },
+                        { elemento: selectRol, etiqueta: 'Rol' },
+                        { elemento: selectArea, etiqueta: 'Área principal' },
+                        { elemento: selectHorario, etiqueta: 'Horario' },
+                        { elemento: selectProyecto, etiqueta: 'Proyecto' }
+                    ];
+                    if (!esEdicion) {
+                        camposObligatorios.push({
+                            elemento: inputPassword,
+                            etiqueta: 'Contraseña inicial'
+                        });
+                    }
+                    if (inputPassword.value !== '' && inputPasswordConfirm.value === '') {
+                        camposObligatorios.push({
+                            elemento: inputPasswordConfirm,
+                            etiqueta: 'Confirmación de contraseña'
+                        });
+                    }
+                    const faltantes = camposObligatorios
+                        .filter(function (campo) {
+                            return campo.elemento.value.trim() === '';
+                        })
+                        .map(function (campo) {
+                            return campo.etiqueta;
+                        });
+                    const mensaje = faltantes.length
+                        ? 'Faltan datos obligatorios: ' + faltantes.join(', ') + '.'
+                        : 'Revise los campos marcados antes de guardar.';
+                    mostrarAlerta('error', mensaje);
+                    const primerCampoInvalido = form.querySelector('.ua-field-invalid input, .ua-field-invalid select');
+                    if (primerCampoInvalido) {
+                        primerCampoInvalido.focus({ preventScroll: true });
+                    }
                     return;
                 }
 

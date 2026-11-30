@@ -1023,8 +1023,9 @@ $navDiasHtml = ob_get_clean();
                                 <button type="submit" name="accion" value="guardar_version" class="btn-version">Guardar
                                     versión</button>
                                 <button type="submit" name="accion" value="enviar" class="btn-send"
-                                    onclick="return confirm('¿Desea enviar el informe? Ya no podrá editarlo.')">Presentar
-                                    Informe</button>
+                                    onclick="return confirm('¿Desea enviar el informe? Ya no podrá editarlo.')"><?= in_array($data['estado_informe'] ?? '', ['Observado', 'En Correccion'], true)
+                                        ? 'Enviar corrección'
+                                        : 'Presentar Informe' ?></button>
                             </div>
                         <?php else: ?>
                             <div class="alert alert-info" style="margin-top:20px;">El informe ya ha sido enviado o aprobado y no
@@ -1036,8 +1037,8 @@ $navDiasHtml = ob_get_clean();
                         aria-labelledby="modal-version-titulo">
                         <div class="version-modal-card">
                             <h3 id="modal-version-titulo">Guardar versión</h3>
-                            <p>Se creará un snapshot inmutable del contenido actual del informe. El guardado normal no crea
-                                versiones.</p>
+                            <p>Se creará un snapshot inmutable del contenido actual del informe. Las correcciones guardadas
+                                también quedan registradas como versiones nuevas.</p>
                             <label for="comentario_version_modal">Comentario (opcional)</label>
                             <textarea id="comentario_version_modal" rows="3"
                                 placeholder="Ej: Versión con las observaciones atendidas"></textarea>

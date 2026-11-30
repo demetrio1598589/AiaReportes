@@ -25,6 +25,8 @@ if (!$usuario) {
 $basePath = defined('BASE_PATH') ? BASE_PATH : '/';
 $urlAyuda = $basePath . 'index.php?uri=ayudas/gestionAyudas';
 $urlModulo = static fn(string $uri): string => $basePath . 'index.php?uri=' . $uri;
+$urlManualPdf = $basePath . 'public/documentos/capacitacion.pdf';
+$urlManualDocx = $basePath . 'docs/capacitacion.docx';
 
 $rolActual = strtolower((string) ($usuario['nombre_rol'] ?? ($_SESSION['user_role'] ?? 'empleado')));
 $etiquetasRol = [
@@ -354,6 +356,43 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             color: var(--text-muted);
             font-size: 0.82rem;
             line-height: 1.45;
+        }
+
+        .manual-panel {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            margin: -8px 0 24px;
+            padding: 18px 20px;
+            border: 1px solid #bfdbfe;
+            border-radius: 12px;
+            background: linear-gradient(120deg, #eff6ff, #fff);
+        }
+
+        .manual-panel h2 {
+            margin: 0;
+            color: var(--primary-blue);
+            font-size: 1.05rem;
+        }
+
+        .manual-panel p {
+            margin: 5px 0 0;
+            color: var(--text-muted);
+            font-size: 0.88rem;
+            line-height: 1.45;
+        }
+
+        .manual-panel-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+        }
+
+        .manual-panel-actions .help-module-link {
+            margin-top: 0;
         }
 
         .help-container {
@@ -802,6 +841,20 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                 flex: 1 1 100%;
             }
 
+            .manual-panel {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .manual-panel-actions {
+                width: 100%;
+            }
+
+            .manual-panel-actions .help-module-link {
+                justify-content: center;
+                flex: 1 1 100%;
+            }
+
             .help-search-results {
                 position: static;
                 max-height: none;
@@ -915,6 +968,20 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                         relacionada.</span>
                 </div>
             </div>
+
+            <section class="manual-panel" aria-label="Manual de autocapacitación para redactores">
+                <div>
+                    <h2><i class="bi bi-journal-bookmark"></i> Manual de autocapacitación para redactores</h2>
+                    <p>Guía independiente para preparar, enviar y corregir informes. El Centro de Ayuda sigue disponible
+                        para consultar las guías de todos los módulos.</p>
+                </div>
+                <div class="manual-panel-actions">
+                    <a class="help-module-link" href="<?= htmlspecialchars($urlManualPdf, ENT_QUOTES, 'UTF-8') ?>"
+                        target="_blank" rel="noopener">
+                        <i class="bi bi-file-earmark-pdf"></i> Abrir manual (PDF)
+                    </a>
+                </div>
+            </section>
 
             <div class="help-container">
                 <!-- Navegación lateral -->
@@ -1139,8 +1206,9 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                             <div class="step-content">
                                 <h3>Guarde y envíe</h3>
                                 <p><strong>Guardar borrador</strong> conserva los cambios sin crear una versión.
-                                    <strong>Enviar a revisión</strong> cambia el estado y lo deriva al revisor. Si el
-                                    revisor registra observaciones, el informe pasa a <strong>Observado</strong> o
+                                    Durante una corrección, guardar el borrador conserva además una nueva versión.
+                                    <strong>Enviar a revisión</strong> registra la versión enviada y la deriva al
+                                    revisor. Si registra observaciones, el informe pasa a <strong>Observado</strong> o
                                     <strong>En Corrección</strong> para que pueda subsanarlo.</p>
                             </div>
                         </div>
@@ -1205,8 +1273,9 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                             <div class="step-number">3</div>
                             <div class="step-content">
                                 <h3>Guarde el borrador</h3>
-                                <p><strong>Guardar Borrador</strong> conserva el contenido y no crea una versión. Puede
-                                    volver a editarlo mientras el informe no haya sido enviado.</p>
+                                <p><strong>Guardar Borrador</strong> conserva el contenido. Si el informe está observado,
+                                    cada borrador de corrección queda registrado como una versión inmutable. Puede volver
+                                    a editarlo mientras no haya sido enviado.</p>
                             </div>
                         </div>
 
@@ -1215,8 +1284,8 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                             <div class="step-content">
                                 <h3>Guarde una versión y envíe</h3>
                                 <p><strong>Guardar versión</strong> crea un snapshot inmutable con el contenido actual.
-                                    <strong>Enviar</strong> deriva el informe a revisión. Un guardado normal no genera
-                                    versión.</p>
+                                    <strong>Enviar</strong> deriva el informe a revisión y guarda la versión enviada.
+                                    Los cambios de corrección también generan nuevas versiones.</p>
                             </div>
                         </div>
 
@@ -1232,9 +1301,9 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                         <div class="guide-card warn">
                             <h3><i class="bi bi-pencil-square"></i> Correcciones</h3>
                             <p>Cuando el revisor registra observaciones, el informe queda <strong>Observado</strong> o
-                                <strong>En Corrección</strong>. Corrija lo indicado, guarde una nueva versión si
-                                corresponde y vuelva a enviarlo. La corrección del redactor no crea una versión por sí
-                                sola.</p>
+                                <strong>En Corrección</strong>. Corrija lo indicado y guarde el borrador: cada guardado
+                                de corrección queda como una versión inmutable. Al volver a enviarlo se registra otra
+                                versión enviada. Las versiones anteriores se mantienen intactas.</p>
                         </div>
 
                         <a class="help-module-link" href="<?= $urlModulo('informes/informeSemanal') ?>">
@@ -1345,16 +1414,18 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                                 <li><strong>Guardar versión:</strong> crea un snapshot manual con el contenido actual y
                                     un comentario opcional.</li>
                                 <li><strong>Aprobación:</strong> registra la versión final del informe aprobado.</li>
-                                <li><strong>Guardado normal y corrección del redactor:</strong> no crean versión por sí
-                                    solos.</li>
+                                <li><strong>Envío del informe:</strong> conserva una versión enviada.</li>
+                                <li><strong>Correcciones:</strong> cada borrador guardado y cada nueva entrega se
+                                    conservan como versiones nuevas; las versiones anteriores permanecen inmutables.</li>
                             </ul>
                         </div>
 
                         <div class="guide-card info">
                             <h3><i class="bi bi-columns-gap"></i> Consulta y comparación</h3>
                             <p>El panel <strong>Versiones guardadas</strong> lista cada versión con número, tipo, autor
-                                y fecha. Puede abrir una versión y usar <strong>Comparar</strong> para ver el diff con la
-                                versión anterior: los cambios se resaltan antes y después.</p>
+                                y fecha. Puede consultar versiones anteriores en modo de solo lectura y comparar dos
+                                versiones elegidas; por defecto se compara la última observación con la última
+                                versión enviada. Lo retirado aparece en rojo y lo agregado en verde.</p>
                         </div>
 
                         <?php if ($puedeRevisar): ?>
@@ -1451,10 +1522,13 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                             <div class="guide-card">
                                 <h3><i class="bi bi-person-plus"></i> Usuarios</h3>
                                 <ul>
-                                    <li>Cree el usuario con sus datos personales, correo y rol.</li>
+                                    <li>Complete nombres, apellidos, DNI (8 dígitos), correo válido y único, rol, área,
+                                        horario, proyecto y contraseña inicial. El celular es opcional; si se registra,
+                                        debe contener 9 dígitos. El cargo también es opcional.</li>
                                     <li>Verifique el estado <strong>Activo</strong>; un usuario inactivo no puede marcar
                                         asistencia.</li>
-                                    <li>Asigne el horario y el proyecto correspondiente.</li>
+                                    <li>Si crea un proyecto rápido desde el alta, complete sus coordenadas y radio en la
+                                        gestión de proyectos antes de usar la marcación GPS.</li>
                                     <li>Los roles de revisión acceden a la bandeja de validación; los roles
                                         administrativos acceden a usuarios y empresa.</li>
                                 </ul>
@@ -1551,9 +1625,10 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                                 <i class="bi bi-chevron-down" aria-hidden="true"></i>
                             </button>
                             <div class="faq-answer">
-                                <p><strong>Guardar</strong> conserva los cambios en el informe y no crea una versión.
-                                    <strong>Guardar versión</strong> crea un snapshot inmutable del contenido actual, con
-                                    autor, fecha y comentario opcional, que luego puede consultarse y compararse.</p>
+                                <p><strong>Guardar</strong> conserva los cambios. Durante una corrección, el borrador se
+                                    registra como una versión nueva. <strong>Guardar versión</strong> crea un snapshot
+                                    inmutable del contenido actual, con autor, fecha y comentario opcional, que luego
+                                    puede consultarse y compararse.</p>
                             </div>
                         </div>
 

@@ -173,15 +173,34 @@ class ProyectoModel {
 
     public function asignarProyectoAUsuario($id_usuario, $id_proyecto)
     {
-        $stmt1 = $this->db->prepare("DELETE FROM asignaciones_proyecto WHERE id_usuario = :id_usuario");
-        $stmt1->execute([':id_usuario' => $id_usuario]);
+        $this->db->beginTransaction();
 
-        $query = "INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable) VALUES (:id_proyecto, :id_usuario, 0)";
-        $stmt = $this->db->prepare($query);
-        return $stmt->execute([
-            ':id_proyecto' => $id_proyecto,
-            ':id_usuario' => $id_usuario
-        ]);
+        try {
+            $stmt = $this->db->prepare("DELETE FROM asignaciones_proyecto WHERE id_usuario = :id_usuario");
+            if (!$stmt->execute([':id_usuario' => $id_usuario])) {
+                throw new \RuntimeException('No se pudo retirar la asignación de proyecto anterior.');
+            }
+
+            $query = "INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable)
+                      VALUES (:id_proyecto, :id_usuario, 0)";
+            $stmt = $this->db->prepare($query);
+            if (!$stmt->execute([
+                ':id_proyecto' => $id_proyecto,
+                ':id_usuario' => $id_usuario
+            ])) {
+                throw new \RuntimeException('No se pudo guardar la nueva asignación de proyecto.');
+            }
+
+            if (!$this->db->commit()) {
+                throw new \RuntimeException('No se pudo confirmar la reasignación de proyecto.');
+            }
+            return true;
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
 }

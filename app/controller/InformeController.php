@@ -259,14 +259,14 @@ class InformeController
         $esGuardarVersion = ($accion === 'guardar_version');
 
         $estadoActual = $this->informeModel->obtenerEstadoInforme($informe_id);
+        $esCorreccion = in_array($estadoActual, ['Observado', 'En Correccion'], true);
 
         if ($accion === 'enviar') {
             $estado = 'Enviado';
         } elseif ($esGuardarVersion) {
-            $estado = $estadoActual ?: 'Borrador';
-        } elseif (in_array($estadoActual, ['Observado', 'En Correccion'], true)) {
-            // La corrección del redactor conserva la etapa de revisión.
-            $estado = $estadoActual;
+            $estado = $esCorreccion ? 'En Correccion' : ($estadoActual ?: 'Borrador');
+        } elseif ($esCorreccion) {
+            $estado = 'En Correccion';
         } else {
             $estado = 'Borrador';
         }
@@ -278,7 +278,7 @@ class InformeController
         $this->informeModel->actualizarInforme($informe_id, $datosInforme);
 
         // Contenido del editor WYSIWYG: se guarda sanitizado.
-        // El guardado normal no crea versiones.
+        // Los borradores de corrección se versionan después de guardar.
         if (array_key_exists('contenido_html', $data)) {
             $html = HtmlSanitizer::limpiar((string) $data['contenido_html']);
             $this->informeModel->actualizarContenidoHtml($informe_id, $html);
@@ -347,13 +347,30 @@ class InformeController
                 $version = $this->guardarVersionManual(
                     (int) $informe_id,
                     (int) $usuario_id,
-                    $data['comentario_version'] ?? null
+                    $data['comentario_version'] ?? null,
+                    $esCorreccion ? 'Correccion' : 'Manual'
                 );
                 header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&version_ok=" . $version['numero']);
             } catch (\Throwable $e) {
                 header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&error=" . urlencode($e->getMessage()));
             }
             exit;
+        }
+
+        if ($accion === 'enviar' || $esCorreccion) {
+            try {
+                $version = $this->guardarVersionManual(
+                    (int) $informe_id,
+                    (int) $usuario_id,
+                    $esCorreccion
+                        ? ($accion === 'enviar' ? 'Corrección enviada.' : 'Borrador de corrección guardado.')
+                        : 'Informe enviado.',
+                    $esCorreccion ? 'Correccion' : 'Manual'
+                );
+            } catch (\Throwable $e) {
+                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&error=" . urlencode($e->getMessage()));
+                exit;
+            }
         }
 
         if ($estado === 'Enviado') {
@@ -459,7 +476,7 @@ class InformeController
      *
      * @return array{id_version:int, numero:int, hash:string}
      */
-    public function guardarVersionManual($idInforme, $idAutor, $comentario = null)
+    public function guardarVersionManual($idInforme, $idAutor, $comentario = null, $tipoVersion = 'Manual')
     {
         $db = $this->informeModel->getConnection();
         $versionModel = new InformeVersionModel($db);
@@ -472,7 +489,10 @@ class InformeController
             throw new \RuntimeException('El informe no existe.');
         }
 
-        $db->beginTransaction();
+        $iniciaTransaccion = !$db->inTransaction();
+        if ($iniciaTransaccion) {
+            $db->beginTransaction();
+        }
         try {
             $contenido = $versionModel->construirContenido((int) $informe['id_informe']);
             $json = $versionModel->serializar($contenido);
@@ -486,7 +506,7 @@ class InformeController
                 (int) $informe['id_informe'],
                 $numero,
                 (int) $idAutor,
-                'Manual',
+                (string) $tipoVersion,
                 'Autor',
                 InformeVersionModel::estadoVersionParaInforme($informe['estado_informe']),
                 $json,
@@ -505,11 +525,13 @@ class InformeController
                 ':id' => $informe['id_informe'],
             ]);
 
-            $db->commit();
+            if ($iniciaTransaccion) {
+                $db->commit();
+            }
 
             return ['id_version' => $idVersion, 'numero' => $numero, 'hash' => $hash];
         } catch (\Throwable $e) {
-            if ($db->inTransaction()) {
+            if ($iniciaTransaccion && $db->inTransaction()) {
                 $db->rollBack();
             }
             throw $e;
@@ -980,16 +1002,18 @@ class InformeController
         $titulo_informe = trim((string) ($post['titulo_informe'] ?? ''));
 
         if ($esGuardarVersion && $id_informe) {
-            // Guardar versión no cambia el estado del informe.
-            $estado = $this->informeModel->obtenerEstadoInforme($id_informe) ?: 'Borrador';
+            // Una corrección guardada pasa a En Corrección; otros snapshots conservan su estado.
+            $estadoActual = $this->informeModel->obtenerEstadoInforme($id_informe) ?: 'Borrador';
+            $estado = in_array($estadoActual, ['Observado', 'En Correccion'], true)
+                ? 'En Correccion'
+                : $estadoActual;
         }
 
         $estadoAnterior = $id_informe ? (string) $this->informeModel->obtenerEstadoInforme($id_informe) : null;
+        $esCorreccion = in_array($estadoAnterior, ['Observado', 'En Correccion'], true);
 
-        if (!$esGuardarVersion && $estado === 'Borrador'
-            && in_array($estadoAnterior, ['Observado', 'En Correccion'], true)) {
-            // Guardar una corrección no devuelve el informe a Borrador.
-            $estado = $estadoAnterior;
+        if (!$esGuardarVersion && $estado === 'Borrador' && $esCorreccion) {
+            $estado = 'En Correccion';
         }
 
         $db = $this->informeModel->getConnection();
@@ -1022,8 +1046,13 @@ class InformeController
                 if ($existing) {
                     $id_informe = $existing['id_informe'];
                     if ($esGuardarVersion) {
-                        $sql = "UPDATE informes SET titulo_informe = ? WHERE id_informe = ?";
-                        $db->prepare($sql)->execute([$titulo_informe, $id_informe]);
+                        if ($esCorreccion) {
+                            $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
+                            $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
+                        } else {
+                            $sql = "UPDATE informes SET titulo_informe = ? WHERE id_informe = ?";
+                            $db->prepare($sql)->execute([$titulo_informe, $id_informe]);
+                        }
                     } else {
                         $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
                         $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
@@ -1044,8 +1073,13 @@ class InformeController
                 }
             } else {
                 if ($esGuardarVersion) {
-                    $sql = "UPDATE informes SET titulo_informe = ? WHERE id_informe = ?";
-                    $db->prepare($sql)->execute([$titulo_informe, $id_informe]);
+                    if ($esCorreccion) {
+                        $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
+                        $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
+                    } else {
+                        $sql = "UPDATE informes SET titulo_informe = ? WHERE id_informe = ?";
+                        $db->prepare($sql)->execute([$titulo_informe, $id_informe]);
+                    }
                 } else {
                     $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
                     $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
@@ -1122,6 +1156,17 @@ class InformeController
                 }
             }
 
+            if (!$esGuardarVersion && ($estado === 'Enviado' || $esCorreccion)) {
+                $this->guardarVersionManual(
+                    (int) $id_informe,
+                    (int) $usuario_id,
+                    $esCorreccion
+                        ? ($estado === 'Enviado' ? 'Corrección enviada.' : 'Borrador de corrección guardado.')
+                        : 'Informe enviado.',
+                    $esCorreccion ? 'Correccion' : 'Manual'
+                );
+            }
+
             $db->commit();
 
             $fecha_redir = !empty($post['fecha_target']) ? $post['fecha_target'] : $fecha_informe;
@@ -1136,7 +1181,8 @@ class InformeController
                     $version = $this->guardarVersionManual(
                         (int) $id_informe,
                         (int) $usuario_id,
-                        $post['comentario_version'] ?? null
+                        $post['comentario_version'] ?? null,
+                        $esCorreccion ? 'Correccion' : 'Manual'
                     );
                     header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&version_ok=" . $version['numero'] . $ventana_redir);
                 } catch (\Throwable $e) {

@@ -1453,6 +1453,36 @@ body {
     text-decoration: none;
 }
 
+.version-comparador-form {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px;
+    margin-bottom: 16px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.version-comparador-form label {
+    display: grid;
+    gap: 5px;
+    color: #334155;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.version-comparador-form select {
+    min-width: 190px;
+    max-width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #1f2937;
+}
+
 .version-contenido,
 .version-observaciones,
 .version-diff {
@@ -1465,6 +1495,14 @@ body {
 .version-observaciones h4,
 .version-diff h4 {
     margin: 0 0 10px;
+}
+
+.diff-leyenda {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 0 0 12px;
+    font-size: 0.82rem;
 }
 
 .version-observaciones ul {
@@ -1530,6 +1568,19 @@ body {
 
 .diff-despues .diff-etiqueta {
     color: #15803d;
+}
+
+.diff-cambio-eliminado {
+    background: #fee2e2;
+    color: #991b1b;
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+}
+
+.diff-cambio-agregado {
+    background: #dcfce7;
+    color: #166534;
+    text-decoration: none;
 }
 
 @media (max-width: 900px) {

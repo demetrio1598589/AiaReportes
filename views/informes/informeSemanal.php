@@ -1167,7 +1167,9 @@ $navSemanasHtml = ob_get_clean();
                                         Confirmar datos correctos
                                     </label>
                                     <button type="submit" id="btn_send" name="estado" value="Enviado" class="btn-pill btn-orange" disabled>
-                                        🚀 Entregar Informe
+                                        🚀 <?= in_array($data['informe']['estado_informe'] ?? '', ['Observado', 'En Correccion'], true)
+                                            ? 'Enviar corrección'
+                                            : 'Entregar Informe' ?>
                                     </button>
                                 </div>
                             <?php else: ?>

@@ -21,6 +21,9 @@ $idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
 $idInforme = (int) ($_GET['id_informe'] ?? 0);
 $idVersionSeleccionada = (int) ($_GET['id_version'] ?? 0);
 $idComparar = (int) ($_GET['comparar'] ?? 0);
+$idVersionA = (int) ($_GET['version_a'] ?? 0);
+$idVersionB = (int) ($_GET['version_b'] ?? 0);
+$sinComparar = (int) ($_GET['sin_comparar'] ?? 0) === 1;
 
 $error = '';
 $informe = null;
@@ -64,6 +67,11 @@ if ($informe && $error === '') {
     if (empty($versiones)) {
         $error = 'El informe todavía no tiene versiones registradas.';
     } else {
+        $versionesPorId = [];
+        foreach ($versiones as $item) {
+            $versionesPorId[(int) $item['id_version']] = $item;
+        }
+
         if ($idVersionSeleccionada <= 0) {
             $idVersionSeleccionada = (int) $versiones[0]['id_version'];
         }
@@ -76,16 +84,98 @@ if ($informe && $error === '') {
         } else {
             $observacionesVersion = $revisionModel->listarObservaciones($idInforme, null, $idVersionSeleccionada);
 
-            if ($idComparar > 0 && $idComparar !== $idVersionSeleccionada) {
+            if ($idVersionA > 0 || $idVersionB > 0) {
+                if (
+                    !isset($versionesPorId[$idVersionA], $versionesPorId[$idVersionB])
+                    || $idVersionA === $idVersionB
+                ) {
+                    $error = 'Seleccione dos versiones distintas de este informe.';
+                } else {
+                    try {
+                        $comparacion = $versionModel->compararVersiones($idVersionA, $idVersionB);
+                    } catch (\Throwable $e) {
+                        $error = $e->getMessage();
+                    }
+                }
+            } elseif ($idComparar > 0 && $idComparar !== $idVersionSeleccionada) {
                 try {
                     $comparacion = $versionModel->compararVersiones($idComparar, $idVersionSeleccionada);
                 } catch (\Throwable $e) {
                     $error = $e->getMessage();
                 }
+            } elseif ($idComparar === 0 && !$sinComparar) {
+                $versionObservada = null;
+                $versionEnviada = null;
+                foreach ($versiones as $item) {
+                    if ($versionObservada === null && $item['estado_version'] === 'Observado') {
+                        $versionObservada = $item;
+                    }
+                    if ($versionEnviada === null && $item['estado_version'] === 'Enviado') {
+                        $versionEnviada = $item;
+                    }
+                }
+
+                if ($versionObservada && $versionEnviada) {
+                    $idVersionA = (int) $versionObservada['id_version'];
+                    $idVersionB = (int) $versionEnviada['id_version'];
+                    try {
+                        $comparacion = $versionModel->compararVersiones($idVersionA, $idVersionB);
+                    } catch (\Throwable $e) {
+                        $error = $e->getMessage();
+                    }
+                }
             }
         }
     }
 }
+if ($comparacion) {
+    $idVersionA = (int) $comparacion['anterior']['id_version'];
+    $idVersionB = (int) $comparacion['nueva']['id_version'];
+}
+$marcarDiferencia = static function (string $antes, string $despues, bool $esAntes): string {
+    $separar = static function (string $texto): array {
+        $tokens = preg_split('/(\s+)/u', $texto, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        if ($tokens === false) {
+            $tokens = preg_split('/(\s+)/', $texto, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        }
+        return is_array($tokens) ? $tokens : [$texto];
+    };
+
+    $tokensAntes = $separar($antes);
+    $tokensDespues = $separar($despues);
+    $prefijo = 0;
+    $maxPrefijo = min(count($tokensAntes), count($tokensDespues));
+    while ($prefijo < $maxPrefijo && $tokensAntes[$prefijo] === $tokensDespues[$prefijo]) {
+        $prefijo++;
+    }
+
+    $sufijo = 0;
+    while (
+        $sufijo < count($tokensAntes) - $prefijo
+        && $sufijo < count($tokensDespues) - $prefijo
+        && $tokensAntes[count($tokensAntes) - 1 - $sufijo] === $tokensDespues[count($tokensDespues) - 1 - $sufijo]
+    ) {
+        $sufijo++;
+    }
+
+    $tokens = $esAntes ? $tokensAntes : $tokensDespues;
+    $total = count($tokens);
+    $inicioCambio = $prefijo;
+    $finCambio = $total - $sufijo;
+    $html = '';
+    foreach ($tokens as $indice => $token) {
+        $seguro = htmlspecialchars($token, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        if ($indice >= $inicioCambio && $indice < $finCambio) {
+            $clase = $esAntes ? 'diff-cambio-eliminado' : 'diff-cambio-agregado';
+            $tag = $esAntes ? 'del' : 'ins';
+            $html .= '<' . $tag . ' class="' . $clase . '">' . $seguro . '</' . $tag . '>';
+        } else {
+            $html .= $seguro;
+        }
+    }
+
+    return nl2br($html);
+};
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -93,7 +183,7 @@ if ($informe && $error === '') {
 <head>
     <meta charset="UTF-8">
     <title>Versiones del Informe</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261129a">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -187,11 +277,41 @@ if ($informe && $error === '') {
                             <?php endif; ?>
                             <?php if ($comparacion): ?>
                                 <a class="btn-pill btn-draft"
-                                    href="<?= BASE_PATH ?>index.php?uri=informes/versionesInforme&id_informe=<?= $idInforme ?>&id_version=<?= (int) $version['id_version'] ?>">
+                                    href="<?= BASE_PATH ?>index.php?uri=informes/versionesInforme&id_informe=<?= $idInforme ?>&id_version=<?= (int) $version['id_version'] ?>&sin_comparar=1">
                                     Cerrar comparador
                                 </a>
                             <?php endif; ?>
                         </div>
+
+                        <form class="version-comparador-form" method="GET"
+                            action="<?= BASE_PATH ?>index.php">
+                            <input type="hidden" name="uri" value="informes/versionesInforme">
+                            <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
+                            <input type="hidden" name="id_version" value="<?= (int) $version['id_version'] ?>">
+                            <label>
+                                Versión anterior
+                                <select name="version_a" required>
+                                    <?php foreach (array_reverse($versiones) as $item): ?>
+                                        <option value="<?= (int) $item['id_version'] ?>"
+                                            <?= (int) $item['id_version'] === ($idVersionA ?: (int) ($comparacion['anterior']['id_version'] ?? 0)) ? 'selected' : '' ?>>
+                                            v<?= (int) $item['numero_version'] ?> · <?= htmlspecialchars((string) $item['tipo_version']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                            <label>
+                                Versión nueva
+                                <select name="version_b" required>
+                                    <?php foreach (array_reverse($versiones) as $item): ?>
+                                        <option value="<?= (int) $item['id_version'] ?>"
+                                            <?= (int) $item['id_version'] === ($idVersionB ?: (int) ($comparacion['nueva']['id_version'] ?? 0)) ? 'selected' : '' ?>>
+                                            v<?= (int) $item['numero_version'] ?> · <?= htmlspecialchars((string) $item['tipo_version']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
+                            <button type="submit" class="btn-pill btn-version">Comparar versiones</button>
+                        </form>
 
                         <section class="version-contenido">
                             <h4>Contenido guardado</h4>
@@ -266,6 +386,10 @@ if ($informe && $error === '') {
                             <section class="version-diff">
                                 <h4>Comparador: v<?= (int) $comparacion['anterior']['numero_version'] ?>
                                     → v<?= (int) $comparacion['nueva']['numero_version'] ?></h4>
+                                <p class="diff-leyenda">
+                                    <del class="diff-cambio-eliminado">Rojo: contenido retirado</del>
+                                    <ins class="diff-cambio-agregado">Verde: contenido agregado</ins>
+                                </p>
 
                                 <?php if (empty($comparacion['secciones'])): ?>
                                     <p class="observaciones-vacio">No se detectaron cambios de contenido entre ambas versiones.</p>
@@ -276,11 +400,11 @@ if ($informe && $error === '') {
                                                 <div class="diff-seccion"><?= htmlspecialchars($cambio['seccion']) ?></div>
                                                 <div class="diff-columna diff-antes">
                                                     <span class="diff-etiqueta">Antes</span>
-                                                    <p><?= $cambio['antes'] !== '' ? nl2br(htmlspecialchars($cambio['antes'])) : '<em>(vacío)</em>' ?></p>
+                                                    <p><?= $cambio['antes'] !== '' ? $marcarDiferencia($cambio['antes'], $cambio['despues'], true) : '<em>(vacío)</em>' ?></p>
                                                 </div>
                                                 <div class="diff-columna diff-despues">
                                                     <span class="diff-etiqueta">Después</span>
-                                                    <p><?= $cambio['despues'] !== '' ? nl2br(htmlspecialchars($cambio['despues'])) : '<em>(vacío)</em>' ?></p>
+                                                    <p><?= $cambio['despues'] !== '' ? $marcarDiferencia($cambio['antes'], $cambio['despues'], false) : '<em>(vacío)</em>' ?></p>
                                                 </div>
                                             </div>
                                         <?php endforeach; ?>
