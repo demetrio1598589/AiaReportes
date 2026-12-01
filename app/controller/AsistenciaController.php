@@ -20,6 +20,7 @@ class AsistenciaController
         $hora = date('H:i:s');
 
         $h = $this->model->obtenerHorarioUsuario($id_usuario);
+        $proyectos = $this->model->obtenerProyectosAsignados((int) $id_usuario);
 
         $turno_detectado = "Sin horario";
         $id_tipo_horario = null;
@@ -45,7 +46,10 @@ class AsistenciaController
             'turno_detectado' => $turno_detectado,
             'id_tipo_horario' => $id_tipo_horario,
             'asistencia' => $asistencia,
-            'estado_auto' => $estado_auto
+            'estado_auto' => $estado_auto,
+            'proyectos_asignados' => $proyectos,
+            'solo_sede_central' => count($proyectos) === 1
+                && (int) $proyectos[0]['id_proyecto'] === AsistenciaModel::SEDE_CENTRAL_PROYECTO_ID,
         ];
     }
 
@@ -54,8 +58,6 @@ class AsistenciaController
         header('Content-Type: application/json');
 
         try {
-
-            // 🔐 ASEGURAR SESIÓN
             if (session_status() === PHP_SESSION_NONE) {
                 session_start();
             }
@@ -65,31 +67,30 @@ class AsistenciaController
                     'success' => false,
                     'message' => 'Sesión expirada.'
                 ]);
-                exit;
+                return;
             }
 
-            // 🔥 INPUT SEGURO (NO ROMPE)
             $raw = file_get_contents('php://input');
             $input = json_decode($raw, true);
-
             if (!is_array($input)) {
-                $input = [];
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'La solicitud de asistencia no es válida.'
+                ]);
+                return;
             }
 
-            $id_usuario = $_SESSION['user']['id_usuario'];
+            $id_usuario = (int) $_SESSION['user']['id_usuario'];
 
-            // 🔥 SOLO USUARIOS ACTIVOS PUEDEN REGISTRAR ASISTENCIA
             if (!$this->model->esUsuarioActivo($id_usuario)) {
                 echo json_encode([
                     'success' => false,
                     'message' => 'Tu cuenta está inactiva. No puedes registrar asistencia.'
                 ]);
-                exit;
+                return;
             }
 
-            // 🔥 BACKEND CONTROLA TODO (NO FRONTEND)
             $datosVista = $this->obtenerDatosVista($id_usuario);
-
             $id_tipo_horario = $datosVista['id_tipo_horario'];
             $estado = $datosVista['estado_auto'];
 
@@ -98,65 +99,197 @@ class AsistenciaController
                     'success' => false,
                     'message' => 'No tienes un horario asignado.'
                 ]);
-                exit;
+                return;
             }
 
-            // 🔥 PROYECTO AUTOMÁTICO
-            $id_proyecto = $this->model->obtenerProyectoActual($id_usuario);
-
-            if (!$id_proyecto) {
+            $proyectos = $datosVista['proyectos_asignados'];
+            if (empty($proyectos)) {
                 echo json_encode([
                     'success' => false,
-                    'message' => 'No tienes un proyecto asignado.'
+                    'message' => 'No tienes proyectos activos asignados. Contacta a tu administrador.'
                 ]);
-                exit;
+                return;
             }
 
-            // ==========================================
-            // 📍 VALIDACIÓN DE GEOLOCALIZACIÓN
-            // ==========================================
-            $latitud_usuario = $input['latitud'] ?? null;
-            $longitud_usuario = $input['longitud'] ?? null;
+            $esEmergencia = filter_var(
+                $input['marcacion_emergencia'] ?? false,
+                FILTER_VALIDATE_BOOLEAN
+            );
+            $id_proyecto = null;
+            $latitud_usuario = null;
+            $longitud_usuario = null;
+            $proyectoSeleccionado = null;
+            $motivoEmergencia = '';
 
-            if ($latitud_usuario !== null && $longitud_usuario !== null) {
-                $proyectoData = $this->model->obtenerDatosProyecto($id_proyecto);
-                if ($proyectoData && !empty($proyectoData['latitud_centro'])) {
-                    $lat1 = (float) $latitud_usuario;
-                    $lon1 = (float) $longitud_usuario;
-                    $lat2 = (float) $proyectoData['latitud_centro'];
-                    $lon2 = (float) $proyectoData['longitud_centro'];
-                    $radio = (int) ($proyectoData['radio_permitido_metros'] ?: 100);
+            if ($esEmergencia) {
+                $id_proyecto_input = filter_var($input['id_proyecto'] ?? null, FILTER_VALIDATE_INT);
+                $motivoEmergencia = trim((string) ($input['motivo_emergencia'] ?? ''));
+                if (!$id_proyecto_input || mb_strlen($motivoEmergencia, 'UTF-8') < 10 || mb_strlen($motivoEmergencia, 'UTF-8') > 500) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => 'Selecciona un proyecto asignado e indica un motivo de entre 10 y 500 caracteres.'
+                    ]);
+                    return;
+                }
 
-                    // Fórmula Haversine
-                    $earthRadius = 6371000; // Radio de la Tierra en metros
-                    $dLat = deg2rad($lat2 - $lat1);
-                    $dLon = deg2rad($lon2 - $lon1);
-                    $a = sin($dLat / 2) * sin($dLat / 2) +
-                        cos(deg2rad($lat1)) * cos(deg2rad($lat2)) *
-                        sin($dLon / 2) * sin($dLon / 2);
-                    $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
-                    $distancia = $earthRadius * $c;
-
-                    if ($distancia > $radio) {
-                        echo json_encode([
-                            'success' => false,
-                            'message' => "Estás fuera de la zona permitida para este proyecto. Distancia: " . round($distancia) . " metros. Radio permitido: $radio metros."
-                        ]);
-                        exit;
+                foreach ($proyectos as $proyecto) {
+                    if ((int) $proyecto['id_proyecto'] === (int) $id_proyecto_input) {
+                        $proyectoSeleccionado = $proyecto;
+                        break;
                     }
                 }
+
+                if (!$proyectoSeleccionado) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => 'El proyecto seleccionado no está asignado a tu cuenta o ya no está activo.'
+                    ]);
+                    return;
+                }
+
+                $id_proyecto = (int) $proyectoSeleccionado['id_proyecto'];
+            } elseif (!empty($datosVista['solo_sede_central'])) {
+                $proyectoSeleccionado = $proyectos[0];
+                $id_proyecto = (int) $proyectoSeleccionado['id_proyecto'];
+            } else {
+                $latitud_input = $input['latitud'] ?? null;
+                $longitud_input = $input['longitud'] ?? null;
+
+                if (!is_numeric($latitud_input) || !is_numeric($longitud_input)) {
+                    echo json_encode([
+                        'success' => false,
+                        'code' => 'GEOLOCATION_REQUIRED',
+                        'emergency_available' => true,
+                        'message' => 'Debes permitir la geolocalización para marcar en un proyecto. Si no puedes obtenerla, usa la marcación de emergencia.'
+                    ]);
+                    return;
+                }
+
+                $latitud_usuario = (float) $latitud_input;
+                $longitud_usuario = (float) $longitud_input;
+                if (!is_finite($latitud_usuario) || !is_finite($longitud_usuario)
+                    || $latitud_usuario < -90 || $latitud_usuario > 90
+                    || $longitud_usuario < -180 || $longitud_usuario > 180) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => 'Las coordenadas recibidas no son válidas.'
+                    ]);
+                    return;
+                }
+
+                $proyectoMasCercano = null;
+                $distanciaMasCorta = null;
+                $hayGeocercaConfigurada = false;
+
+                foreach ($proyectos as $proyecto) {
+                    $latitudProyecto = $proyecto['latitud_centro'] ?? null;
+                    $longitudProyecto = $proyecto['longitud_centro'] ?? null;
+                    if (!is_numeric($latitudProyecto) || !is_numeric($longitudProyecto)) {
+                        continue;
+                    }
+
+                    $latitudProyecto = (float) $latitudProyecto;
+                    $longitudProyecto = (float) $longitudProyecto;
+                    if (!is_finite($latitudProyecto) || !is_finite($longitudProyecto)
+                        || $latitudProyecto < -90 || $latitudProyecto > 90
+                        || $longitudProyecto < -180 || $longitudProyecto > 180
+                        || ($latitudProyecto === 0.0 && $longitudProyecto === 0.0)) {
+                        continue;
+                    }
+
+                    $hayGeocercaConfigurada = true;
+                    $distancia = $this->distanciaMetros(
+                        $latitud_usuario,
+                        $longitud_usuario,
+                        $latitudProyecto,
+                        $longitudProyecto
+                    );
+                    $radio = max(1, (int) ($proyecto['radio_permitido_metros'] ?? 100));
+
+                    if ($distancia <= $radio && ($distanciaMasCorta === null || $distancia < $distanciaMasCorta)) {
+                        $proyectoMasCercano = $proyecto;
+                        $distanciaMasCorta = $distancia;
+                    }
+                }
+
+                if (!$proyectoMasCercano) {
+                    if (!$hayGeocercaConfigurada) {
+                        echo json_encode([
+                            'success' => false,
+                            'code' => 'PROJECT_GEOFENCE_UNAVAILABLE',
+                            'emergency_available' => true,
+                            'message' => 'Tus proyectos aún no tienen coordenadas válidas. Puedes usar la marcación de emergencia y avisaremos a los responsables.'
+                        ]);
+                        return;
+                    }
+
+                    echo json_encode([
+                        'success' => false,
+                        'code' => 'OUTSIDE_GEOFENCE',
+                        'emergency_available' => false,
+                        'message' => 'Estás fuera de la zona permitida de tus proyectos asignados. Acércate a uno de ellos para marcar.'
+                    ]);
+                    return;
+                }
+
+                $proyectoSeleccionado = $proyectoMasCercano;
+                $id_proyecto = (int) $proyectoMasCercano['id_proyecto'];
             }
-            // ==========================================
+
+            if (!$id_proyecto || !$proyectoSeleccionado) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'No se pudo determinar el proyecto para registrar la asistencia.'
+                ]);
+                return;
+            }
 
             $fecha = date('Y-m-d');
             $hora = date('H:i:s');
-
             $asistencia = $this->model->buscarAsistenciaHoy($id_usuario, $fecha);
+            if ($asistencia && !is_null($asistencia['hora_salida'])) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Ya completaste tu asistencia hoy.'
+                ]);
+                return;
+            }
 
-            // 🟢 REGISTRAR ENTRADA
-            if (!$asistencia) {
+            $destinatariosEmergencia = [];
+            $observacionEmergencia = null;
+            if ($esEmergencia) {
+                $nombreUsuario = trim(
+                    (string) ($_SESSION['user']['nombres'] ?? '') . ' '
+                    . (string) ($_SESSION['user']['apellidos'] ?? '')
+                );
+                $evento = $asistencia ? 'salida' : 'entrada';
+                $observacionEmergencia = sprintf(
+                    'MARCACIÓN DE EMERGENCIA (%s). Proyecto declarado: %s. Motivo: %s',
+                    $evento,
+                    $proyectoSeleccionado['nombre_proyecto'],
+                    $motivoEmergencia
+                );
+                $destinatariosEmergencia = (new \App\Models\NotificacionModel())
+                    ->destinatariosMarcacionEmergencia($id_proyecto, $id_usuario);
+                if (empty($destinatariosEmergencia)) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => 'No hay un Gerente General o responsable activo para recibir el aviso. Contacta a administración antes de usar la marcación de emergencia.'
+                    ]);
+                    return;
+                }
+            }
 
-                $resEntrada = $this->model->registrarEntrada([
+            $conexion = $this->model->getConnection();
+            $escrituraExitosa = false;
+            $id_asistencia = $asistencia['id_asistencia'] ?? null;
+            if ($esEmergencia) {
+                $conexion->beginTransaction();
+            }
+
+            try {
+                if (!$asistencia) {
+                    $escrituraExitosa = $this->model->registrarEntrada([
                     ':id_usuario' => $id_usuario,
                     ':id_proyecto' => $id_proyecto,
                     ':id_tipo_horario' => $id_tipo_horario,
@@ -164,62 +297,100 @@ class AsistenciaController
                     ':hora_entrada' => $hora,
                     ':estado' => $estado,
                     ':latitud' => $latitud_usuario,
-                    ':longitud' => $longitud_usuario
-                ]);
-
-                if ($resEntrada) {
-                    // El informe diario se crea automáticamente solo de lunes a viernes.
-                    // En sábado o domingo el colaborador decide si genera el informe del día.
-                    if ((int) date('N', strtotime($fecha)) <= 5) {
-                        $id_asistencia = $this->model->getConnection()->lastInsertId();
-                        $informeModel = new InformeModel();
-                        $informeModel->crearInforme($id_usuario, $id_asistencia, $id_proyecto, $fecha);
+                    ':longitud' => $longitud_usuario,
+                    ':observaciones' => $observacionEmergencia,
+                    ]);
+                    if ($escrituraExitosa) {
+                        $id_asistencia = $conexion->lastInsertId();
                     }
+                } else {
+                    $escrituraExitosa = $this->model->registrarSalida(
+                        $id_asistencia,
+                        $hora,
+                        $latitud_usuario,
+                        $longitud_usuario,
+                        $observacionEmergencia
+                    );
                 }
 
-                echo json_encode([
-                    'success' => true,
-                    'message' => "Entrada registrada ($estado)"
-                ]);
+                if (!$escrituraExitosa) {
+                    throw new \RuntimeException('No se pudo guardar la asistencia.');
+                }
+
+                $cantidadNotificaciones = 0;
+                if ($esEmergencia) {
+                    $notificacionModel = new \App\Models\NotificacionModel($conexion);
+                    $cantidadNotificaciones = $notificacionModel->crearParaDestinatarios(
+                        $destinatariosEmergencia,
+                        [
+                            'id_origen' => $id_usuario,
+                            'id_proyecto' => $id_proyecto,
+                            'tipo' => 'sistema',
+                            'categoria' => 'Asistencia',
+                            'asunto' => 'Marcación de asistencia de emergencia',
+                            'mensaje' => sprintf(
+                                '%s registró una %s de emergencia el %s a las %s en %s. Motivo: %s',
+                                $nombreUsuario,
+                                $evento,
+                                date('d/m/Y'),
+                                $hora,
+                                $proyectoSeleccionado['nombre_proyecto'],
+                                $motivoEmergencia
+                            ),
+                            'enlace' => 'index.php?uri=asistencia/HistorialAsistenciaMiEquipo',
+                        ]
+                    );
+
+                    if ($cantidadNotificaciones === 0) {
+                        throw new \RuntimeException('No se pudo enviar el aviso de emergencia.');
+                    }
+
+                    $conexion->commit();
+                }
+            } catch (\Throwable $e) {
+                if ($esEmergencia && $conexion->inTransaction()) {
+                    $conexion->rollBack();
+                }
+                throw $e;
             }
 
-            // 🔵 REGISTRAR SALIDA
-            elseif (is_null($asistencia['hora_salida'])) {
+            $tipoRegistro = $asistencia ? 'Salida registrada' : "Entrada registrada ($estado)";
+            $mensaje = $esEmergencia
+                ? "Marcación de emergencia registrada. Se notificó a $cantidadNotificaciones responsable(s)."
+                : "$tipoRegistro en {$proyectoSeleccionado['nombre_proyecto']}.";
 
-                $this->model->registrarSalida(
-                    $asistencia['id_asistencia'],
-                    $hora,
-                    $latitud_usuario,
-                    $longitud_usuario
-                );
-
-                echo json_encode([
-                    'success' => true,
-                    'message' => 'Salida registrada correctamente.'
-                ]);
+            if (!$asistencia && (int) date('N', strtotime($fecha)) <= 5) {
+                try {
+                    (new InformeModel())->crearInforme($id_usuario, $id_asistencia, $id_proyecto, $fecha);
+                } catch (\Throwable $e) {
+                    error_log('No se pudo crear el informe automático de asistencia: ' . $e->getMessage());
+                    $mensaje .= ' La asistencia sí quedó registrada, pero no se pudo crear el informe automático.';
+                }
             }
 
-            // 🔴 YA COMPLETÓ
-            else {
-                echo json_encode([
-                    'success' => false,
-                    'message' => 'Ya completaste tu asistencia hoy.'
-                ]);
-            }
-
+            echo json_encode(['success' => true, 'message' => $mensaje], JSON_UNESCAPED_UNICODE);
         } catch (\Throwable $e) {
-
-            // 🔥 ERROR REAL (DEBUG)
+            error_log('Error al registrar asistencia: ' . $e->getMessage());
             echo json_encode([
                 'success' => false,
-                'message' => 'Error interno del servidor',
-                'error_real' => $e->getMessage(),
-                'linea' => $e->getLine(),
-                'archivo' => $e->getFile()
-            ]);
+                'message' => 'No se pudo registrar la asistencia. Intenta nuevamente o contacta a administración.'
+            ], JSON_UNESCAPED_UNICODE);
         }
 
         exit;
+    }
+
+    private function distanciaMetros(float $latitud1, float $longitud1, float $latitud2, float $longitud2): float
+    {
+        $radioTierra = 6371000;
+        $diferenciaLatitud = deg2rad($latitud2 - $latitud1);
+        $diferenciaLongitud = deg2rad($longitud2 - $longitud1);
+        $a = sin($diferenciaLatitud / 2) ** 2
+            + cos(deg2rad($latitud1)) * cos(deg2rad($latitud2))
+            * sin($diferenciaLongitud / 2) ** 2;
+        $a = min(1.0, max(0.0, $a));
+
+        return $radioTierra * 2 * atan2(sqrt($a), sqrt(1 - $a));
     }
 
     // 🔥 OPCIONAL: compatibilidad con tu ruta actual
@@ -584,6 +755,11 @@ class AsistenciaController
                 throw new \Exception('Sesión expirada.');
             }
 
+            $rol = strtolower(trim((string) ($_SESSION['user']['nombre_rol'] ?? '')));
+            if (!in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'administrador_oficina'], true)) {
+                throw new \Exception('No tienes permiso para registrar asistencia de otras personas.');
+            }
+
             $input = json_decode(file_get_contents('php://input'), true);
             $id_usuario_marcacion = $input['id_usuario'] ?? null;
             $estado = $input['estado'] ?? null;
@@ -603,6 +779,9 @@ class AsistenciaController
             
             if (!$id_proyecto) {
                 throw new \Exception('No tienes proyecto asignado como responsable.');
+            }
+            if (!$this->model->estaAsignadoAProyecto((int) $id_usuario_marcacion, (int) $id_proyecto)) {
+                throw new \Exception('El colaborador no está asignado a tu proyecto activo.');
             }
 
             $fecha = date('Y-m-d');

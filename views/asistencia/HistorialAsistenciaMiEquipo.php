@@ -5,7 +5,16 @@ use App\Middleware\AuthMiddleware;
 use App\Controller\AsistenciaController;
 
 // 1. Verificación de Seguridad
-AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Administrador_Oficina']);
+AuthMiddleware::checkRole([
+    'Admin',
+    'Gerente_General',
+    'Jefe_Proyectos',
+    'Residente_Obra',
+    'Supervisor_Campo',
+    'Ingeniero',
+    'Supervisor',
+    'Administrador_Oficina'
+]);
 
 $usuario = $_SESSION['user'] ?? null;
 if (!$usuario) {
@@ -46,16 +55,19 @@ $modo_efectivo = $data['modo_efectivo'] ?? 'mis';
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Historial de Asistencia - Sistema</title>
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/asistencia.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 </head>
 
-<body>
+<body class="attendance-page">
     <?php require __DIR__ . '/../layout/header.php'; ?>
 
     <div class="container">
@@ -65,7 +77,7 @@ $modo_efectivo = $data['modo_efectivo'] ?? 'mis';
             <div class="attendance-history-wrapper">
                 <div class="history-header">
                     <div class="title-section">
-                        <span class="label">REPORTE ADMINISTRATIVO</span>
+                        <span class="label">REPORTE DE EQUIPO</span>
                         <h2>Historial de Mi Equipo</h2>
                     </div>
 

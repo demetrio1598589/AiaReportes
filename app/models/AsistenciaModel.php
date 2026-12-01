@@ -63,9 +63,13 @@ class AsistenciaModel
     public function obtenerProyectoActual($id_usuario)
     {
         $query = "
-            SELECT id_proyecto 
-            FROM asignaciones_proyecto 
-            WHERE id_usuario = :id_usuario
+            SELECT ap.id_proyecto
+            FROM asignaciones_proyecto ap
+            INNER JOIN proyectos p ON p.id_proyecto = ap.id_proyecto
+            WHERE ap.id_usuario = :id_usuario
+              AND p.estado_proyecto = 'Activo'
+              AND CURDATE() >= p.fecha_inicio
+              AND (p.fecha_fin_indeterminada = 1 OR CURDATE() <= p.fecha_fin_estimada)
             ORDER BY fecha_asignacion DESC
             LIMIT 1
         ";
@@ -75,6 +79,47 @@ class AsistenciaModel
 
         $res = $stmt->fetch(PDO::FETCH_ASSOC);
         return $res ? $res['id_proyecto'] : null;
+    }
+
+    public function obtenerProyectosAsignados(int $id_usuario): array
+    {
+        $query = "
+            SELECT DISTINCT p.id_proyecto, p.nombre_proyecto, p.latitud_centro,
+                            p.longitud_centro, p.radio_permitido_metros, p.tipo_lugar
+            FROM asignaciones_proyecto ap
+            INNER JOIN proyectos p ON p.id_proyecto = ap.id_proyecto
+            WHERE ap.id_usuario = :id_usuario
+              AND p.estado_proyecto = 'Activo'
+              AND CURDATE() >= p.fecha_inicio
+              AND (p.fecha_fin_indeterminada = 1 OR CURDATE() <= p.fecha_fin_estimada)
+            ORDER BY p.nombre_proyecto ASC
+        ";
+
+        $stmt = $this->conn->prepare($query);
+        $stmt->execute([':id_usuario' => $id_usuario]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function estaAsignadoAProyecto(int $id_usuario, int $id_proyecto): bool
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT 1
+             FROM asignaciones_proyecto ap
+             INNER JOIN proyectos p ON p.id_proyecto = ap.id_proyecto
+             WHERE ap.id_usuario = :id_usuario
+               AND ap.id_proyecto = :id_proyecto
+               AND p.estado_proyecto = 'Activo'
+               AND CURDATE() >= p.fecha_inicio
+               AND (p.fecha_fin_indeterminada = 1 OR CURDATE() <= p.fecha_fin_estimada)
+             LIMIT 1"
+        );
+        $stmt->execute([
+            ':id_usuario' => $id_usuario,
+            ':id_proyecto' => $id_proyecto,
+        ]);
+
+        return (bool) $stmt->fetchColumn();
     }
 
     public function esResponsableDeProyecto($id_usuario)
@@ -96,8 +141,10 @@ class AsistenciaModel
 
     public function perteneceSedeCentral($id_usuario)
     {
-        $id_proyecto = $this->obtenerProyectoActual($id_usuario);
-        return (int) $id_proyecto === self::SEDE_CENTRAL_PROYECTO_ID;
+        $proyectos = $this->obtenerProyectosAsignados((int) $id_usuario);
+
+        return count($proyectos) === 1
+            && (int) $proyectos[0]['id_proyecto'] === self::SEDE_CENTRAL_PROYECTO_ID;
     }
 
     public function esUsuarioActivo($id_usuario)
@@ -110,33 +157,57 @@ class AsistenciaModel
 
     public function registrarEntrada($data)
     {
+        $data[':observaciones'] = $data[':observaciones'] ?? null;
         $query = "
             INSERT INTO asistencias 
-            (id_usuario, id_proyecto, id_tipo_horario, fecha, hora_entrada, estado_asistencia, latitud_entrada, longitud_entrada) 
-            VALUES (:id_usuario, :id_proyecto, :id_tipo_horario, :fecha, :hora_entrada, :estado, :latitud, :longitud)
+            (id_usuario, id_proyecto, id_tipo_horario, fecha, hora_entrada, estado_asistencia,
+             latitud_entrada, longitud_entrada, observaciones)
+            VALUES (:id_usuario, :id_proyecto, :id_tipo_horario, :fecha, :hora_entrada, :estado,
+                    :latitud, :longitud, :observaciones)
         ";
 
         $stmt = $this->conn->prepare($query);
         return $stmt->execute($data);
     }
 
-    public function registrarSalida($id_asistencia, $hora_salida, $latitud = null, $longitud = null)
+    public function registrarSalida(
+        $id_asistencia,
+        $hora_salida,
+        $latitud = null,
+        $longitud = null,
+        ?string $observaciones = null
+    )
     {
-        $query = "
-            UPDATE asistencias 
-            SET hora_salida = :hora_salida,
-                latitud_salida = :latitud,
-                longitud_salida = :longitud
-            WHERE id_asistencia = :id
-        ";
-
-        $stmt = $this->conn->prepare($query);
-        return $stmt->execute([
+        $params = [
             ':hora_salida' => $hora_salida,
             ':latitud' => $latitud,
             ':longitud' => $longitud,
             ':id' => $id_asistencia
-        ]);
+        ];
+
+        $observaciones = trim((string) $observaciones);
+        if ($observaciones !== '') {
+            $query = "
+                UPDATE asistencias
+                SET hora_salida = :hora_salida,
+                    latitud_salida = :latitud,
+                    longitud_salida = :longitud,
+                    observaciones = CONCAT_WS(CHAR(10), NULLIF(observaciones, ''), :observaciones)
+                WHERE id_asistencia = :id
+            ";
+            $params[':observaciones'] = $observaciones;
+        } else {
+            $query = "
+                UPDATE asistencias
+                SET hora_salida = :hora_salida,
+                    latitud_salida = :latitud,
+                    longitud_salida = :longitud
+                WHERE id_asistencia = :id
+            ";
+        }
+
+        $stmt = $this->conn->prepare($query);
+        return $stmt->execute($params);
     }
 
     public function obtenerDatosProyecto($id_proyecto)
@@ -526,19 +597,26 @@ class AsistenciaModel
             ]);
         }
 
-        // 2. Reemplazar asignación de proyecto (solo si se indicó proyecto).
+        // 2. Agregar el proyecto indicado sin retirar otras asignaciones.
         if (!empty($id_proyecto)) {
-            $stmt3 = $this->conn->prepare("DELETE FROM asignaciones_proyecto WHERE id_usuario = :id_usuario");
-            $stmt3->execute([':id_usuario' => $id_usuario]);
-
-            $stmt4 = $this->conn->prepare(
+            $stmtExiste = $this->conn->prepare(
+                "SELECT 1 FROM asignaciones_proyecto
+                 WHERE id_usuario = :id_usuario AND id_proyecto = :id_proyecto LIMIT 1"
+            );
+            $stmtExiste->execute([
+                ':id_usuario' => $id_usuario,
+                ':id_proyecto' => $id_proyecto,
+            ]);
+            if (!$stmtExiste->fetchColumn()) {
+                $stmt4 = $this->conn->prepare(
                 "INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable) 
                  VALUES (:id_proyecto, :id_usuario, 0)"
-            );
-            $stmt4->execute([
-                ':id_proyecto' => $id_proyecto,
-                ':id_usuario' => $id_usuario
-            ]);
+                );
+                $stmt4->execute([
+                    ':id_proyecto' => $id_proyecto,
+                    ':id_usuario' => $id_usuario
+                ]);
+            }
         }
 
         return true;

@@ -86,6 +86,46 @@
         return link;
     };
 
+    const crearGrupoDia = (item) => {
+        const group = document.createElement('section');
+        group.className = 'notif-day-group';
+        group.dataset.day = item.fecha_dia || 'sin-fecha';
+        group.dataset.count = '0';
+
+        const heading = document.createElement('div');
+        heading.className = 'notif-day-heading';
+
+        const label = document.createElement('span');
+        label.textContent = item.fecha_dia_etiqueta || 'Sin fecha';
+
+        const count = document.createElement('span');
+        count.className = 'notif-day-count';
+        count.textContent = '0 avisos';
+
+        const items = document.createElement('div');
+        items.className = 'notif-day-items';
+
+        heading.append(label, count);
+        group.append(heading, items);
+        list.insertBefore(group, empty);
+
+        return group;
+    };
+
+    const agregarItem = (item) => {
+        const dia = item.fecha_dia || 'sin-fecha';
+        const grupo = Array.from(list.querySelectorAll('.notif-day-group'))
+            .find((element) => element.dataset.day === dia) || crearGrupoDia(item);
+        const destino = grupo.querySelector('.notif-day-items');
+        if (!destino) return;
+
+        destino.appendChild(crearItem(item));
+        const cantidad = (parseInt(grupo.dataset.count || '0', 10) || 0) + 1;
+        grupo.dataset.count = String(cantidad);
+        const contador = grupo.querySelector('.notif-day-count');
+        if (contador) contador.textContent = `${cantidad} avisos`;
+    };
+
     if (more) {
         more.addEventListener('click', async () => {
             if (!endpoint) return;
@@ -102,7 +142,7 @@
 
                 if (!data.ok) throw new Error(data.error || 'No se pudo cargar.');
 
-                (data.items || []).forEach((item) => list.insertBefore(crearItem(item), empty));
+                (data.items || []).forEach(agregarItem);
                 offset += (data.items || []).length;
                 area.dataset.offset = String(offset);
 

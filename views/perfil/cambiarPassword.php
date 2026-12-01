@@ -276,6 +276,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -354,7 +355,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="form-actions">
                     <button type="submit" class="btn-submit" id="btnSubmit" form="passwordForm" disabled>Actualizar
                         Contraseña</button>
-                    <a href="?uri=perfil" class="btn-back">Volver al Perfil</a>
+                    <a href="<?= app_navigation_return_url('perfil', 'perfil/perfilUsuario') ?>" class="btn-back">Volver al Perfil</a>
                 </div>
             </div>
         </main>

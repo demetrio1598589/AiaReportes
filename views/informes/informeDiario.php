@@ -4,6 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
+require_once __DIR__ . '/../../app/helpers/report_project_context.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
@@ -13,13 +14,27 @@ AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Reside
 $usuario = $_SESSION['user'];
 $id_usuario = $_SESSION['user']['id_usuario'];
 $controller = new InformeController();
+$contextoProyecto = app_resolver_proyecto_informe(
+    (int) $id_usuario,
+    (int) ($_GET['proyecto'] ?? $_POST['id_proyecto'] ?? 0)
+);
+if ($contextoProyecto['requiere_seleccion']) {
+    header('Location: ' . BASE_PATH . 'index.php?uri=informes/gestionInformes');
+    exit;
+}
+if (!$contextoProyecto['proyecto']) {
+    http_response_code(403);
+    exit(htmlspecialchars($contextoProyecto['error'], ENT_QUOTES, 'UTF-8'));
+}
+$proyectoContexto = $contextoProyecto['proyecto'];
+$idProyectoContexto = (int) $proyectoContexto['id_proyecto'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $controller->guardar($_POST, $_FILES);
 }
 
 $fecha_req = $_GET['fecha'] ?? null;
-$data = $controller->gestionarInformeDiario($id_usuario, $fecha_req);
+$data = $controller->gestionarInformeDiario($id_usuario, $fecha_req, $idProyectoContexto);
 
 $debeMarcarAsistencia = (isset($data['error']) && $data['error'] === 'debe_marcar_asistencia');
 $tieneInforme = !empty($data['id_informe']);
@@ -27,19 +42,34 @@ $tieneAsistencia = !empty($data['tiene_asistencia']);
 $fechaVista = $data['fecha_informe'] ?? date('Y-m-d');
 $origenInforme = $data['origen_informe'] ?? 'Normal';
 $generadoSinAsistencia = $tieneInforme && (!empty($data['generado_sin_asistencia']) || $origenInforme === 'Sin Asistencia');
-$esEditable = $tieneInforme && (($data['estado_informe'] ?? 'Borrador') === 'Borrador' || ($data['estado_informe'] ?? '') === 'En Correccion' || ($data['estado_informe'] ?? '') === 'Observado') && !$debeMarcarAsistencia;
+$esEditable = $tieneInforme && in_array(
+    ($data['estado_informe'] ?? 'Borrador'),
+    ['Borrador', 'En Correccion', 'Observado'],
+    true
+) && !$debeMarcarAsistencia && empty($data['edicion_bloqueada']);
 $informes_semana = $data['informes_semana'] ?? [];
 
 $diasGeneracion = InformeController::DIAS_GENERACION_SIN_ASISTENCIA;
 $fechaMaximaGeneracion = date('Y-m-d');
 $fechaMinimaGeneracion = date('Y-m-d', strtotime('-' . $diasGeneracion . ' days'));
 $fechaEnRangoGeneracion = $fechaVista >= $fechaMinimaGeneracion && $fechaVista <= $fechaMaximaGeneracion;
+$validacionRangoProyecto = (new \App\Models\ProyectoModel())->validarFechaInforme(
+    $idProyectoContexto,
+    $fechaVista
+);
+$fechaEnRangoProyecto = $validacionRangoProyecto['valido'];
+$fechaInicioProyecto = (string) ($proyectoContexto['fecha_inicio'] ?? '');
+$fechaFinProyecto = (string) ($proyectoContexto['fecha_fin_estimada'] ?? '');
+$finProyectoIndeterminado = (int) ($proyectoContexto['fecha_fin_indeterminada'] ?? 0) === 1;
+$proyectoPermiteInformes = ($proyectoContexto['estado_proyecto'] ?? '') !== 'Pausado'
+    && !($finProyectoIndeterminado && ($proyectoContexto['estado_proyecto'] ?? '') === 'Finalizado');
 
 $puedeGenerarSinAsistencia = !$tieneInforme && !$debeMarcarAsistencia
-    && !$tieneAsistencia && $fechaEnRangoGeneracion;
+    && !$tieneAsistencia && $fechaEnRangoGeneracion && $fechaEnRangoProyecto;
 $puedeGenerarDesdeAsistencia = !$tieneInforme && !$debeMarcarAsistencia
-    && $tieneAsistencia && $fechaEnRangoGeneracion;
-$fechaFueraDeRango = !$tieneInforme && !$debeMarcarAsistencia && !$fechaEnRangoGeneracion;
+    && $tieneAsistencia && $fechaEnRangoGeneracion && $fechaEnRangoProyecto;
+$fechaFueraDeRango = !$tieneInforme && !$debeMarcarAsistencia
+    && (!$fechaEnRangoGeneracion || !$fechaEnRangoProyecto);
 
 $proyectosGeneracion = [];
 $proyectoPorDefecto = 0;
@@ -58,7 +88,12 @@ if ($puedeGenerarSinAsistencia) {
         );
     });
 
-    $proyectosGeneracion = $proyectosAsignados ?: $proyectoModel->obtenerProyectosActivos();
+    $proyectosGeneracion = array_values(array_filter(
+        $proyectosAsignados,
+        static function (array $proyecto) use ($idProyectoContexto): bool {
+            return (int) $proyecto['id_proyecto'] === $idProyectoContexto;
+        }
+    ));
 
     $proyectoPreferido = (int) ((new \App\Models\AsistenciaModel())->obtenerProyectoActual((int) $id_usuario) ?? 0);
     foreach ($proyectosGeneracion as $proyecto) {
@@ -73,9 +108,7 @@ if ($puedeGenerarSinAsistencia) {
 }
 
 $db = (new \Config\Database())->getConnection();
-$checkSede = $db->prepare("SELECT 1 FROM asignaciones_proyecto WHERE id_usuario = ? AND id_proyecto = 1 LIMIT 1");
-$checkSede->execute([$id_usuario]);
-$es_sede_central = $checkSede->fetchColumn() ? true : false;
+$es_sede_central = $idProyectoContexto === \App\Models\AsistenciaModel::SEDE_CENTRAL_PROYECTO_ID;
 
 // Navegación por días: semana de la fecha consultada.
 $diaSemanaVista = (int) date('N', strtotime($fechaVista));
@@ -92,9 +125,9 @@ $puedeIrSemanaAnterior = $semanaAnterior >= $lunesLimiteRetroceso;
 $fechaMinimaNavegacion = min($fechaVista, $lunesLimiteRetroceso);
 
 $stmtAsistSemana = $db->prepare(
-    "SELECT fecha FROM asistencias WHERE id_usuario = ? AND fecha BETWEEN ? AND ?"
+    "SELECT fecha FROM asistencias WHERE id_usuario = ? AND id_proyecto = ? AND fecha BETWEEN ? AND ?"
 );
-$stmtAsistSemana->execute([$id_usuario, $lunesVista, $domingoVista]);
+$stmtAsistSemana->execute([$id_usuario, $idProyectoContexto, $lunesVista, $domingoVista]);
 $asistenciasSemana = [];
 foreach ($stmtAsistSemana->fetchAll(PDO::FETCH_ASSOC) as $filaAsist) {
     $asistenciasSemana[$filaAsist['fecha']] = true;
@@ -104,9 +137,9 @@ $stmtInfSemana = $db->prepare(
     "SELECT id_informe, fecha_informe, estado_informe, origen_informe
      FROM informes
      WHERE id_usuario = ? AND tipo_informe = 'Diario'
-       AND fecha_informe BETWEEN ? AND ?"
+       AND id_proyecto = ? AND fecha_informe BETWEEN ? AND ?"
 );
-$stmtInfSemana->execute([$id_usuario, $lunesVista, $domingoVista]);
+$stmtInfSemana->execute([$id_usuario, $idProyectoContexto, $lunesVista, $domingoVista]);
 $informesSemanaMap = [];
 foreach ($stmtInfSemana->fetchAll(PDO::FETCH_ASSOC) as $filaInf) {
     $informesSemanaMap[$filaInf['fecha_informe']] = $filaInf;
@@ -119,6 +152,10 @@ for ($i = 0; $i < 7; $i++) {
     $asistenciaDia = isset($asistenciasSemana[$fechaDia]);
     $esFuturo = $fechaDia > $fechaMaximaGeneracion;
     $fueraRango = $fechaDia < $fechaMinimaGeneracion;
+    $fechaDiaEnRangoProyecto = $proyectoPermiteInformes
+        && $fechaInicioProyecto !== ''
+        && $fechaDia >= $fechaInicioProyecto
+        && ($finProyectoIndeterminado || ($fechaFinProyecto !== '' && $fechaDia <= $fechaFinProyecto));
 
     if ($esFuturo) {
         $estadoDia = 'Futuro';
@@ -126,6 +163,9 @@ for ($i = 0; $i < 7; $i++) {
     } elseif ($informeDia) {
         $estadoDia = (string) $informeDia['estado_informe'];
         $claseEstado = 'con-informe';
+    } elseif (!$fechaDiaEnRangoProyecto) {
+        $estadoDia = 'Fuera de proyecto';
+        $claseEstado = 'fuera-rango';
     } elseif ($asistenciaDia) {
         $estadoDia = 'Crear informe';
         $claseEstado = 'pendiente';
@@ -157,6 +197,7 @@ ob_start();
         <h3><span>📅</span> Días de la semana</h3>
         <form method="GET" class="dia-nav-buscar">
             <input type="hidden" name="uri" value="informes/informeDiario">
+            <input type="hidden" name="proyecto" value="<?= $idProyectoContexto ?>">
             <label for="dia-nav-fecha">Buscar otro día</label>
             <input type="date" id="dia-nav-fecha" name="fecha"
                 value="<?= htmlspecialchars($fechaVista) ?>"
@@ -177,7 +218,7 @@ ob_start();
                     </span>
                 <?php else: ?>
                     <a class="dia-tile <?= htmlspecialchars($dia['clase']) ?> <?= $dia['actual'] ? 'activo' : '' ?>"
-                        href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $dia['fecha'] ?>"
+                        href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $dia['fecha'] ?>&proyecto=<?= $idProyectoContexto ?>"
                         title="<?= htmlspecialchars($dia['etiqueta'] . ' ' . $dia['numero'] . ': ' . $dia['estado']) ?>">
                         <span class="dia-nombre"><?= htmlspecialchars($dia['etiqueta']) ?></span>
                         <span class="dia-numero"><?= (int) $dia['numero'] ?></span>
@@ -186,7 +227,7 @@ ob_start();
                 <?php endif; ?>
                 <?php if ($es_sede_central && !empty($dia['informe'])): ?>
                     <a class="dia-editar"
-                        href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= (int) $dia['informe']['id_informe'] ?>"
+                        href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= (int) $dia['informe']['id_informe'] ?>&proyecto=<?= $idProyectoContexto ?>"
                         title="Editar informe del día">
                         ✏️ Editar
                     </a>
@@ -197,14 +238,14 @@ ob_start();
 
     <div class="dia-nav-semana">
         <?php if ($puedeIrSemanaAnterior): ?>
-            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaAnterior ?>">
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaAnterior ?>&proyecto=<?= $idProyectoContexto ?>">
                 ‹ Semana anterior
             </a>
         <?php else: ?>
             <span>‹ Semana anterior</span>
         <?php endif; ?>
         <?php if ($semanaSiguiente <= $fechaMaximaGeneracion): ?>
-            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaSiguiente ?>">
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= $semanaSiguiente ?>&proyecto=<?= $idProyectoContexto ?>">
                 Semana siguiente ›
             </a>
         <?php else: ?>
@@ -214,7 +255,7 @@ ob_start();
     <?php if (!$puedeIrSemanaAnterior): ?>
         <p class="dia-nav-aviso">
             Solo se navega hasta 5 semanas atrás. Para fechas anteriores use el
-            <a href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode(date('Y-m', strtotime($lunesLimiteRetroceso))) ?>">calendario de informes</a>.
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode(date('Y-m', strtotime($lunesLimiteRetroceso))) ?>&proyecto=<?= $idProyectoContexto ?>">calendario de informes</a>.
         </p>
     <?php endif; ?>
 </div>
@@ -227,7 +268,7 @@ $navDiasHtml = ob_get_clean();
 <head>
     <meta charset="UTF-8">
     <title>Informe Diario</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116e">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -929,6 +970,8 @@ $navDiasHtml = ob_get_clean();
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130b">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -953,6 +996,7 @@ $navDiasHtml = ob_get_clean();
                     href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=informe-diario"
                     title="Ver la guía del Informe Diario">? Ayuda</a>
             </h2>
+            <p class="report-hub-project"><?= htmlspecialchars($proyectoContexto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></p>
 
             <?php if (!$tieneInforme): ?>
                 <?= $navDiasHtml ?>
@@ -985,6 +1029,12 @@ $navDiasHtml = ob_get_clean();
                 </div>
             <?php endif; ?>
 
+            <?php if (!$fechaEnRangoProyecto && !$tieneInforme): ?>
+                <div class="aia-alert aia-alert-info" style="margin:16px 0;">
+                    <?= htmlspecialchars($validacionRangoProyecto['mensaje'], ENT_QUOTES, 'UTF-8') ?>
+                </div>
+            <?php endif; ?>
+
             <?php if ($tieneInforme): ?>
             <div class="revision-layout revision-layout-3">
                 <div class="revision-nav"><?= $navDiasHtml ?></div>
@@ -1009,6 +1059,7 @@ $navDiasHtml = ob_get_clean();
                     <form action="" method="POST" enctype="multipart/form-data" id="form-informe">
                         <input type="hidden" name="informe_id" value="<?= htmlspecialchars($data['id_informe'] ?? '') ?>">
                         <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
+                        <input type="hidden" name="id_proyecto" value="<?= $idProyectoContexto ?>">
 
                         <div class="informe-documento">
                             <?php require __DIR__ . '/_editorInformeDiario.php'; ?>
@@ -1028,8 +1079,13 @@ $navDiasHtml = ob_get_clean();
                                         : 'Presentar Informe' ?></button>
                             </div>
                         <?php else: ?>
-                            <div class="alert alert-info" style="margin-top:20px;">El informe ya ha sido enviado o aprobado y no
-                                puede ser modificado.</div>
+                            <div class="alert alert-info" style="margin-top:20px;">
+                                <?php if (!empty($data['edicion_bloqueada'])): ?>
+                                    El informe supera los 30 días y ya no se puede editar ni guardar. Un revisor puede archivarlo si quedó incompleto o sin corrección.
+                                <?php else: ?>
+                                    El informe ya ha sido enviado, aprobado o archivado y no puede ser modificado.
+                                <?php endif; ?>
+                            </div>
                         <?php endif; ?>
                     </form>
 
@@ -1074,7 +1130,7 @@ $navDiasHtml = ob_get_clean();
                         </div>
 
                         <a class="btn-ir-semanal"
-                            href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($fechaVista) ?>"
+                            href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($fechaVista) ?>&proyecto=<?= $idProyectoContexto ?>"
                             title="Abrir el informe semanal de esta semana">
                             🗓️ Ir a informe semanal
                         </a>
@@ -1084,6 +1140,7 @@ $navDiasHtml = ob_get_clean();
                     // Debajo del estado, las observaciones de revisión.
                     $observaciones = $data['observaciones'] ?? [];
                     $obsResumen = $data['obs_resumen'] ?? [];
+                    $versiones = $data['versiones'] ?? [];
                     $modoPanel = 'redactor';
                     $estadoInforme = $data['estado_informe'] ?? 'Borrador';
                     $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
@@ -1093,7 +1150,6 @@ $navDiasHtml = ob_get_clean();
                     require __DIR__ . '/_observacionesInforme.php';
 
                     // Debajo, las versiones guardadas.
-                    $versiones = $data['versiones'] ?? [];
                     $versionActual = $data['version_actual'] ?? 1;
                     require __DIR__ . '/_versionesInforme.php';
                     ?>
@@ -1116,6 +1172,7 @@ $navDiasHtml = ob_get_clean();
                         onsubmit="return confirm('¿Generar el informe diario de este día?');">
                         <input type="hidden" name="id_usuario" value="<?= (int) $id_usuario ?>">
                         <input type="hidden" name="fecha" value="<?= htmlspecialchars($fechaVista) ?>">
+                        <input type="hidden" name="id_proyecto" value="<?= $idProyectoContexto ?>">
                         <button type="submit" class="btn-generar-sin-asistencia" style="background:#2563eb;">
                             Generar informe de este día
                         </button>
@@ -1194,11 +1251,13 @@ $navDiasHtml = ob_get_clean();
                     <h3 style="color:#991b1b;">📄 Sin informe para este día</h3>
                     <p>
                         La fecha <strong><?= htmlspecialchars(FechaHelper::conDiaSemana($fechaVista)) ?></strong>
-                        está fuera del rango permitido para generar informes sin asistencia.
+                        no se puede usar para generar el informe.
                     </p>
-                    <p>Solo se pueden generar informes de los últimos
-                        <strong><?= (int) $diasGeneracion ?> días</strong> y no se permiten fechas futuras.
-                    </p>
+                    <?php if (!$fechaEnRangoProyecto): ?>
+                        <p><?= htmlspecialchars($validacionRangoProyecto['mensaje'], ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php else: ?>
+                        <p>Solo se permiten informes de los últimos <strong><?= (int) $diasGeneracion ?> días</strong> y no se admiten fechas futuras.</p>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
         </main>

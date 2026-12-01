@@ -31,9 +31,10 @@ unset($_SESSION['notif_error']);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enviar notificación - AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css?v=20261117b">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/footer.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/menu.js"></script>
@@ -46,16 +47,20 @@ unset($_SESSION['notif_error']);
         <?php require __DIR__ . '/../layout/menu.php'; ?>
 
         <main class="content">
-            <div class="title">
-                <h2>Enviar notificación</h2>
-                <p>Envía un mensaje a revisores, gerentes, administradores o usuarios específicos.</p>
-            </div>
+            <div class="panel-page">
+                <header class="panel-head">
+                    <div>
+                        <p class="panel-eyebrow">Notificaciones</p>
+                        <h1 class="panel-title">Enviar notificación</h1>
+                        <p class="panel-subtitle">Envía un mensaje a revisores, gerentes, administradores o usuarios específicos.</p>
+                    </div>
+                </header>
 
-            <?php if ($mensajeError): ?>
-                <div class="notif-alert notif-alert-error"><?= htmlspecialchars($mensajeError, ENT_QUOTES, 'UTF-8') ?></div>
-            <?php endif; ?>
+                <?php if ($mensajeError): ?>
+                    <div class="notif-alert notif-alert-error"><?= htmlspecialchars($mensajeError, ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
 
-            <form class="notif-form" action="<?= BASE_PATH ?>index.php?uri=notificaciones/procesarEnvio" method="post">
+                <form class="notif-form" action="<?= BASE_PATH ?>index.php?uri=notificaciones/procesarEnvio" method="post">
                 <fieldset class="notif-fieldset">
                     <legend>Grupos de destinatarios</legend>
                     <label class="notif-check">
@@ -114,7 +119,8 @@ unset($_SESSION['notif_error']);
                     <a class="notif-btn-secondary" href="<?= BASE_PATH ?>index.php?uri=notificaciones/gestionNotificaciones">Cancelar</a>
                     <button class="notif-btn-primary" type="submit">Enviar notificación</button>
                 </div>
-            </form>
+                </form>
+            </div>
         </main>
     </div>
 

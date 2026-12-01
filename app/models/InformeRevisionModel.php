@@ -66,7 +66,7 @@ class InformeRevisionModel
 
     public function obtenerInforme(int $idInforme): ?array
     {
-        $sql = "SELECT i.id_informe, i.id_usuario, i.estado_informe, i.titulo_informe,
+        $sql = "SELECT i.id_informe, i.id_usuario, i.id_proyecto, i.estado_informe, i.titulo_informe,
                        i.tipo_informe, i.fecha_informe, i.version_actual, i.id_revisor_actual,
                        CONCAT_WS(' ', u.nombres, u.apellidos) AS autor
                 FROM informes i
@@ -88,10 +88,16 @@ class InformeRevisionModel
     public function listarObservaciones(int $idInforme, ?array $estados = null, ?int $idVersion = null): array
     {
         $sql = "SELECT o.*, v.numero_version, v.tipo_version,
+                       sv.numero_version AS numero_version_subsanacion,
+                       oo.id_informe AS id_informe_origen,
+                       ov.numero_version AS numero_version_origen,
                        CONCAT_WS(' ', r.nombres, r.apellidos) AS revisor,
                        CONCAT_WS(' ', s.nombres, s.apellidos) AS subsanador
                 FROM informe_observaciones o
                 JOIN informe_versiones v ON v.id_version = o.id_version
+                LEFT JOIN informe_versiones sv ON sv.id_version = o.id_version_subsanacion
+                LEFT JOIN informe_observaciones oo ON oo.id_observacion = o.id_observacion_origen
+                LEFT JOIN informe_versiones ov ON ov.id_version = oo.id_version
                 JOIN usuarios r ON r.id_usuario = o.id_revisor
                 LEFT JOIN usuarios s ON s.id_usuario = o.id_usuario_subsana
                 WHERE o.id_informe = :id";
@@ -217,7 +223,8 @@ class InformeRevisionModel
         string $seccion,
         ?int $idDetalle,
         string $observacion,
-        string $prioridad = 'Media'
+        string $prioridad = 'Media',
+        ?int $idObservacionOrigen = null
     ): int {
         $seccion = isset(self::SECCIONES[$seccion]) ? $seccion : 'General';
         $prioridad = in_array($prioridad, self::PRIORIDADES, true) ? $prioridad : 'Media';
@@ -229,10 +236,10 @@ class InformeRevisionModel
 
         $sql = "INSERT INTO informe_observaciones
                     (id_informe, id_version, id_revisor, seccion, id_detalle,
-                     observacion, prioridad, estado_observacion)
+                     observacion, prioridad, estado_observacion, id_observacion_origen)
                 VALUES
                     (:id_informe, :id_version, :id_revisor, :seccion, :id_detalle,
-                     :observacion, :prioridad, 'Pendiente')";
+                     :observacion, :prioridad, 'Pendiente', :id_observacion_origen)";
         $stmt = $this->conn->prepare($sql);
         $stmt->execute([
             ':id_informe' => $idInforme,
@@ -242,10 +249,14 @@ class InformeRevisionModel
             ':id_detalle' => $idDetalle,
             ':observacion' => $observacion,
             ':prioridad' => $prioridad,
+            ':id_observacion_origen' => $idObservacionOrigen,
         ]);
 
         $idObservacion = (int) $this->conn->lastInsertId();
-        $this->registrarEvento($idObservacion, $idRevisor, 'Creada', 'Observación registrada por el revisor.');
+        $detalleEvento = $idObservacionOrigen !== null
+            ? 'Observación derivada de la observación semanal #' . $idObservacionOrigen . '.'
+            : 'Observación registrada por el revisor.';
+        $this->registrarEvento($idObservacion, $idRevisor, 'Creada', $detalleEvento);
 
         return $idObservacion;
     }
@@ -255,7 +266,7 @@ class InformeRevisionModel
      * actual, liga las observaciones a esa versión y marca el informe como Observado.
      *
      * @param array<int, array{seccion?:string, prioridad?:string, id_detalle?:mixed, observacion?:string}> $observaciones
-     * @return array{id_version:int, numero:int, hash:string, observaciones:int}
+     * @return array{id_version:int, numero:int, hash:string, observaciones:int, diarios_afectados:int}
      */
     public function registrarRevision(
         int $idInforme,
@@ -298,13 +309,14 @@ class InformeRevisionModel
 
         $this->conn->beginTransaction();
         try {
-            $contenido = $this->versionModel->construirContenido($idInforme);
+            $numero = $this->versionModel->siguienteNumero($idInforme);
+            $contenido = $this->versionModel->construirContenido($idInforme, $normalizadas);
             if (isset($contenido['meta']) && is_array($contenido['meta'])) {
                 $contenido['meta']['estado_informe'] = 'Observado';
+                $contenido['meta']['version_actual'] = $numero;
             }
             $json = $this->versionModel->serializar($contenido);
             $hash = $this->versionModel->calcularHash($json);
-            $numero = $this->versionModel->siguienteNumero($idInforme);
             $idVersionOrigen = $this->versionModel->obtenerUltimaVersionId($idInforme);
             $comentarioLimpio = $comentario !== null ? trim($comentario) : '';
 
@@ -321,8 +333,9 @@ class InformeRevisionModel
                 $idVersionOrigen
             );
 
+            $idsObservaciones = [];
             foreach ($normalizadas as $item) {
-                $this->crearObservacion(
+                $idsObservaciones[] = $this->crearObservacion(
                     $idInforme,
                     $idVersion,
                     $idRevisor,
@@ -342,6 +355,44 @@ class InformeRevisionModel
                 'Revisión guardada con ' . count($normalizadas) . ' observación(es).'
             );
 
+            $diariosAfectados = 0;
+            if ((string) ($informe['tipo_informe'] ?? '') === 'Semanal') {
+                $diariosAfectados = $this->observarDiariosDeSemanal(
+                    $informe,
+                    $idRevisor,
+                    $normalizadas,
+                    $idsObservaciones
+                );
+
+                $contenido = $this->versionModel->construirContenido($idInforme);
+                $contenido['meta']['estado_informe'] = 'Observado';
+                $contenido['meta']['version_actual'] = $numero;
+                $json = $this->versionModel->serializar($contenido);
+                $hash = $this->versionModel->calcularHash($json);
+
+                $stmtActualizarVersion = $this->conn->prepare(
+                    "UPDATE informe_versiones
+                     SET contenido_json = :contenido_json, hash_contenido = :hash_contenido
+                     WHERE id_version = :id_version"
+                );
+                $stmtActualizarVersion->execute([
+                    ':contenido_json' => $json,
+                    ':hash_contenido' => $hash,
+                    ':id_version' => $idVersion,
+                ]);
+                if ($stmtActualizarVersion->rowCount() !== 1) {
+                    throw new RuntimeException('No se pudo completar el snapshot semanal con sus informes diarios.');
+                }
+                $this->actualizarCabeceraRevision(
+                    $idInforme,
+                    $idVersion,
+                    $numero,
+                    $hash,
+                    $idRevisor,
+                    'Observado'
+                );
+            }
+
             $this->conn->commit();
 
             return [
@@ -349,6 +400,7 @@ class InformeRevisionModel
                 'numero' => $numero,
                 'hash' => $hash,
                 'observaciones' => count($normalizadas),
+                'diarios_afectados' => $diariosAfectados,
             ];
         } catch (\Throwable $e) {
             if ($this->conn->inTransaction()) {
@@ -356,6 +408,101 @@ class InformeRevisionModel
             }
             throw $e;
         }
+    }
+
+    /**
+     * Propaga la revisión semanal a los informes diarios que componen esa semana.
+     *
+     * @param array<int, array{seccion:string, prioridad:string, id_detalle:?int, observacion:string}> $observaciones
+     * @param array<int, int> $idsObservaciones
+     */
+    private function observarDiariosDeSemanal(
+        array $semanal,
+        int $idRevisor,
+        array $observaciones,
+        array $idsObservaciones
+    ): int {
+        $domingo = (string) $semanal['fecha_informe'];
+        $lunes = date('Y-m-d', strtotime('monday this week', strtotime($domingo)));
+        $stmt = $this->conn->prepare(
+            "SELECT id_informe, estado_informe
+             FROM informes
+             WHERE id_usuario = :id_usuario
+               AND tipo_informe = 'Diario'
+               AND id_proyecto = :id_proyecto
+               AND fecha_informe BETWEEN :lunes AND :domingo
+             ORDER BY fecha_informe ASC, id_informe ASC"
+        );
+        $stmt->execute([
+            ':id_usuario' => (int) $semanal['id_usuario'],
+            ':id_proyecto' => (int) $semanal['id_proyecto'],
+            ':lunes' => $lunes,
+            ':domingo' => $domingo,
+        ]);
+        $diarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($diarios as $diario) {
+            $idDiario = (int) $diario['id_informe'];
+            $numero = $this->versionModel->siguienteNumero($idDiario);
+            $observacionesDiario = [];
+            foreach ($observaciones as $indice => $observacion) {
+                $observacionesDiario[] = [
+                    'seccion' => 'General',
+                    'prioridad' => $observacion['prioridad'],
+                    'id_detalle' => null,
+                    'observacion' => 'Observación del informe semanal #' .
+                        (int) $semanal['id_informe'] . ': ' . $observacion['observacion'],
+                    'id_observacion_origen' => $idsObservaciones[$indice],
+                ];
+            }
+
+            $contenido = $this->versionModel->construirContenido($idDiario, $observacionesDiario);
+            if (isset($contenido['meta']) && is_array($contenido['meta'])) {
+                $contenido['meta']['estado_informe'] = 'Observado';
+                $contenido['meta']['version_actual'] = $numero;
+            }
+            $json = $this->versionModel->serializar($contenido);
+            $hash = $this->versionModel->calcularHash($json);
+            $idVersionOrigen = $this->versionModel->obtenerUltimaVersionId($idDiario);
+            $idVersion = $this->versionModel->insertarVersion(
+                $idDiario,
+                $numero,
+                $idRevisor,
+                'Revision',
+                'Revisor',
+                'Observado',
+                $json,
+                $hash,
+                'Afectado por la revisión del informe semanal #' . (int) $semanal['id_informe'] . '.',
+                $idVersionOrigen
+            );
+
+            foreach ($observacionesDiario as $observacion) {
+                $this->crearObservacion(
+                    $idDiario,
+                    $idVersion,
+                    $idRevisor,
+                    $observacion['seccion'],
+                    $observacion['id_detalle'],
+                    $observacion['observacion'],
+                    $observacion['prioridad'],
+                    $observacion['id_observacion_origen']
+                );
+            }
+
+            $this->actualizarCabeceraRevision($idDiario, $idVersion, $numero, $hash, $idRevisor, 'Observado');
+            $this->versionModel->registrarHistorialEstado(
+                $idDiario,
+                (string) $diario['estado_informe'] !== 'Observado'
+                    ? (string) $diario['estado_informe']
+                    : null,
+                'Observado',
+                $idRevisor,
+                'Informe diario afectado por observaciones del semanal #' . (int) $semanal['id_informe'] . '.'
+            );
+        }
+
+        return count($diarios);
     }
 
     /**
@@ -372,28 +519,62 @@ class InformeRevisionModel
             throw new RuntimeException('Solo se pueden subsanar observaciones pendientes o en proceso.');
         }
 
+        $stmtVersion = $this->conn->prepare(
+            "SELECT id_version, tipo_version, id_autor
+             FROM informe_versiones
+             WHERE id_informe = :id_informe
+             ORDER BY numero_version DESC
+             LIMIT 1"
+        );
+        $stmtVersion->execute([':id_informe' => (int) $observacion['id_informe']]);
+        $versionActual = $stmtVersion->fetch(PDO::FETCH_ASSOC);
+        if (
+            !$versionActual
+            || (int) $versionActual['id_version'] === (int) $observacion['id_version']
+            || $versionActual['tipo_version'] !== 'Correccion'
+            || (int) $versionActual['id_autor'] !== (int) $observacion['id_autor_informe']
+        ) {
+            throw new RuntimeException('Guarde una nueva versión corregida del informe antes de marcar la observación como subsanada.');
+        }
+
         $comentarioLimpio = $comentario !== null ? trim($comentario) : '';
 
-        $sql = "UPDATE informe_observaciones
-                SET estado_observacion = 'Subsanado',
-                    id_usuario_subsana = :id_usuario,
-                    comentario_subsanacion = :comentario,
-                    fecha_subsanacion = NOW()
-                WHERE id_observacion = :id";
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute([
-            ':id_usuario' => $idUsuario,
-            ':comentario' => $comentarioLimpio !== '' ? $comentarioLimpio : null,
-            ':id' => $idObservacion,
-        ]);
+        $iniciaTransaccion = !$this->conn->inTransaction();
+        if ($iniciaTransaccion) {
+            $this->conn->beginTransaction();
+        }
+        try {
+            $sql = "UPDATE informe_observaciones
+                    SET estado_observacion = 'Subsanado',
+                        id_usuario_subsana = :id_usuario,
+                        id_version_subsanacion = :id_version_subsanacion,
+                        comentario_subsanacion = :comentario,
+                        fecha_subsanacion = NOW()
+                    WHERE id_observacion = :id";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute([
+                ':id_usuario' => $idUsuario,
+                ':id_version_subsanacion' => (int) $versionActual['id_version'],
+                ':comentario' => $comentarioLimpio !== '' ? $comentarioLimpio : null,
+                ':id' => $idObservacion,
+            ]);
 
-        $this->registrarEvento(
-            $idObservacion,
-            $idUsuario,
-            'Marcada_Subsanada',
-            $comentarioLimpio !== '' ? $comentarioLimpio : 'El autor marcó la observación como subsanada.'
-        );
-        $this->sincronizarAbiertas((int) $observacion['id_informe']);
+            $this->registrarEvento(
+                $idObservacion,
+                $idUsuario,
+                'Marcada_Subsanada',
+                $comentarioLimpio !== '' ? $comentarioLimpio : 'El autor marcó la observación como subsanada.'
+            );
+            $this->sincronizarAbiertas((int) $observacion['id_informe']);
+            if ($iniciaTransaccion) {
+                $this->conn->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($iniciaTransaccion && $this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public function cerrarObservacion(int $idObservacion, int $idUsuario, ?string $comentario = null): void
@@ -480,11 +661,13 @@ class InformeRevisionModel
         $sql = "SELECT COUNT(*) FROM informes
                 WHERE id_usuario = :id_usuario
                   AND tipo_informe = 'Diario'
+                  AND id_proyecto = :id_proyecto
                   AND fecha_informe BETWEEN :lunes AND :domingo
                   AND estado_informe <> 'Aprobado'";
         $stmt = $this->conn->prepare($sql);
         $stmt->execute([
             ':id_usuario' => (int) $informe['id_usuario'],
+            ':id_proyecto' => (int) $informe['id_proyecto'],
             ':lunes' => $lunes,
             ':domingo' => $domingo,
         ]);
@@ -495,12 +678,9 @@ class InformeRevisionModel
     /**
      * Aprueba el informe y deja una versión final de aprobación.
      *
-     * El informe diario conserva el bloqueo clásico: no se aprueba si quedan
-     * observaciones Pendiente o En Proceso (la validación diaria es un caso
-     * especial; por lo general el diario puede quedar en cualquier estado).
-     * El informe semanal, en cambio, es el hito primordial: al aprobarse
-     * cierra todas sus observaciones —aunque no estén marcadas como
-     * subsanadas— y aprueba los informes diarios de su semana.
+     * Un semanal no se aprueba mientras él o alguno de sus diarios tenga
+     * observaciones Pendiente o En Proceso. Al aprobarlo se cierran las
+     * observaciones subsanadas y se aprueban los diarios de esa semana.
      *
      * @return array{id_version:int, numero:int, hash:string, observaciones_cerradas:int, diarios_aprobados:int}
      */
@@ -518,14 +698,33 @@ class InformeRevisionModel
             throw new RuntimeException('El informe no se encuentra en una etapa de aprobación.');
         }
 
-        // Un diario sí exige observaciones cerradas antes de aprobarse.
-        if (!$esSemanal) {
-            $abiertas = $this->contarAbiertas($idInforme);
-            if ($abiertas > 0) {
-                throw new RuntimeException(
-                    'No se puede aprobar: existen ' . $abiertas . ' observación(es) pendiente(s) o en proceso.'
-                );
+        $abiertas = $this->contarAbiertas($idInforme);
+        if ($esSemanal) {
+            $domingo = (string) $informe['fecha_informe'];
+            $lunes = date('Y-m-d', strtotime('monday this week', strtotime($domingo)));
+            $stmtDiarios = $this->conn->prepare(
+                "SELECT id_informe
+                 FROM informes
+                 WHERE id_usuario = :id_usuario
+                   AND tipo_informe = 'Diario'
+                   AND id_proyecto = :id_proyecto
+                   AND fecha_informe BETWEEN :lunes AND :domingo"
+            );
+            $stmtDiarios->execute([
+                ':id_usuario' => (int) $informe['id_usuario'],
+                ':id_proyecto' => (int) $informe['id_proyecto'],
+                ':lunes' => $lunes,
+                ':domingo' => $domingo,
+            ]);
+            foreach ($stmtDiarios->fetchAll(PDO::FETCH_COLUMN) as $idDiario) {
+                $abiertas += $this->contarAbiertas((int) $idDiario);
             }
+        }
+        if ($abiertas > 0) {
+            throw new RuntimeException(
+                'No se puede aprobar: el informe y sus diarios tienen ' .
+                $abiertas . ' observación(es) pendiente(s) o en proceso.'
+            );
         }
 
         $this->conn->beginTransaction();
@@ -533,7 +732,7 @@ class InformeRevisionModel
             $observacionesCerradas = 0;
             $diariosAprobados = 0;
 
-            // El semanal cierra sus observaciones aunque el autor no las haya marcado.
+            // Las observaciones subsanadas quedan cerradas al aprobar el semanal.
             if ($esSemanal) {
                 $observacionesCerradas = $this->cerrarObservacionesDeAprobacion($idInforme, $idRevisor);
             }
@@ -639,11 +838,13 @@ class InformeRevisionModel
             "SELECT id_informe, estado_informe FROM informes
              WHERE id_usuario = :id_usuario
                AND tipo_informe = 'Diario'
+               AND id_proyecto = :id_proyecto
                AND fecha_informe BETWEEN :lunes AND :domingo
                AND estado_informe <> 'Aprobado'"
         );
         $stmt->execute([
             ':id_usuario' => (int) $semanal['id_usuario'],
+            ':id_proyecto' => (int) $semanal['id_proyecto'],
             ':lunes' => $lunes,
             ':domingo' => $domingo,
         ]);

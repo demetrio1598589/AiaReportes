@@ -17,11 +17,37 @@ $informeModel = new InformeModel();
 
 $rolRevisor = strtolower((string) ($_SESSION['user_role'] ?? ''));
 $esResidenteObra = $rolRevisor === 'residente_obra';
+$esJefeProyectos = $rolRevisor === 'jefe_proyectos';
+$idRevisor = (int) ($usuario_revisor['id_usuario'] ?? 0);
 $proyectoRevisor = 0;
 if ($esResidenteObra) {
     $proyectoRevisor = (int) ((new \App\Models\AsistenciaModel())
-        ->obtenerProyectoActual((int) ($usuario_revisor['id_usuario'] ?? 0)) ?? 0);
+        ->obtenerProyectoActual($idRevisor) ?? 0);
 }
+$proyectosFiltro = $esJefeProyectos
+    ? (new \App\Models\ProyectoModel())->getByUsuario($idRevisor)
+    : (new \App\Models\ProyectoModel())->getAll();
+if ($esResidenteObra) {
+    $proyectosFiltro = array_values(array_filter(
+        $proyectosFiltro,
+        static function (array $proyecto) use ($proyectoRevisor): bool {
+            return (int) $proyecto['id_proyecto'] === $proyectoRevisor;
+        }
+    ));
+}
+$idsProyectosFiltro = array_map('intval', array_column($proyectosFiltro, 'id_proyecto'));
+$proyectoSolicitado = max(0, (int) ($_GET['proyecto'] ?? 0));
+$proyectoSeleccionado = $esResidenteObra ? $proyectoRevisor : $proyectoSolicitado;
+$proyectoNoPermitido = $proyectoSeleccionado > 0
+    && !in_array($proyectoSeleccionado, $idsProyectosFiltro, true);
+$sinProyecto = ($esResidenteObra || $esJefeProyectos) && empty($idsProyectosFiltro);
+$usuarioSolicitado = max(0, (int) ($_GET['usuario'] ?? 0));
+$usuariosFiltro = $proyectoSeleccionado > 0 && !$proyectoNoPermitido
+    ? $informeModel->obtenerUsuariosPorProyecto($proyectoSeleccionado)
+    : [];
+$idsUsuariosFiltro = array_map('intval', array_column($usuariosFiltro, 'id_usuario'));
+$usuarioNoPermitido = $usuarioSolicitado > 0
+    && ($proyectoSeleccionado <= 0 || !in_array($usuarioSolicitado, $idsUsuariosFiltro, true));
 
 $tipo = (string) ($_GET['tipo'] ?? 'Todos');
 if (!in_array($tipo, ['Todos', 'Diario', 'Semanal'], true)) {
@@ -45,9 +71,9 @@ if ($fecha_desde !== '') {
 if ($fecha_hasta !== '') {
     $filtros['fecha_hasta'] = $fecha_hasta;
 }
+$filtros['id_usuario'] = $usuarioNoPermitido || $usuarioSolicitado <= 0 ? null : $usuarioSolicitado;
 
-if ($esResidenteObra && $proyectoRevisor <= 0) {
-    // Sin proyecto asignado no debe ver informes de otros proyectos.
+if ($sinProyecto || $proyectoNoPermitido || $usuarioNoPermitido) {
     $generados = [];
     $totalGenerados = 0;
     $totalPaginas = 1;
@@ -56,7 +82,13 @@ if ($esResidenteObra && $proyectoRevisor <= 0) {
     $page = max(1, (int) ($_GET['page'] ?? 1));
     $limit = 20;
 
-    $proyectoFiltro = $esResidenteObra ? $proyectoRevisor : null;
+    if ($esResidenteObra) {
+        $proyectoFiltro = $proyectoRevisor;
+    } elseif ($esJefeProyectos) {
+        $proyectoFiltro = $proyectoSolicitado > 0 ? $proyectoSolicitado : $idsProyectosFiltro;
+    } else {
+        $proyectoFiltro = $proyectoSolicitado > 0 ? $proyectoSolicitado : null;
+    }
     $totalGenerados = $informeModel->contarInformesGenerados($proyectoFiltro, $filtros);
     $totalPaginas = max(1, (int) ceil($totalGenerados / $limit));
     $page = min($page, $totalPaginas);
@@ -66,7 +98,12 @@ if ($esResidenteObra && $proyectoRevisor <= 0) {
 }
 
 // Parámetros que deben conservarse en la paginación.
-$paramsPagina = ['uri' => 'informes/generados', 'tipo' => $tipo];
+$paramsPagina = [
+    'uri' => 'informes/generados',
+    'tipo' => $tipo,
+    'proyecto' => $proyectoSolicitado,
+    'usuario' => $usuarioSolicitado,
+];
 if ($fecha_desde !== '') {
     $paramsPagina['fecha_desde'] = $fecha_desde;
 }
@@ -245,6 +282,8 @@ $queryPagina = http_build_query($paramsPagina);
             color: #a0aec0;
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130b">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -262,6 +301,45 @@ $queryPagina = http_build_query($paramsPagina);
 
             <form method="GET" action="<?= BASE_PATH ?>index.php" class="gen-filtros">
                 <input type="hidden" name="uri" value="informes/generados">
+                <?php if ($esResidenteObra): ?>
+                    <input type="hidden" name="proyecto" value="<?= $proyectoRevisor ?>">
+                    <div class="grupo">
+                        <label for="proyecto-residente-generado">Proyecto asignado</label>
+                        <input id="proyecto-residente-generado"
+                            value="<?= htmlspecialchars((string) ($proyectosFiltro[0]['nombre_proyecto'] ?? 'Sin proyecto asignado')) ?>"
+                            disabled>
+                    </div>
+                <?php else: ?>
+                    <div class="grupo">
+                        <label for="filtro-proyecto-generado">Proyecto</label>
+                        <select id="filtro-proyecto-generado" name="proyecto"
+                            onchange="this.form.elements.usuario.value=''; this.form.submit()">
+                            <option value="0"><?= $esJefeProyectos ? 'Todos mis proyectos' : 'Todos los proyectos' ?></option>
+                            <?php foreach ($proyectosFiltro as $proyectoFiltro): ?>
+                                <?php $idProyectoFiltro = (int) $proyectoFiltro['id_proyecto']; ?>
+                                <option value="<?= $idProyectoFiltro ?>"
+                                    <?= $proyectoSolicitado === $idProyectoFiltro ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string) $proyectoFiltro['nombre_proyecto']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
+
+                <div class="grupo">
+                    <label for="filtro-usuario-generado">Usuario del proyecto</label>
+                    <select id="filtro-usuario-generado" name="usuario"
+                        <?= $proyectoSeleccionado <= 0 || $proyectoNoPermitido ? 'disabled' : '' ?>>
+                        <option value=""><?= $proyectoSeleccionado > 0 ? 'Todos los usuarios' : 'Seleccione un proyecto primero' ?></option>
+                        <?php foreach ($usuariosFiltro as $usuarioFiltro): ?>
+                            <?php $idUsuarioFiltro = (int) $usuarioFiltro['id_usuario']; ?>
+                            <option value="<?= $idUsuarioFiltro ?>"
+                                <?= $usuarioSolicitado === $idUsuarioFiltro ? 'selected' : '' ?>>
+                                <?= htmlspecialchars(trim($usuarioFiltro['nombres'] . ' ' . $usuarioFiltro['apellidos'])) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
 
                 <div class="grupo">
                     <label for="tipo">Tipo</label>
@@ -282,15 +360,23 @@ $queryPagina = http_build_query($paramsPagina);
                     <input type="date" id="fecha_hasta" name="fecha_hasta" value="<?= htmlspecialchars($fecha_hasta) ?>">
                 </div>
 
-                <button type="submit" class="btn-filtrar">🔎 Filtrar</button>
+                <button type="submit" class="btn-filtrar">Filtrar</button>
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/generados" class="btn-limpiar">Limpiar</a>
             </form>
 
             <div class="gen-card">
                 <?php if (empty($generados)): ?>
-                    <div style="text-align: center; padding: 40px; color: #666;">
-                        <span style="font-size: 3rem; display: block; margin-bottom: 10px;">🗂️</span>
-                        <p>No hay informes generados con los filtros seleccionados.</p>
+                    <div class="report-empty-state">
+                        <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                        <?php if ($sinProyecto): ?>
+                            <p>No tiene proyectos asignados para consultar informes generados.</p>
+                        <?php elseif ($proyectoNoPermitido): ?>
+                            <p>El proyecto solicitado no está disponible para su usuario.</p>
+                        <?php elseif ($usuarioNoPermitido): ?>
+                            <p>El usuario seleccionado no pertenece al proyecto indicado.</p>
+                        <?php else: ?>
+                            <p>No hay informes generados con los filtros seleccionados.</p>
+                        <?php endif; ?>
                     </div>
                 <?php else: ?>
                     <div class="tabla-responsive">
@@ -377,13 +463,21 @@ $queryPagina = http_build_query($paramsPagina);
                                             </span>
                                         </td>
                                         <td>
-                                            <?php if ($esSemanal): ?>
-                                                <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanalImprimir&fecha=<?= urlencode((string) $g['fecha_informe']) ?>&id_usuario=<?= (int) $g['id_usuario'] ?>"
-                                                    target="_blank" class="btn-ver">🖨️ Ver</a>
-                                            <?php else: ?>
-                                                <a href="<?= BASE_PATH ?>index.php?uri=informes/verInformeDiario&id=<?= (int) $g['id_informe'] ?>"
-                                                    target="_blank" class="btn-ver">👁️ Ver</a>
-                                            <?php endif; ?>
+                                            <?php
+                                            $parametrosDetalle = [
+                                                'uri' => 'informes/validarInforme',
+                                                'id' => (int) $g['id_informe'],
+                                                'return_to' => 'informes/generados',
+                                                'proyecto' => $proyectoSolicitado,
+                                                'usuario' => $usuarioSolicitado,
+                                                'tipo' => $tipo,
+                                                'fecha_desde' => $fecha_desde,
+                                                'fecha_hasta' => $fecha_hasta,
+                                                'page' => $page,
+                                            ];
+                                            ?>
+                                            <a href="<?= BASE_PATH ?>index.php?<?= htmlspecialchars(http_build_query($parametrosDetalle), ENT_QUOTES, 'UTF-8') ?>"
+                                                class="btn-ver">Ver trazabilidad</a>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -392,7 +486,8 @@ $queryPagina = http_build_query($paramsPagina);
                     </div>
 
                     <p class="total-registros">
-                        Mostrando <?= count($generados) ?> de <?= $totalGenerados ?> informes generados
+                        Mostrando <?= $totalGenerados > 0 ? (($page - 1) * $limit + 1) : 0 ?>–<?= min($page * $limit, $totalGenerados) ?>
+                        de <?= $totalGenerados ?> informes generados
                     </p>
 
                     <?php if ($totalPaginas > 1): ?>

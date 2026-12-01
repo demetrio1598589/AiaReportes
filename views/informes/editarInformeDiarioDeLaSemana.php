@@ -25,17 +25,16 @@ if (!$data) {
     die("Informe no encontrado o permisos insuficientes.");
 }
 
+$idProyectoContexto = (int) $data['id_proyecto'];
 $debeMarcarAsistencia = false;
-$esEditable = true; // Siempre editable si accede a esta vista
+$esEditable = in_array($data['estado_informe'] ?? '', ['Borrador', 'En Correccion', 'Observado'], true)
+    && empty($data['edicion_bloqueada']);
 
 // Recuperar informes de la semana
-$datos_diario = $controller->gestionarInformeDiario($id_usuario, $data['fecha_informe']);
+$datos_diario = $controller->gestionarInformeDiario($id_usuario, $data['fecha_informe'], $idProyectoContexto);
 $informes_semana = $datos_diario['informes_semana'] ?? [];
 
-$db = (new \Config\Database())->getConnection();
-$checkSede = $db->prepare("SELECT 1 FROM asignaciones_proyecto WHERE id_usuario = ? AND id_proyecto = 1 LIMIT 1");
-$checkSede->execute([$id_usuario]);
-$es_sede_central = $checkSede->fetchColumn() ? true : false;
+$es_sede_central = $idProyectoContexto === \App\Models\AsistenciaModel::SEDE_CENTRAL_PROYECTO_ID;
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -43,7 +42,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
 <head>
     <meta charset="UTF-8">
     <title>Informe Diario</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -358,6 +357,8 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
             gap: 8px;
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130b">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -398,6 +399,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
 
             <form action="" method="POST" enctype="multipart/form-data" id="form-informe">
                 <input type="hidden" name="informe_id" value="<?= htmlspecialchars($data['id_informe'] ?? '') ?>">
+                <input type="hidden" name="id_proyecto" value="<?= $idProyectoContexto ?>">
                 <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? '') ?>">
 
                 <div class="informe-documento">
@@ -417,8 +419,13 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                             Informe</button>
                     </div>
                 <?php else: ?>
-                    <div class="alert alert-info" style="margin-top:20px;">El informe ya ha sido enviado o aprobado y no
-                        puede ser modificado.</div>
+                    <div class="alert alert-info" style="margin-top:20px;">
+                        <?php if (!empty($data['edicion_bloqueada'])): ?>
+                            El informe supera los 30 días y ya no se puede editar ni guardar.
+                        <?php else: ?>
+                            El informe ya fue enviado, aprobado o archivado y no puede ser modificado.
+                        <?php endif; ?>
+                    </div>
                 <?php endif; ?>
             </form>
 
@@ -467,7 +474,7 @@ $es_sede_central = $checkSede->fetchColumn() ? true : false;
                                         <?= htmlspecialchars($infSem['estado_informe']) ?>
                                     </a>
                                     <?php if ($es_sede_central): ?>
-                                        <a href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= $infSem['id_informe'] ?>"
+                                        <a href="<?= BASE_PATH ?>index.php?uri=informes/editarInformeDiarioDeLaSemana&id=<?= $infSem['id_informe'] ?>&proyecto=<?= $idProyectoContexto ?>"
                                             class="semana-btn" style="background: #fbbf24; color: #000; margin-bottom: 0; margin-left: 1px; border-top-left-radius: 0; border-bottom-left-radius: 0;" 
                                             title="Editar Informe">
                                             ✏️

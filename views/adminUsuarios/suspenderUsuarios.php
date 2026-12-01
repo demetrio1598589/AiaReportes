@@ -4,6 +4,7 @@
 // ==========================================
 require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../app/models/UsuarioModel.php';
+require_once __DIR__ . '/../layout/pager.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Models\UsuarioModel;
@@ -12,23 +13,31 @@ use App\Models\UsuarioModel;
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
 
 $usuario = $_SESSION['user'] ?? null;
+$returnRoute = app_navigation_return_route('adminUsuarios', 'adminUsuarios/gestionUsuarios');
 if (!$usuario) {
-    header("Location: " . (defined('BASE_PATH') ? BASE_PATH : '/') . "login");
+    header('Location: ' . (defined('BASE_PATH') ? BASE_PATH : '/') . 'index.php?uri=login');
     exit;
 }
 
 // ==========================================
 // 2. Parámetros de búsqueda y paginación
 // ==========================================
-$search = trim($_GET['search'] ?? '');
-$page = (int) ($_GET['page'] ?? 1);
+$search = trim($_POST['search'] ?? $_GET['search'] ?? '');
+$page = max(1, (int) ($_POST['page'] ?? $_GET['page'] ?? 1));
 $limit = 20;
 $offset = ($page - 1) * $limit;
 
 $model = new UsuarioModel();
 $total_usuarios = $model->contarUsuariosPaginado($search);
+$total_pages = (int) ceil($total_usuarios / $limit);
+if ($total_pages > 0 && $page > $total_pages) {
+    $page = $total_pages;
+}
+$offset = ($page - 1) * $limit;
 $usuarios = $model->listarUsuariosPaginadoGestion($search, $limit, $offset);
-$total_pages = ceil($total_usuarios / $limit);
+
+$desde = $total_usuarios > 0 ? $offset + 1 : 0;
+$hasta = min($offset + $limit, $total_usuarios);
 
 // ==========================================
 // 3. Procesar el formulario y guardar mensaje en SESIÓN
@@ -36,32 +45,35 @@ $total_pages = ceil($total_usuarios / $limit);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id_usuario'], $_POST['estado'])) {
     $id = (int) $_POST['id_usuario'];
     $estadoActual = $_POST['estado'];
-    $nuevoEstado = ($estadoActual === 'Activo') ? 'Inactivo' : 'Activo';
+    $nuevoEstado = ($estadoActual === 'Activo') ? 'Suspendido' : 'Activo';
 
     if ($id == $_SESSION['user']['id_usuario']) {
-        $_SESSION['message'] = "No puedes cambiar el estado de tu propia cuenta.";
-        $_SESSION['message_type'] = "error";
+        $_SESSION['message'] = 'No puedes cambiar el estado de tu propia cuenta.';
+        $_SESSION['message_type'] = 'error';
     } else {
         $userTarget = UsuarioModel::findById($id);
         if ($userTarget && ($userTarget['nombre_rol'] ?? '') === 'Admin') {
-            $_SESSION['message'] = "No se puede suspender ni tocar la cuenta del Administrador.";
-            $_SESSION['message_type'] = "error";
+            $_SESSION['message'] = 'No se puede suspender ni tocar la cuenta del Administrador.';
+            $_SESSION['message_type'] = 'error';
         } else {
             if ($model->updateStatus($id, $nuevoEstado)) {
-                $_SESSION['message'] = "Estado del usuario actualizado correctamente.";
-                $_SESSION['message_type'] = "success";
+                $_SESSION['message'] = 'Estado del usuario actualizado correctamente.';
+                $_SESSION['message_type'] = 'success';
             } else {
-                $_SESSION['message'] = "Error al actualizar el estado.";
-                $_SESSION['message_type'] = "error";
+                $_SESSION['message'] = 'Error al actualizar el estado.';
+                $_SESSION['message_type'] = 'error';
+            }
         }
     }
-}
 
-    // Redirigir a la misma página con los parámetros actuales (URI correcta)
-    $redirect = (defined('BASE_PATH') ? BASE_PATH : '/') . 'index.php?uri=adminUsuarios/suspenderUsuarios';
-    if (!empty($search)) $redirect .= '&search=' . urlencode($search);
-    if ($page > 1) $redirect .= '&page=' . $page;
-    header("Location: " . $redirect);
+    $redirect = app_navigation_url('adminUsuarios/suspenderUsuarios', $returnRoute);
+    if (!empty($search)) {
+        $redirect .= '&search=' . urlencode($search);
+    }
+    if ($page > 1) {
+        $redirect .= '&page=' . $page;
+    }
+    header('Location: ' . $redirect);
     exit;
 }
 
@@ -71,148 +83,169 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id_usuario'], $_POST[
 $message = $_SESSION['message'] ?? null;
 $message_type = $_SESSION['message_type'] ?? null;
 unset($_SESSION['message'], $_SESSION['message_type']);
-?>
 
+$urlForPage = static function (int $i) use ($search, $returnRoute): string {
+    return app_navigation_url('adminUsuarios/suspenderUsuarios', $returnRoute) . '&search=' . urlencode($search) . '&page=' . $i;
+};
+
+$iniciales = static function (string $nombres, string $apellidos): string {
+    return mb_strtoupper(mb_substr(trim($nombres), 0, 1) . mb_substr(trim($apellidos), 0, 1));
+};
+?>
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Suspender Usuarios - Sistema de Asistencia</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
-    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
-    <style>
-        /* Tus estilos (igual que antes) */
-        .btn-suspend { background-color: #dc3545; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
-        .btn-suspend:hover { background-color: #c82333; }
-        .btn-activate { background-color: #28a745; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
-        .btn-activate:hover { background-color: #218838; }
-        .badge-activo { background-color: #d4edda; color: #155724; padding: 4px 8px; border-radius: 12px; font-size: 0.8rem; }
-        .badge-inactivo { background-color: #f8d7da; color: #721c24; padding: 4px 8px; border-radius: 12px; font-size: 0.8rem; }
-        .actions form { display: inline-block; margin: 0; }
-        .table-container { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-top: 20px; }
-        .data-table { width: 100%; border-collapse: collapse; }
-        .data-table th, .data-table td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
-        .data-table th { background-color: #030083; font-weight: 600; color: #fff; }
-        .alert { padding: 12px; border-radius: 4px; margin-bottom: 20px; transition: opacity 0.5s ease; }
-        .alert-success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-        .alert-error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
-        .text-center { text-align: center; }
-        .search-container { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
-        .search-input { padding: 10px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 200px; }
-        .btn-action { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; background-color: #030083; color: white; }
-        .btn-clear { background-color: #6c757d; }
-        .pagination { display: flex; justify-content: center; gap: 5px; margin-top: 20px; flex-wrap: wrap; }
-        .page-link { padding: 8px 14px; border-radius: 6px; background: white; border: 1px solid #ddd; text-decoration: none; color: #333; }
-        .page-link.active { background: #1e293b; color: white; border-color: #1e293b; }
-        @media (max-width: 768px) {
-            .data-table th, .data-table td { padding: 8px; font-size: 0.8rem; }
-            .btn-suspend, .btn-activate { padding: 4px 8px; font-size: 0.7rem; }
-            .search-container { flex-direction: column; align-items: stretch; }
-        }
-    </style>
+    <title>Suspensiones - AIA Reportes</title>
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
+    <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
+    <script defer src="<?= BASE_PATH ?>public/js/footer.js"></script>
+    <script defer src="<?= BASE_PATH ?>public/js/menu.js"></script>
 </head>
+
 <body>
     <?php require __DIR__ . '/../layout/header.php'; ?>
     <div class="container">
         <?php require __DIR__ . '/../layout/menu.php'; ?>
+
         <main class="content">
-            <div class="title">
-                <h2>Gestión de Suspensión de Usuarios</h2>
-                <p>Active o suspenda cuentas de usuario. Los usuarios suspendidos no podrán iniciar sesión.</p>
-            </div>
+            <div class="panel-page">
+                <header class="panel-head">
+                    <div>
+                        <p class="panel-eyebrow">Gestión de personas</p>
+                        <h1 class="panel-title">Suspensiones</h1>
+                        <p class="panel-subtitle">
+                            Suspende o reactiva cuentas de usuario. Las cuentas suspendidas no podrán iniciar sesión.
+                        </p>
+                    </div>
+                    <div class="panel-actions">
+                        <a class="panel-btn panel-btn--ghost" href="<?= app_navigation_return_url('adminUsuarios', 'adminUsuarios/gestionUsuarios') ?>">
+                            <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al listado
+                        </a>
+                    </div>
+                </header>
 
-            <?php if ($message): ?>
-                <div id="mensaje-flotante" class="alert alert-<?= $message_type ?>">
-                    <?= htmlspecialchars($message) ?>
-                </div>
-            <?php endif; ?>
+                <?php if ($message): ?>
+                    <div class="panel-alert <?= $message_type === 'success' ? 'panel-alert--success' : 'panel-alert--error' ?>" id="mensaje-flotante" role="status">
+                        <i class="bi <?= $message_type === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill' ?>" aria-hidden="true"></i>
+                        <span><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                <?php endif; ?>
 
-            <!-- Buscador -->
-            <div class="search-container">
-                <form action="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>index.php" method="GET" style="display: flex; gap: 10px; flex: 1; flex-wrap: wrap;">
-                    <input type="hidden" name="uri" value="adminUsuarios/suspenderUsuarios">
-                    <input type="text" name="search" class="search-input" 
-                           placeholder="Buscar por nombre o apellido..." 
-                           value="<?= htmlspecialchars($search) ?>">
-                    <button type="submit" class="btn-action">🔍 Buscar</button>
-                    <?php if (!empty($search)): ?>
-                        <a href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>index.php?uri=adminUsuarios/suspenderUsuarios" class="btn-action btn-clear">✖ Limpiar</a>
-                    <?php endif; ?>
-                </form>
-            </div>
+                <section class="panel-card" aria-label="Listado de usuarios">
+                    <div class="panel-toolbar">
+                        <form class="panel-search" action="<?= BASE_PATH ?>index.php" method="GET" role="search">
+                            <input type="hidden" name="uri" value="adminUsuarios/suspenderUsuarios">
+                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi bi-search panel-muted" aria-hidden="true"></i>
+                            <input class="panel-input" type="search" name="search"
+                                placeholder="Buscar por nombre, apellido o DNI…"
+                                value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>">
+                            <button type="submit" class="panel-btn panel-btn--primary">Buscar</button>
+                            <?php if (!empty($search)): ?>
+                                <a class="panel-btn panel-btn--ghost" href="<?= app_navigation_url('adminUsuarios/suspenderUsuarios', $returnRoute) ?>">Limpiar</a>
+                            <?php endif; ?>
+                        </form>
+                    </div>
 
-            <div class="table-container">
-                <div class="table-responsive">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Nombre Completo</th>
-                                <th>Email</th>
-                                <th>Rol</th>
-                                <th>Estado Actual</th>
-                                <th>Acción</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($usuarios)): ?>
-                                <tr><td colspan="6" class="text-center">No hay usuarios registrados.<?= !empty($search) ? ' No se encontraron resultados para "' . htmlspecialchars($search) . '".' : '' ?></td></tr>
-                            <?php else: ?>
-                                <?php $contador = $offset + 1; foreach ($usuarios as $user): if (($user['nombre_rol'] ?? '') === 'Admin') continue; ?>
+                    <div class="panel-table-wrap">
+                        <table class="panel-table">
+                            <thead>
+                                <tr>
+                                    <th>Colaborador</th>
+                                    <th>Correo</th>
+                                    <th>Rol</th>
+                                    <th>Estado actual</th>
+                                    <th style="text-align:right;">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (empty($usuarios)): ?>
                                     <tr>
-                                    <td><?= $contador++ ?></td>
-                                    <td><?= htmlspecialchars(($user['nombres'] ?? '') . ' ' . ($user['apellidos'] ?? '')) ?></td>
-                                        <td><?= htmlspecialchars($user['correo'] ?? '') ?></td>
-                                        <td><?= htmlspecialchars($user['nombre_rol'] ?? 'Sin rol') ?></td>
-                                    <td><span class="badge <?= ($user['estado'] ?? 'Inactivo') === 'Activo' ? 'badge-activo' : 'badge-inactivo' ?>"><?= $user['estado'] ?? 'Inactivo' ?></span></td>
-                                        <td class="actions">
-                                        <form method="POST" action="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>index.php?uri=adminUsuarios/suspenderUsuarios">
-                                                <input type="hidden" name="id_usuario" value="<?= $user['id_usuario'] ?>">
-                                                <input type="hidden" name="estado" value="<?= $user['estado'] ?? 'Inactivo' ?>">
-                                            <!-- Campos ocultos para mantener búsqueda y página -->
-                                            <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
-                                            <input type="hidden" name="page" value="<?= $page ?>">
-                                            <button type="submit" class="<?= ($user['estado'] ?? 'Inactivo') === 'Activo' ? 'btn-suspend' : 'btn-activate' ?>">
-                                                <?php if (($user['estado'] ?? 'Inactivo') === 'Activo'): ?><i class="fas fa-ban"></i> Suspender<?php else: ?><i class="fas fa-check-circle"></i> Activar<?php endif; ?>
-                                                </button>
-                                            </form>
+                                        <td colspan="5">
+                                            <div class="panel-empty">
+                                                <i class="bi bi-person-x" aria-hidden="true"></i>
+                                                <strong>Sin resultados</strong>
+                                                <span>No hay usuarios que coincidan con la búsqueda.</span>
+                                            </div>
                                         </td>
                                     </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
+                                <?php else: ?>
+                                    <?php foreach ($usuarios as $user): ?>
+                                        <?php if (($user['nombre_rol'] ?? '') === 'Admin') { continue; } ?>
+                                        <?php
+                                        $estado = (string) ($user['estado'] ?? 'Inactivo');
+                                        $activo = $estado === 'Activo';
+                                        $suspendido = in_array($estado, ['Suspendido', 'Inactivo'], true);
+                                        $chip = $activo ? 'chip--green' : ($suspendido ? 'chip--red' : 'chip--gray');
+                                        $nombreCompleto = trim(($user['nombres'] ?? '') . ' ' . ($user['apellidos'] ?? ''));
+                                        ?>
+                                        <tr>
+                                            <td>
+                                                <div class="user-cell">
+                                                    <span class="user-avatar"><?= htmlspecialchars($iniciales((string) ($user['nombres'] ?? ''), (string) ($user['apellidos'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
+                                                    <div class="user-meta">
+                                                        <strong><?= htmlspecialchars($nombreCompleto, ENT_QUOTES, 'UTF-8') ?></strong>
+                                                        <span>DNI <?= htmlspecialchars((string) ($user['dni'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="is-muted"><?= htmlspecialchars((string) ($user['correo'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td><span class="chip chip--blue"><?= htmlspecialchars((string) ($user['nombre_rol'] ?? 'Sin rol'), ENT_QUOTES, 'UTF-8') ?></span></td>
+                                            <td><span class="chip <?= $chip ?> chip--dot"><?= htmlspecialchars($estado, ENT_QUOTES, 'UTF-8') ?></span></td>
+                                            <td>
+                                                <div class="panel-actions-cell">
+                                                    <form method="POST" action="<?= BASE_PATH ?>index.php?uri=adminUsuarios/suspenderUsuarios" style="margin:0;">
+                                                        <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
+                                                        <input type="hidden" name="id_usuario" value="<?= (int) $user['id_usuario'] ?>">
+                                                        <input type="hidden" name="estado" value="<?= htmlspecialchars($estado, ENT_QUOTES, 'UTF-8') ?>">
+                                                        <input type="hidden" name="search" value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>">
+                                                        <input type="hidden" name="page" value="<?= (int) $page ?>">
+                                                        <?php if ($activo || $suspendido): ?>
+                                                            <button type="submit" class="panel-btn panel-btn--sm <?= $activo ? 'panel-btn--danger' : 'panel-btn--primary' ?>">
+                                                                <i class="bi <?= $activo ? 'bi-pause-circle' : 'bi-check-circle' ?>" aria-hidden="true"></i>
+                                                                <?= $activo ? 'Suspender' : 'Reactivar' ?>
+                                                            </button>
+                                                        <?php else: ?>
+                                                            <span class="panel-muted">No disponible</span>
+                                                        <?php endif; ?>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
 
-                <?php if ($total_pages > 1): ?>
-                <div class="pagination">
-                    <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-                        <a href="<?= (defined('BASE_PATH') ? BASE_PATH : '/') ?>index.php?uri=adminUsuarios/suspenderUsuarios&search=<?= urlencode($search) ?>&page=<?= $i ?>" class="page-link <?= $page == $i ? 'active' : '' ?>"><?= $i ?></a>
-                    <?php endfor; ?>
-                </div>
-                <?php endif; ?>
+                    <div class="panel-footer">
+                        <?= panelCount($desde, $hasta, $total_usuarios, 'colaboradores') ?>
+                        <?= panelPager($page, $total_pages, $urlForPage) ?>
+                    </div>
+                </section>
             </div>
         </main>
     </div>
     <?php require __DIR__ . '/../layout/footer.php'; ?>
 
     <script>
-        // Ocultar el mensaje después de 1 segundo
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', function () {
             const mensaje = document.getElementById('mensaje-flotante');
             if (mensaje) {
-                setTimeout(function() {
+                setTimeout(function () {
+                    mensaje.style.transition = 'opacity 400ms ease';
                     mensaje.style.opacity = '0';
-                    setTimeout(function() { mensaje.remove(); }, 500);
-                }, 1000);
+                    setTimeout(function () { mensaje.remove(); }, 450);
+                }, 2600);
             }
         });
     </script>
 </body>
+
 </html>

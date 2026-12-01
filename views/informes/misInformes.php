@@ -50,6 +50,8 @@ $informes = $res['data'];
 $total_records = $res['total'];
 $limit = $res['limit'];
 $total_pages = ceil($total_records / $limit);
+$desdeRegistro = $total_records > 0 ? (($page - 1) * $limit + 1) : 0;
+$hastaRegistro = min($page * $limit, $total_records);
 
 // Parámetros que deben conservarse en la paginación.
 $paramsFiltro = ['uri' => 'informes/misInformes', 'tipo' => $tipo];
@@ -67,7 +69,7 @@ $queryFiltro = http_build_query($paramsFiltro);
 <head>
     <meta charset="UTF-8">
     <title>Mis Informes - AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -252,6 +254,8 @@ $queryFiltro = http_build_query($paramsFiltro);
             font-weight: 600;
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130b">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -259,14 +263,13 @@ $queryFiltro = http_build_query($paramsFiltro);
     <div class="container">
         <?php require __DIR__ . '/../layout/menu.php'; ?>
         <main class="content">
-            <div class="title" style="margin-bottom: 30px;">
-                <h2 style="color: #1a202c; font-size: 1.75rem;">Mis Informes de Gestión
+            <div class="title">
+                <h2>Mis informes
                     <a class="help-context-link"
                         href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=historial"
                         title="Ver la guía de historial y reportes">? Ayuda</a>
                 </h2>
-                <p style="color: #718096;">Consulte y descargue sus informes diarios y semanales presentados. Por defecto se
-                    muestran los informes semanales.</p>
+                <p>Consulta tus informes diarios y semanales. Por defecto se muestran los informes semanales.</p>
             </div>
 
             <form method="GET" action="<?= BASE_PATH ?>index.php" class="filtros-informes">
@@ -298,15 +301,15 @@ $queryFiltro = http_build_query($paramsFiltro);
                 </div>
 
                 <input type="hidden" name="tipo" value="<?= htmlspecialchars($tipo) ?>">
-                <button type="submit" class="btn-filtrar">🔎 Buscar</button>
+                <button type="submit" class="btn-filtrar">Buscar</button>
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/misInformes&tipo=<?= urlencode($tipo) ?>"
                     class="btn-limpiar">Limpiar fechas</a>
             </form>
 
             <div class="list-container">
                 <?php if (empty($informes)): ?>
-                    <div style="text-align: center; color: #718096; padding: 40px 20px;">
-                        <span style="font-size: 3rem; display: block; margin-bottom: 10px;">📄</span>
+                    <div class="report-empty-state">
+                        <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
                         <p>
                             <?php if ($tipo === 'Semanal'): ?>
                                 No se encontraron informes semanales con los filtros seleccionados.
@@ -367,12 +370,12 @@ $queryFiltro = http_build_query($paramsFiltro);
                                         <?php if (($inf['tipo_informe'] ?? '') === 'Diario'): ?>
                                             <a href="<?= BASE_PATH ?>index.php?uri=informes/verInformeDiario&id=<?= (int) $inf['id_informe'] ?>"
                                                 target="_blank" class="btn-view">
-                                                <span>👁️</span> Ver
+                                                <i class="bi bi-eye" aria-hidden="true"></i> Ver
                                             </a>
                                         <?php else: ?>
-                                            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanalImprimir&fecha=<?= $inf['fecha_informe'] ?>"
+                                            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanalImprimir&id=<?= (int) $inf['id_informe'] ?>&proyecto=<?= (int) $inf['id_proyecto'] ?>"
                                                 target="_blank" class="btn-view">
-                                                <span>🖨️</span> Ver / Imprimir
+                                                <i class="bi bi-printer" aria-hidden="true"></i> Ver / Imprimir
                                             </a>
                                         <?php endif; ?>
                                     </td>
@@ -382,6 +385,9 @@ $queryFiltro = http_build_query($paramsFiltro);
                     </table>
                     </div>
 
+                    <p class="total-registros">
+                        Mostrando <?= $desdeRegistro ?>–<?= $hastaRegistro ?> de <?= $total_records ?> informes
+                    </p>
                     <?php if ($total_pages > 1): ?>
                         <div class="pagination">
                             <?php if ($page > 1): ?>

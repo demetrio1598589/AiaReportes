@@ -64,7 +64,7 @@ class AuthController
 
         // Verificar estado del usuario
         if ($user['estado'] !== 'Activo') {
-            $_SESSION['error'] = 'Usuario inactivo. Contacte al administrador.';
+            $_SESSION['error'] = 'Su cuenta está suspendida o inactiva. Contacte al administrador.';
             $this->redirectToLogin();
         }
 

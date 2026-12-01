@@ -5,6 +5,7 @@ use App\Models\InformeVersionModel;
 use App\Models\InformeRevisionModel;
 use App\Models\AsistenciaModel;
 use App\Models\NotificacionModel;
+use App\Models\ProyectoModel;
 use App\Utils\HtmlSanitizer;
 use PDO;
 
@@ -12,21 +13,72 @@ class InformeController
 {
     private $informeModel;
     private $asistenciaModel;
+    private $proyectoModel;
 
     public function __construct()
     {
         date_default_timezone_set('America/Lima');
         $this->informeModel = new InformeModel();
         $this->asistenciaModel = new AsistenciaModel();
+        $this->proyectoModel = new ProyectoModel();
     }
 
-    public function gestionarInformeDiario($usuario_id, $fecha_target = null)
+    /**
+     * Resuelve el proyecto de contexto y comprueba que pertenezca al usuario.
+     *
+     * @return array{proyecto:?array,mensaje:string}
+     */
+    private function resolverProyectoAsignado(int $usuarioId, ?int $idProyecto): array
+    {
+        $proyectos = $this->proyectoModel->getByUsuario($usuarioId);
+        if ($idProyecto === null || $idProyecto <= 0) {
+            if (count($proyectos) === 1) {
+                return ['proyecto' => $proyectos[0], 'mensaje' => ''];
+            }
+            if (count($proyectos) > 1) {
+                return ['proyecto' => null, 'mensaje' => 'Seleccione un proyecto antes de abrir sus informes.'];
+            }
+            return ['proyecto' => null, 'mensaje' => 'No tiene proyectos asignados para generar informes.'];
+        }
+
+        foreach ($proyectos as $proyecto) {
+            if ((int) $proyecto['id_proyecto'] === $idProyecto) {
+                return ['proyecto' => $proyecto, 'mensaje' => ''];
+            }
+        }
+
+        return ['proyecto' => null, 'mensaje' => 'El proyecto solicitado no está asignado a este usuario.'];
+    }
+
+    private function superaLimiteEdicion(string $fecha): bool
+    {
+        $limite = date(
+            'Y-m-d',
+            strtotime('-' . self::DIAS_GENERACION_SIN_ASISTENCIA . ' days')
+        );
+        return $fecha < $limite;
+    }
+
+    public function gestionarInformeDiario($usuario_id, $fecha_target = null, ?int $idProyecto = null)
     {
         $fecha_uso = $fecha_target ?: date('Y-m-d');
+        $contextoProyecto = $this->resolverProyectoAsignado((int) $usuario_id, $idProyecto);
+        if (!$contextoProyecto['proyecto']) {
+            return [
+                'error_proyecto' => $contextoProyecto['mensaje'],
+                'requiere_seleccion_proyecto' => strpos($contextoProyecto['mensaje'], 'Seleccione') === 0,
+            ];
+        }
+        $proyecto = $contextoProyecto['proyecto'];
+        $idProyecto = (int) $proyecto['id_proyecto'];
+
         // Usamos AsistenciaModel (deberíamos tener un metodo que reciba la fecha también, pero para simplificar, usaremos la DB directa)
         $db = $this->informeModel->getConnection();
-        $stmtA = $db->prepare("SELECT * FROM asistencias WHERE id_usuario = ? AND fecha = ? LIMIT 1");
-        $stmtA->execute([$usuario_id, $fecha_uso]);
+        $stmtA = $db->prepare(
+            "SELECT * FROM asistencias
+             WHERE id_usuario = ? AND fecha = ? AND id_proyecto = ? LIMIT 1"
+        );
+        $stmtA->execute([$usuario_id, $fecha_uso, $idProyecto]);
         $asistencia = $stmtA->fetch(PDO::FETCH_ASSOC);
 
         if (!$asistencia && !$fecha_target) {
@@ -36,18 +88,17 @@ class InformeController
             }
         }
 
-        $informe = $this->informeModel->obtenerInformePorFecha($usuario_id, $fecha_uso);
+        $informe = $this->informeModel->obtenerInformePorFecha($usuario_id, $fecha_uso, $idProyecto);
 
         if (!$informe && $asistencia) {
             // El informe se crea automáticamente solo de lunes a viernes.
             // Sábado y domingo requieren que el colaborador decida generarlo.
             $esFinDeSemana = (int) date('N', strtotime($fecha_uso)) >= 6;
-            if (!$esFinDeSemana) {
+            $rangoProyecto = $this->proyectoModel->validarFechaInforme($idProyecto, $fecha_uso);
+            if (!$esFinDeSemana && !$this->superaLimiteEdicion($fecha_uso) && $rangoProyecto['valido']) {
                 $asistencia_id = $asistencia['id_asistencia'];
-                $proyecto_id = $this->obtenerProyectoDesdeAsistencia($asistencia_id);
-
-                $this->informeModel->crearInforme($usuario_id, $asistencia_id, $proyecto_id, $fecha_uso);
-                $informe = $this->informeModel->obtenerInformePorFecha($usuario_id, $fecha_uso);
+                $this->informeModel->crearInforme($usuario_id, $asistencia_id, $idProyecto, $fecha_uso);
+                $informe = $this->informeModel->obtenerInformePorFecha($usuario_id, $fecha_uso, $idProyecto);
             }
         }
 
@@ -64,7 +115,7 @@ class InformeController
             }
         }
 
-        $informes_semana = $this->informeModel->obtenerInformesSemana($usuario_id);
+        $informes_semana = $this->informeModel->obtenerInformesSemana($usuario_id, $idProyecto);
         $revision = $this->obtenerDatosRevision($informe['id_informe'] ?? null);
 
         $generador = '';
@@ -77,7 +128,10 @@ class InformeController
         return [
             'id_informe' => $informe['id_informe'] ?? null,
             'fecha_informe' => $fecha_uso,
+            'id_proyecto' => $idProyecto,
+            'nombre_proyecto' => (string) $proyecto['nombre_proyecto'],
             'tiene_asistencia' => (bool) $asistencia,
+            'edicion_bloqueada' => !empty($informe['id_informe']) && $this->superaLimiteEdicion($fecha_uso),
             'titulo_informe' => $informe['titulo_informe'] ?? '',
             'estado_informe' => $informe['estado_informe'] ?? 'Borrador',
             'contenido_html' => $informe['contenido_html'] ?? '',
@@ -103,7 +157,10 @@ class InformeController
     public function verInforme($informe_id, $usuario_id)
     {
         $db = (new \Config\Database())->getConnection();
-        $sql = "SELECT * FROM informes WHERE id_informe = ? AND id_usuario = ?";
+        $sql = "SELECT i.*, p.nombre_proyecto
+                FROM informes i
+                LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
+                WHERE i.id_informe = ? AND i.id_usuario = ?";
         $stmt = $db->prepare($sql);
         $stmt->execute([$informe_id, $usuario_id]);
         $informe = $stmt->fetch(\PDO::FETCH_ASSOC);
@@ -129,6 +186,9 @@ class InformeController
             'version_actual' => (int) ($informe['version_actual'] ?? 1),
             'versiones' => $this->obtenerVersionesInforme((int) $informe['id_informe']),
             'fecha_informe' => $informe['fecha_informe'],
+            'id_proyecto' => (int) $informe['id_proyecto'],
+            'nombre_proyecto' => (string) ($informe['nombre_proyecto'] ?? ''),
+            'edicion_bloqueada' => $this->superaLimiteEdicion((string) $informe['fecha_informe']),
             'detalles' => $detalles,
             'observaciones' => $revision['observaciones'],
             'obs_resumen' => $revision['resumen'],
@@ -243,18 +303,48 @@ class InformeController
 
     public function guardar($data, $files)
     {
-        $informe_id = $data['informe_id'] ?? null;
-        if (!$informe_id)
-            return false;
+        $informe_id = (int) ($data['informe_id'] ?? 0);
+        $usuario_id = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+        if ($informe_id <= 0 || $usuario_id <= 0) {
+            $this->redirigirDiarioConError(date('Y-m-d'), 0, 'No se identificó el informe a guardar.');
+        }
+
+        $stmtInforme = $this->informeModel->getConnection()->prepare(
+            "SELECT id_usuario, id_proyecto, tipo_informe, fecha_informe, estado_informe
+             FROM informes WHERE id_informe = ? LIMIT 1"
+        );
+        $stmtInforme->execute([$informe_id]);
+        $informeActual = $stmtInforme->fetch(PDO::FETCH_ASSOC);
+        if (!$informeActual
+            || (int) $informeActual['id_usuario'] !== $usuario_id
+            || $informeActual['tipo_informe'] !== 'Diario') {
+            $this->redirigirDiarioConError(date('Y-m-d'), 0, 'El informe diario no pertenece a este usuario.');
+        }
+
+        $fechaInforme = (string) $informeActual['fecha_informe'];
+        $idProyectoInforme = (int) $informeActual['id_proyecto'];
+        if ($this->superaLimiteEdicion($fechaInforme)) {
+            $this->redirigirDiarioConError(
+                $fechaInforme,
+                $idProyectoInforme,
+                'No se pueden editar ni guardar informes con más de 30 días. Solicite al revisor que archive el informe si quedó incompleto o sin corrección.'
+            );
+        }
+        if (!in_array($informeActual['estado_informe'], ['Borrador', 'Observado', 'En Correccion'], true)) {
+            $this->redirigirDiarioConError(
+                $fechaInforme,
+                $idProyectoInforme,
+                'El informe no se encuentra en un estado editable.'
+            );
+        }
 
         // ELIMINAR FOTO - AHORA CON ELIMINACIÓN FÍSICA
         if (isset($data['eliminar_foto'])) {
             $this->informeModel->eliminarFoto($data['eliminar_foto']);
-            header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($this->obtenerFechaInforme($informe_id)));
+            header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fechaInforme) . '&proyecto=' . $idProyectoInforme);
             exit;
         }
 
-        $usuario_id = $_SESSION['user']['id_usuario'] ?? '0';
         $accion = $data['accion'] ?? 'borrador';
         $esGuardarVersion = ($accion === 'guardar_version');
 
@@ -350,9 +440,9 @@ class InformeController
                     $data['comentario_version'] ?? null,
                     $esCorreccion ? 'Correccion' : 'Manual'
                 );
-                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&version_ok=" . $version['numero']);
+                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&version_ok=" . $version['numero'] . '&proyecto=' . $idProyectoInforme);
             } catch (\Throwable $e) {
-                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&error=" . urlencode($e->getMessage()));
+                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&error=" . urlencode($e->getMessage()) . '&proyecto=' . $idProyectoInforme);
             }
             exit;
         }
@@ -368,7 +458,7 @@ class InformeController
                     $esCorreccion ? 'Correccion' : 'Manual'
                 );
             } catch (\Throwable $e) {
-                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&error=" . urlencode($e->getMessage()));
+                header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . "&error=" . urlencode($e->getMessage()) . '&proyecto=' . $idProyectoInforme);
                 exit;
             }
         }
@@ -377,7 +467,7 @@ class InformeController
             header("Location: " . BASE_PATH . "index.php?uri=informes/verInformeDiario&id=" . $informe_id);
         } else {
             // Mantener la ventana del informe editado (día correspondiente), no ir al día actual
-            header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe));
+            header("Location: " . BASE_PATH . "index.php?uri=informes/informeDiario&fecha=" . urlencode($fecha_informe) . '&proyecto=' . $idProyectoInforme);
         }
         exit;
     }
@@ -686,8 +776,15 @@ class InformeController
         ]);
     }
 
-    public function gestionarInformeSemanal($usuario_id, $fecha_target = null, $ventana_target = null)
+    public function gestionarInformeSemanal($usuario_id, $fecha_target = null, $ventana_target = null, ?int $idProyecto = null)
     {
+        $contextoProyecto = $this->resolverProyectoAsignado((int) $usuario_id, $idProyecto);
+        if (!$contextoProyecto['proyecto']) {
+            return ['error_proyecto' => $contextoProyecto['mensaje']];
+        }
+        $proyecto = $contextoProyecto['proyecto'];
+        $idProyecto = (int) $proyecto['id_proyecto'];
+
         $hoy = date('Y-m-d');
         $lunesActual = date('Y-m-d', strtotime('monday this week', strtotime($hoy)));
 
@@ -699,7 +796,7 @@ class InformeController
         }
 
         // Inicio de la actividad: primera semana con informes del usuario.
-        $primeraActividad = $this->informeModel->obtenerPrimeraActividad($usuario_id);
+        $primeraActividad = $this->informeModel->obtenerPrimeraActividad($usuario_id, $idProyecto);
         $primerLunes = $primeraActividad
             ? date('Y-m-d', strtotime('monday this week', strtotime($primeraActividad)))
             : $lunesActual;
@@ -713,11 +810,11 @@ class InformeController
         $domingo = date('Y-m-d', strtotime('sunday this week', strtotime($lunes)));
 
         // 1. Buscar informe semanal existente usando el nuevo método del modelo
-        $informe = $this->informeModel->obtenerSemanalPorRango($usuario_id, $lunes, $domingo);
+        $informe = $this->informeModel->obtenerSemanalPorRango($usuario_id, $lunes, $domingo, $idProyecto);
 
         // 2. Obtener actividades e informes DIARIOS de la semana activa
-        $actividades = $this->informeModel->obtenerActividadesSemanales($usuario_id, $lunes, $domingo);
-        $informesDiarios = $this->informeModel->obtenerInformesDiariosSemana($usuario_id, $lunes, $domingo);
+        $actividades = $this->informeModel->obtenerActividadesSemanales($usuario_id, $lunes, $domingo, $idProyecto);
+        $informesDiarios = $this->informeModel->obtenerInformesDiariosSemana($usuario_id, $lunes, $domingo, $idProyecto);
 
         $textos = null;
         $objetivos = [];
@@ -742,7 +839,12 @@ class InformeController
         // actividad (informe semanal o algún informe diario). Las semanas sin
         // actividad no se listan, así que cada bloque muestra 4 semanas con
         // informes en lugar de 1 o 2.
-        $semanasActividad = $this->informeModel->obtenerSemanasConActividad($usuario_id, $primerLunes, $hoy);
+        $semanasActividad = $this->informeModel->obtenerSemanasConActividad(
+            $usuario_id,
+            $primerLunes,
+            $hoy,
+            $idProyecto
+        );
         $paginas = $semanasActividad ? array_chunk($semanasActividad, 4) : [];
 
         // Página visible: por el ancla recibida (ventana) o por la semana abierta.
@@ -782,8 +884,18 @@ class InformeController
         $semanas = [];
         foreach ($semanasPagina as $iniSemana) {
             $finSemana = date('Y-m-d', strtotime('+6 days', strtotime($iniSemana)));
-            $informeSemana = $this->informeModel->obtenerSemanalPorRango($usuario_id, $iniSemana, $finSemana);
-            $diariosSemana = $this->informeModel->contarInformesDiariosSemana($usuario_id, $iniSemana, $finSemana);
+            $informeSemana = $this->informeModel->obtenerSemanalPorRango(
+                $usuario_id,
+                $iniSemana,
+                $finSemana,
+                $idProyecto
+            );
+            $diariosSemana = $this->informeModel->contarInformesDiariosSemana(
+                $usuario_id,
+                $iniSemana,
+                $finSemana,
+                $idProyecto
+            );
             $esActual = $iniSemana === $lunes;
 
             if ($informeSemana) {
@@ -825,26 +937,20 @@ class InformeController
         }
 
         // Título sugerido: INFORME SEMANAL XX - SUPERVISIÓN DE PROYECTO XX.
-        $idProyecto = $this->asistenciaModel->obtenerProyectoActual($usuario_id);
-        if (!$idProyecto && $informe) {
-            $idProyecto = (int) ($informe['id_proyecto'] ?? 0);
-        }
-        $nombreProyecto = '';
-        if ($idProyecto) {
-            $stmtProyecto = $this->informeModel->getConnection()->prepare(
-                'SELECT nombre_proyecto FROM proyectos WHERE id_proyecto = ? LIMIT 1'
-            );
-            $stmtProyecto->execute([(int) $idProyecto]);
-            $nombreProyecto = (string) ($stmtProyecto->fetchColumn() ?: '');
-        }
+        $nombreProyecto = (string) ($proyecto['nombre_proyecto'] ?? '');
         $codigoProyecto = $idProyecto ? str_pad((string) $idProyecto, 2, '0', STR_PAD_LEFT) : 'XX';
         $numeroSemana = str_pad(date('W', strtotime($lunes)), 2, '0', STR_PAD_LEFT);
         $tituloSugerido = 'INFORME SEMANAL ' . $numeroSemana . ' - SUPERVISIÓN DE PROYECTO ' . $codigoProyecto;
 
         $tieneDiarios = count($informesDiarios) > 0;
+        $rangoProyecto = $this->proyectoModel->validarRangoSemanal($idProyecto, $lunes, $domingo);
+        $fechaInformeSemanal = $informe ? (string) $informe['fecha_informe'] : $domingo;
+        $edicionBloqueada = $informe && $this->superaLimiteEdicion($fechaInformeSemanal);
 
         return [
             'informe' => $informe,
+            'id_proyecto' => $idProyecto,
+            'nombre_proyecto' => $nombreProyecto,
             'actividades' => $actividades,
             'informes_diarios' => $informesDiarios,
             'textos' => $textos,
@@ -862,14 +968,21 @@ class InformeController
             'fecha_anterior' => $fechaAnterior,
             'fecha_siguiente' => $fechaSiguiente,
             'tiene_diarios' => $tieneDiarios,
-            'puede_crear' => !$informe && $tieneDiarios,
+            'puede_crear' => !$informe && $tieneDiarios && $rangoProyecto['valido']
+                && !$this->superaLimiteEdicion($domingo),
+            'error_generacion' => !$rangoProyecto['valido'] ? $rangoProyecto['mensaje']
+                : ($this->superaLimiteEdicion($domingo)
+                    ? 'Solo se permite crear o guardar informes semanales de los últimos 30 días.'
+                    : ''),
             'sin_actividad' => !$informe && !$tieneDiarios,
             'contenido_html' => $this->componerContenidoSemanal($secciones, $incluir),
             'version_actual' => (int) ($informe['version_actual'] ?? 1),
             'versiones' => $informe ? $this->obtenerVersionesInforme((int) $informe['id_informe']) : [],
             'es_editable' => $informe
-                ? in_array($informe['estado_informe'], ['Borrador', 'En Correccion', 'Observado'], true)
+                ? (in_array($informe['estado_informe'], ['Borrador', 'En Correccion', 'Observado'], true)
+                    && !$edicionBloqueada)
                 : false,
+            'edicion_bloqueada' => (bool) $edicionBloqueada,
             'observaciones' => $revision['observaciones'],
             'obs_resumen' => $revision['resumen'],
             'historial_estados' => $revision['historial_estados'],
@@ -991,12 +1104,81 @@ class InformeController
 
     public function guardarSemanal($post)
     {
-        $usuario_id = $_SESSION['user']['id_usuario'];
-        $id_informe = !empty($post['id_informe']) ? $post['id_informe'] : null;
+        $usuario_id = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+        $id_informe = !empty($post['id_informe']) ? (int) $post['id_informe'] : null;
         $accion = $post['accion'] ?? '';
         $esGuardarVersion = ($accion === 'guardar_version');
         $estado = $post['estado'] ?? 'Borrador'; // 'Borrador' o 'Enviado'
         $fecha_uso = !empty($post['fecha_target']) ? $post['fecha_target'] : date('Y-m-d');
+        $idProyecto = (int) ($post['id_proyecto'] ?? 0);
+
+        $contextoProyecto = $this->resolverProyectoAsignado($usuario_id, $idProyecto);
+        if (!$contextoProyecto['proyecto']) {
+            $this->redirigirSemanalConError($fecha_uso, $idProyecto, $contextoProyecto['mensaje']);
+        }
+        $idProyecto = (int) $contextoProyecto['proyecto']['id_proyecto'];
+
+        $fechaValida = \DateTime::createFromFormat('Y-m-d', (string) $fecha_uso);
+        if (!$fechaValida || $fechaValida->format('Y-m-d') !== $fecha_uso || $fecha_uso > date('Y-m-d')) {
+            $this->redirigirSemanalConError($fecha_uso, $idProyecto, 'La fecha de la semana no es válida.');
+        }
+
+        $lunesSemana = date('Y-m-d', strtotime('monday this week', strtotime($fecha_uso)));
+        $domingoSemana = date('Y-m-d', strtotime('sunday this week', strtotime($fecha_uso)));
+        $rangoProyecto = $this->proyectoModel->validarRangoSemanal($idProyecto, $lunesSemana, $domingoSemana);
+        if (!$rangoProyecto['valido']) {
+            $this->redirigirSemanalConError($lunesSemana, $idProyecto, $rangoProyecto['mensaje']);
+        }
+
+        if (!$id_informe) {
+            $coincidente = $this->informeModel->obtenerSemanalPorRango(
+                $usuario_id,
+                $lunesSemana,
+                $domingoSemana,
+                $idProyecto
+            );
+            if ($coincidente) {
+                $id_informe = (int) $coincidente['id_informe'];
+            }
+        }
+
+        if ($id_informe) {
+            $stmtPropietario = $this->informeModel->getConnection()->prepare(
+                "SELECT id_usuario, id_proyecto, tipo_informe, fecha_informe, semana_inicio, estado_informe
+                 FROM informes WHERE id_informe = ? LIMIT 1"
+            );
+            $stmtPropietario->execute([$id_informe]);
+            $informeExistente = $stmtPropietario->fetch(PDO::FETCH_ASSOC);
+            if (!$informeExistente
+                || (int) $informeExistente['id_usuario'] !== $usuario_id
+                || (int) $informeExistente['id_proyecto'] !== $idProyecto
+                || $informeExistente['tipo_informe'] !== 'Semanal') {
+                $this->redirigirSemanalConError($lunesSemana, $idProyecto, 'El informe semanal no corresponde a este usuario, proyecto o semana.');
+            }
+
+            $semanaExistente = (string) ($informeExistente['semana_inicio'] ?? '');
+            if ($semanaExistente === '') {
+                $semanaExistente = date(
+                    'Y-m-d',
+                    strtotime('monday this week', strtotime((string) $informeExistente['fecha_informe']))
+                );
+            }
+            if ($semanaExistente !== $lunesSemana) {
+                $this->redirigirSemanalConError($lunesSemana, $idProyecto, 'El informe semanal no corresponde a la semana seleccionada.');
+            }
+            if ($informeExistente['estado_informe'] === 'Archivado') {
+                $this->redirigirSemanalConError($lunesSemana, $idProyecto, 'El informe está archivado y ya no se puede modificar.');
+            }
+            if (!in_array($informeExistente['estado_informe'], ['Borrador', 'Observado', 'En Correccion'], true)) {
+                $this->redirigirSemanalConError($lunesSemana, $idProyecto, 'El informe no se encuentra en un estado editable.');
+            }
+            if ($this->superaLimiteEdicion((string) $informeExistente['fecha_informe'])) {
+                $this->redirigirSemanalConError($lunesSemana, $idProyecto, 'No se pueden editar ni guardar informes con más de 30 días.');
+            }
+        } elseif ($this->superaLimiteEdicion($domingoSemana)) {
+            $this->redirigirSemanalConError($lunesSemana, $idProyecto, 'No se pueden generar ni guardar informes con más de 30 días.');
+        }
+
         // El título es solo una sugerencia: se guarda únicamente lo que escriba
         // el usuario y puede quedar vacío.
         $titulo_informe = trim((string) ($post['titulo_informe'] ?? ''));
@@ -1018,15 +1200,19 @@ class InformeController
 
         $db = $this->informeModel->getConnection();
 
-        $lunesSemana = date('Y-m-d', strtotime('monday this week', strtotime($fecha_uso)));
-        $domingoSemana = date('Y-m-d', strtotime('sunday this week', strtotime($fecha_uso)));
-
         // Solo corresponde crear el semanal si la semana tiene informes diarios.
         if (!$id_informe
-            && $this->informeModel->contarInformesDiariosSemana($usuario_id, $lunesSemana, $domingoSemana) === 0) {
-            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($lunesSemana)
-                . "&error=" . urlencode('No hay informes diarios registrados en esta semana; no corresponde generar el informe semanal.'));
-            exit;
+            && $this->informeModel->contarInformesDiariosSemana(
+                $usuario_id,
+                $lunesSemana,
+                $domingoSemana,
+                $idProyecto
+            ) === 0) {
+            $this->redirigirSemanalConError(
+                $lunesSemana,
+                $idProyecto,
+                'No hay informes diarios de este proyecto en la semana; no corresponde generar el informe semanal.'
+            );
         }
 
         $db->beginTransaction();
@@ -1039,12 +1225,24 @@ class InformeController
                 $lunes = $lunesSemana;
                 $domingo = $domingoSemana;
                 
-                $checkExisting = $db->prepare("SELECT id_informe FROM informes WHERE id_usuario = ? AND tipo_informe = 'Semanal' AND fecha_informe BETWEEN ? AND ?");
-                $checkExisting->execute([$usuario_id, $lunes, $domingo]);
-                $existing = $checkExisting->fetch();
+                $existing = $this->informeModel->obtenerSemanalPorRango(
+                    $usuario_id,
+                    $lunes,
+                    $domingo,
+                    $idProyecto
+                );
 
                 if ($existing) {
-                    $id_informe = $existing['id_informe'];
+                    if (!in_array($existing['estado_informe'], ['Borrador', 'Observado', 'En Correccion'], true)) {
+                        $this->redirigirSemanalConError($lunesSemana, $idProyecto, 'El informe semanal existente ya no se puede modificar.');
+                    }
+                    if ($this->superaLimiteEdicion((string) $existing['fecha_informe'])) {
+                        $this->redirigirSemanalConError($lunesSemana, $idProyecto, 'No se pueden editar ni guardar informes con más de 30 días.');
+                    }
+                    $id_informe = (int) $existing['id_informe'];
+                    $db->prepare(
+                        "UPDATE informes SET semana_inicio = ? WHERE id_informe = ?"
+                    )->execute([$lunes, $id_informe]);
                     if ($esGuardarVersion) {
                         if ($esCorreccion) {
                             $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
@@ -1058,20 +1256,25 @@ class InformeController
                         $db->prepare($sql)->execute([$estado, $titulo_informe, $id_informe]);
                     }
                 } else {
-                    // Obtener proyecto de la última asignación o informe
-                    $sqlProy = "SELECT id_proyecto FROM informes WHERE id_usuario = ? ORDER BY id_informe DESC LIMIT 1";
-                    $stmtP = $db->prepare($sqlProy);
-                    $stmtP->execute([$usuario_id]);
-                    $proy = $stmtP->fetch();
-                    $id_proyecto = $proy ? $proy['id_proyecto'] : 1;
-
-                    $sql = "INSERT INTO informes (id_usuario, id_proyecto, tipo_informe, fecha_informe, estado_informe, titulo_informe) 
-                            VALUES (?, ?, 'Semanal', ?, ?, ?)";
+                    $sql = "INSERT INTO informes
+                                (id_usuario, id_proyecto, tipo_informe, fecha_informe, semana_inicio,
+                                 estado_informe, titulo_informe)
+                            VALUES (?, ?, 'Semanal', ?, ?, ?, ?)";
                     $stmt = $db->prepare($sql);
-                    $stmt->execute([$usuario_id, $id_proyecto, $fecha_informe, $estado, $titulo_informe]);
+                    $stmt->execute([
+                        $usuario_id,
+                        $idProyecto,
+                        $fecha_informe,
+                        $lunes,
+                        $estado,
+                        $titulo_informe,
+                    ]);
                     $id_informe = $db->lastInsertId();
                 }
             } else {
+                $db->prepare(
+                    "UPDATE informes SET semana_inicio = ? WHERE id_informe = ?"
+                )->execute([$lunesSemana, $id_informe]);
                 if ($esGuardarVersion) {
                     if ($esCorreccion) {
                         $sql = "UPDATE informes SET estado_informe = ?, titulo_informe = ? WHERE id_informe = ?";
@@ -1171,6 +1374,7 @@ class InformeController
 
             $fecha_redir = !empty($post['fecha_target']) ? $post['fecha_target'] : $fecha_informe;
             $ventana_redir = !empty($post['ventana']) ? '&ventana=' . urlencode((string) $post['ventana']) : '';
+            $proyecto_redir = '&proyecto=' . $idProyecto;
 
             if ($estado === 'Enviado' && $estadoAnterior !== 'Enviado') {
                 $this->registrarEnvioInforme((int) $id_informe, $estadoAnterior, (int) $usuario_id);
@@ -1184,25 +1388,47 @@ class InformeController
                         $post['comentario_version'] ?? null,
                         $esCorreccion ? 'Correccion' : 'Manual'
                     );
-                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&version_ok=" . $version['numero'] . $ventana_redir);
+                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&version_ok=" . $version['numero'] . $ventana_redir . $proyecto_redir);
                 } catch (\Throwable $e) {
-                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()) . $ventana_redir);
+                    header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()) . $ventana_redir . $proyecto_redir);
                 }
                 exit;
             }
 
             // Mantener la ventana de la semana editada (Borrador o Enviado)
             $success = ($estado === 'Enviado') ? 'sent' : 'saved';
-            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&success=" . $success . $ventana_redir);
+            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&success=" . $success . $ventana_redir . $proyecto_redir);
             exit;
 
         } catch (\Exception $e) {
             if ($db->inTransaction()) $db->rollBack();
             $fecha_redir = !empty($post['fecha_target']) ? $post['fecha_target'] : date('Y-m-d');
             $ventana_redir = !empty($post['ventana']) ? '&ventana=' . urlencode((string) $post['ventana']) : '';
-            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()) . $ventana_redir);
+            header("Location: " . BASE_PATH . "index.php?uri=informes/informeSemanal&fecha=" . urlencode($fecha_redir) . "&error=" . urlencode($e->getMessage()) . $ventana_redir . '&proyecto=' . $idProyecto);
             exit;
         }
+    }
+
+    private function redirigirDiarioConError(string $fecha, int $idProyecto, string $mensaje): void
+    {
+        header(
+            'Location: ' . BASE_PATH . 'index.php?uri=informes/informeDiario'
+            . '&fecha=' . urlencode($fecha)
+            . '&error=' . urlencode($mensaje)
+            . ($idProyecto > 0 ? '&proyecto=' . $idProyecto : '')
+        );
+        exit;
+    }
+
+    private function redirigirSemanalConError(string $fecha, int $idProyecto, string $mensaje): void
+    {
+        header(
+            'Location: ' . BASE_PATH . 'index.php?uri=informes/informeSemanal'
+            . '&fecha=' . urlencode($fecha)
+            . '&error=' . urlencode($mensaje)
+            . '&proyecto=' . $idProyecto
+        );
+        exit;
     }
 
     // --- GENERACIÓN DE INFORMES SIN ASISTENCIA (P7) ---
@@ -1272,17 +1498,22 @@ class InformeController
                 throw new \RuntimeException('El usuario indicado no existe.');
             }
 
-            if (!$this->informeModel->existeProyecto($idProyecto)) {
-                throw new \RuntimeException('El proyecto seleccionado no existe.');
+            if (!$this->proyectoModel->usuarioAsignado($idUsuario, $idProyecto)) {
+                throw new \RuntimeException('El usuario no está asignado al proyecto seleccionado.');
             }
 
-            if ($this->informeModel->obtenerAsistenciaPorFecha($idUsuario, $fecha) !== null) {
+            $rangoProyecto = $this->proyectoModel->validarFechaInforme($idProyecto, $fecha);
+            if (!$rangoProyecto['valido']) {
+                throw new \RuntimeException($rangoProyecto['mensaje']);
+            }
+
+            if ($this->informeModel->obtenerAsistenciaPorFecha($idUsuario, $fecha, $idProyecto) !== null) {
                 throw new \RuntimeException(
                     'Ese día ya tiene asistencia registrada. Abra el informe desde el flujo normal.'
                 );
             }
 
-            if ($this->informeModel->obtenerInformeDiarioId($idUsuario, $fecha) !== null) {
+            if ($this->informeModel->obtenerInformeDiarioId($idUsuario, $fecha, $idProyecto) !== null) {
                 throw new \RuntimeException('Ya existe un informe diario para esa fecha.');
             }
 
@@ -1315,20 +1546,33 @@ class InformeController
 
             $this->redirigirGeneracion(
                 'Informe generado sin asistencia. Complete el contenido del día.',
-                $fecha
+                $fecha,
+                false,
+                $idProyecto
             );
         } catch (\Throwable $e) {
-            $this->redirigirGeneracion($e->getMessage(), $fechaRedir, true);
+            $this->redirigirGeneracion(
+                $e->getMessage(),
+                $fechaRedir,
+                true,
+                (int) ($_POST['id_proyecto'] ?? 0)
+            );
         }
     }
 
-    private function redirigirGeneracion(string $mensaje, string $fecha, bool $error = false): void
+    private function redirigirGeneracion(
+        string $mensaje,
+        string $fecha,
+        bool $error = false,
+        int $idProyecto = 0
+    ): void
     {
         $parametro = $error ? 'generacion_error' : 'generacion_ok';
 
         header(
             'Location: ' . BASE_PATH . 'index.php?uri=informes/informeDiario'
             . '&fecha=' . urlencode($fecha) . '&' . $parametro . '=' . urlencode($mensaje)
+            . ($idProyecto > 0 ? '&proyecto=' . $idProyecto : '')
         );
         exit;
     }
@@ -1377,14 +1621,29 @@ class InformeController
                 );
             }
 
-            $asistencia = $this->informeModel->obtenerDatosAsistenciaPorFecha($idUsuario, $fecha);
+            $idProyectoSeleccionado = (int) ($_POST['id_proyecto'] ?? 0);
+            $asistencia = $this->informeModel->obtenerDatosAsistenciaPorFecha(
+                $idUsuario,
+                $fecha,
+                $idProyectoSeleccionado > 0 ? $idProyectoSeleccionado : null
+            );
             if (!$asistencia) {
                 throw new \RuntimeException(
                     'No hay asistencia registrada para esa fecha. Use la generación sin asistencia.'
                 );
             }
 
-            if ($this->informeModel->obtenerInformeDiarioId($idUsuario, $fecha) !== null) {
+            $idProyecto = (int) $asistencia['id_proyecto'];
+            if (!$this->proyectoModel->usuarioAsignado($idUsuario, $idProyecto)) {
+                throw new \RuntimeException('El usuario ya no está asignado al proyecto de la asistencia.');
+            }
+
+            $rangoProyecto = $this->proyectoModel->validarFechaInforme($idProyecto, $fecha);
+            if (!$rangoProyecto['valido']) {
+                throw new \RuntimeException($rangoProyecto['mensaje']);
+            }
+
+            if ($this->informeModel->obtenerInformeDiarioId($idUsuario, $fecha, $idProyecto) !== null) {
                 throw new \RuntimeException('Ya existe un informe diario para esa fecha.');
             }
 
@@ -1397,39 +1656,84 @@ class InformeController
 
             $this->redirigirGeneracion(
                 'Informe del día generado. Complete el contenido.',
-                $fecha
+                $fecha,
+                false,
+                $idProyecto
             );
         } catch (\Throwable $e) {
-            $this->redirigirGeneracion($e->getMessage(), $fechaRedir, true);
+            $this->redirigirGeneracion(
+                $e->getMessage(),
+                $fechaRedir,
+                true,
+                (int) ($_POST['id_proyecto'] ?? 0)
+            );
         }
     }
 
     // --- MÉTODOS DE VALIDACIÓN ---
 
-    public function obtenerValidaciones($roles_usuario, $search = null, $page = 1, $tipo = null)
+    public function obtenerValidaciones($roles_usuario, $search = null, $page = 1, $tipo = null, $proyectoSolicitado = 0, $usuarioSolicitado = 0)
     {
         $limit = 20;
+        $page = max(1, (int) $page);
         $offset = ($page - 1) * $limit;
         $estados = ['Enviado', 'En Revision', 'Observado', 'En Correccion'];
         $tipo = in_array($tipo, ['Diario', 'Semanal'], true) ? $tipo : null;
+        $rol = strtolower((string) $roles_usuario);
+        $proyectoSolicitado = max(0, (int) $proyectoSolicitado);
+        $usuarioSolicitado = max(0, (int) $usuarioSolicitado);
 
-        // El residente de obra solo revisa los informes de su proyecto asignado.
         $proyectoId = null;
-        if (strtolower((string) $roles_usuario) === 'residente_obra') {
-            $proyectoId = $this->proyectoActualDelUsuario((int) ($_SESSION['user']['id_usuario'] ?? 0));
-            if (!$proyectoId) {
-                return [
-                    'data' => [],
-                    'total' => 0,
-                    'limit' => $limit,
-                    'page' => $page,
-                    'sin_proyecto' => true,
-                ];
+        $proyectoParaUsuario = $proyectoSolicitado;
+        $proyectoNoPermitido = false;
+        $usuarioNoPermitido = false;
+        $usuarioRequiereProyecto = false;
+        $sinProyecto = false;
+        $alcanceGlobal = in_array($rol, ['admin', 'gerente_general'], true);
+
+        if ($alcanceGlobal) {
+            if ($proyectoSolicitado > 0) {
+                $proyectoId = $proyectoSolicitado;
+            } elseif ($usuarioSolicitado > 0) {
+                $usuarioRequiereProyecto = true;
+            }
+        } else {
+            $stmtProyectos = $this->informeModel->getConnection()->prepare(
+                'SELECT DISTINCT id_proyecto
+                 FROM asignaciones_proyecto
+                 WHERE id_usuario = :id_usuario'
+            );
+            $stmtProyectos->execute([
+                ':id_usuario' => (int) ($_SESSION['user']['id_usuario'] ?? 0),
+            ]);
+            $proyectosAsignados = array_values(array_unique(array_map('intval', $stmtProyectos->fetchAll(PDO::FETCH_COLUMN))));
+            $sinProyecto = empty($proyectosAsignados);
+
+            if ($proyectoSolicitado > 0) {
+                $proyectoNoPermitido = !in_array($proyectoSolicitado, $proyectosAsignados, true);
+                $proyectoId = $proyectoNoPermitido ? [] : $proyectoSolicitado;
+            } else {
+                $proyectoId = $proyectosAsignados;
             }
         }
 
-        $data = $this->informeModel->obtenerInformesPorEstado($estados, $proyectoId, $search, $limit, $offset, $tipo);
-        $total = $this->informeModel->contarInformesPorEstado($estados, $proyectoId, $search, $tipo);
+        if ($usuarioSolicitado > 0 && !$proyectoNoPermitido && !$usuarioRequiereProyecto) {
+            if ($proyectoParaUsuario <= 0) {
+                $usuarioRequiereProyecto = true;
+            } else {
+                $usuariosProyecto = $this->informeModel->obtenerUsuariosPorProyecto($proyectoParaUsuario);
+                $idsUsuariosProyecto = array_map('intval', array_column($usuariosProyecto, 'id_usuario'));
+                $usuarioNoPermitido = !in_array($usuarioSolicitado, $idsUsuariosProyecto, true);
+            }
+        }
+
+        $filtroInvalido = $proyectoNoPermitido || $usuarioNoPermitido || $usuarioRequiereProyecto || $sinProyecto;
+        $data = $filtroInvalido
+            ? []
+            : $this->informeModel->obtenerInformesPorEstado($estados, $proyectoId, $search, $limit, $offset, $tipo, $usuarioSolicitado ?: null);
+        $total = $filtroInvalido
+            ? 0
+            : $this->informeModel->contarInformesPorEstado($estados, $proyectoId, $search, $tipo, $usuarioSolicitado ?: null);
 
         if (!empty($data)) {
             $revisionModel = new InformeRevisionModel($this->informeModel->getConnection());
@@ -1449,6 +1753,10 @@ class InformeController
             'limit' => $limit,
             'page' => $page,
             'proyecto_id' => $proyectoId,
+            'proyecto_no_permitido' => $proyectoNoPermitido,
+            'usuario_no_permitido' => $usuarioNoPermitido,
+            'usuario_requiere_proyecto' => $usuarioRequiereProyecto,
+            'sin_proyecto' => $sinProyecto,
         ];
     }
 
@@ -1510,24 +1818,21 @@ class InformeController
         return $this->informeModel->obtenerSemanalesFaltantesOCorrecion($usuario_id);
     }
 
-    public function obtenerCalendarioInformes($usuario_id, $desde, $hasta)
+    public function obtenerCalendarioInformes($usuario_id, $desde, $hasta, ?int $idProyecto = null)
     {
-        return $this->informeModel->obtenerDatosCalendario($usuario_id, $desde, $hasta);
+        return $this->informeModel->obtenerDatosCalendario($usuario_id, $desde, $hasta, $idProyecto);
     }
 
-    public function obtenerHistorial($filtros, $page = 1)
+    public function obtenerHistorial($filtros, $page = 1, $maxResultados = 200)
     {
         $limit = 20;
         $offset = ($page - 1) * $limit;
-        
-        // Paginado max 200 total según requerimiento
-        $max_results = 200;
-        
+
         $data = $this->informeModel->obtenerHistorial($filtros, $limit, $offset);
         $total = $this->informeModel->contarHistorial($filtros);
-        
-        if ($total > $max_results) {
-            $total = $max_results;
+
+        if ((int) $maxResultados > 0 && $total > (int) $maxResultados) {
+            $total = (int) $maxResultados;
         }
 
         return [

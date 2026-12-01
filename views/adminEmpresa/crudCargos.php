@@ -9,15 +9,16 @@ use App\Middleware\AuthMiddleware;
 use App\Models\EmpresaModel;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina', 'Jefe_Proyectos']);
+AuthMiddleware::checkRole(['Gerente_General']);
 
 $empresaModel = new EmpresaModel();
 $mensaje = "";
 $error = "";
+$returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestionEmpresa');
 
 // Obtener parámetros de búsqueda y paginación
-$search = $_GET['search'] ?? '';
-$page = (int) ($_GET['page'] ?? 1);
+$search = trim((string) ($_GET['search'] ?? ''));
+$page = max(1, (int) ($_GET['page'] ?? 1));
 $limit = 20;
 $offset = ($page - 1) * $limit;
 
@@ -38,7 +39,7 @@ if (isset($_GET['delete'])) {
         $error = "No se puede eliminar el cargo porque existen usuarios asignados a este puesto.";
     } else {
         if ($empresaModel->deleteCargo($id_del)) {
-            header("Location: " . (defined('BASE_PATH') ? BASE_PATH : '') . "/adminEmpresa/crudCargos?msg=eliminado");
+            header('Location: ' . app_navigation_url('adminEmpresa/crudCargos', $returnRoute) . '&msg=eliminado');
             exit();
         } else {
             $error = "Error al intentar eliminar el cargo.";
@@ -47,8 +48,14 @@ if (isset($_GET['delete'])) {
 }
 
 $total_cargos = $empresaModel->countCargos($search);
+$total_pages = (int) ceil($total_cargos / $limit);
+if ($total_pages > 0 && $page > $total_pages) {
+    $page = $total_pages;
+}
+$offset = ($page - 1) * $limit;
 $cargos = $empresaModel->searchCargos($search, $limit, $offset);
-$total_pages = ceil($total_cargos / $limit);
+$desde = $total_cargos > 0 ? $offset + 1 : 0;
+$hasta = min($offset + $limit, $total_cargos);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -213,6 +220,7 @@ $total_pages = ceil($total_cargos / $limit);
             background: #f1f5f9;
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -245,12 +253,13 @@ $total_pages = ceil($total_cargos / $limit);
                 <div class="header-actions">
                     <form action="" method="GET" class="search-container">
                         <input type="hidden" name="uri" value="adminEmpresa/crudCargos">
+                        <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
                         <input type="text" name="search" class="search-input" placeholder="Buscar por nombre..."
                             value="<?= htmlspecialchars($search) ?>">
                         <button type="submit" class="btn-action" style="padding: 10px 20px;">Buscar</button>
                     </form>
 
-                    <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crearCargo" class="btn-add">
+                    <a href="<?= app_navigation_url('adminEmpresa/crearCargo', 'adminEmpresa/crudCargos') ?>" class="btn-add">
                         <i class="bi bi-plus-circle-fill"></i> Agregar Nuevo
                     </a>
                 </div>
@@ -281,11 +290,11 @@ $total_pages = ceil($total_cargos / $limit);
                                         </td>
                                         <td style="text-align: center;">
                                             <div class="action-btns">
-                                                <a href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>/adminEmpresa/editarCargo?id=<?= $cargo['id_cargo'] ?>"
+                                                <a href="<?= app_navigation_url('adminEmpresa/editarCargo', 'adminEmpresa/crudCargos') ?>&amp;id=<?= (int) $cargo['id_cargo'] ?>"
                                                     class="btn-icon btn-edit" title="Editar">
                                                     <i class="bi bi-pencil"></i>
                                                 </a>
-                                                <a href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>/adminEmpresa/crudCargos?delete=<?= $cargo['id_cargo'] ?>"
+                                                <a href="<?= app_navigation_url('adminEmpresa/crudCargos', $returnRoute) ?>&amp;delete=<?= (int) $cargo['id_cargo'] ?>"
                                                     class="btn-icon btn-delete" title="Eliminar"
                                                     onclick="return confirm('¿Está seguro de eliminar este cargo?')">
                                                     <i class="bi bi-trash"></i>
@@ -302,11 +311,14 @@ $total_pages = ceil($total_cargos / $limit);
                 <?php if ($total_pages > 1): ?>
                     <div class="pagination">
                         <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-                            <a href="?uri=adminEmpresa/crudCargos&page=<?= $i ?>&search=<?= urlencode($search) ?>"
+                            <a href="?uri=adminEmpresa/crudCargos&amp;return_to=<?= urlencode($returnRoute) ?>&amp;page=<?= $i ?>&amp;search=<?= urlencode($search) ?>"
                                 class="page-link <?= $page == $i ? 'active' : '' ?>"><?= $i ?></a>
                         <?php endfor; ?>
                     </div>
                 <?php endif; ?>
+                <p style="margin-top:16px;color:#64748b;font-size:.85rem;">
+                    Mostrando <strong><?= $desde ?></strong> a <strong><?= $hasta ?></strong> de <strong><?= $total_cargos ?></strong> cargos
+                </p>
             </div>
         </main>
     </div>

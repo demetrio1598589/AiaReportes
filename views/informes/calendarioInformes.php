@@ -4,6 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
+require_once __DIR__ . '/../../app/helpers/report_project_context.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
@@ -21,6 +22,21 @@ AuthMiddleware::checkRole([
 
 $usuario_id = (int) ($_SESSION['user']['id_usuario'] ?? 0);
 $controller = new InformeController();
+$contextoProyecto = app_resolver_proyecto_informe(
+    $usuario_id,
+    (int) ($_GET['proyecto'] ?? 0)
+);
+if ($contextoProyecto['requiere_seleccion']) {
+    header('Location: ' . BASE_PATH . 'index.php?uri=informes/gestionInformes');
+    exit;
+}
+if ($contextoProyecto['error'] !== '' && !empty($contextoProyecto['proyectos'])) {
+    http_response_code(403);
+    exit(htmlspecialchars($contextoProyecto['error'], ENT_QUOTES, 'UTF-8'));
+}
+$proyectoContexto = $contextoProyecto['proyecto'];
+$idProyectoContexto = $proyectoContexto ? (int) $proyectoContexto['id_proyecto'] : null;
+$parametroProyecto = $idProyectoContexto ? '&proyecto=' . $idProyectoContexto : '';
 
 // Mes consultado (YYYY-MM). Sin parámetro se usa el mes actual.
 $mes = (string) ($_GET['mes'] ?? date('Y-m'));
@@ -36,7 +52,7 @@ $ultimoDia = date('Y-m-t', strtotime($primerDia));
 $inicioGrid = date('Y-m-d', strtotime('monday this week', strtotime($primerDia)));
 $finGrid = date('Y-m-d', strtotime('sunday this week', strtotime($ultimoDia)));
 
-$datos = $controller->obtenerCalendarioInformes($usuario_id, $inicioGrid, $finGrid);
+$datos = $controller->obtenerCalendarioInformes($usuario_id, $inicioGrid, $finGrid, $idProyectoContexto);
 
 $diariosPorFecha = [];
 foreach ($datos['diarios'] as $diario) {
@@ -163,7 +179,7 @@ foreach ($dias as $fecha) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Calendario de Informes - AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261117">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -508,6 +524,8 @@ foreach ($dias as $fecha) {
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130b">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -517,6 +535,11 @@ foreach ($dias as $fecha) {
         <main class="content">
             <div class="title" style="margin-bottom: 18px;">
                 <h2 style="font-size: 1.75rem; color: #1a202c;">Calendario de informes</h2>
+                <?php if ($proyectoContexto): ?>
+                    <p class="report-hub-project"><?= htmlspecialchars($proyectoContexto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></p>
+                <?php elseif ($contextoProyecto['error'] !== ''): ?>
+                    <div class="aia-alert aia-alert-info"><?= htmlspecialchars($contextoProyecto['error'], ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
                 <p style="color: #718096;">Vista mensual de tus informes diarios y semanales. Los días sin informe se
                     cotejan con la asistencia registrada.</p>
             </div>
@@ -524,12 +547,12 @@ foreach ($dias as $fecha) {
             <div class="cal-toolbar">
                 <h3 class="cal-mes"><?= htmlspecialchars($tituloMes) ?></h3>
                 <div class="cal-nav">
-                    <a href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode($mesAnterior) ?>">‹ Mes anterior</a>
+                    <a href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode($mesAnterior) ?><?= $parametroProyecto ?>">‹ Mes anterior</a>
                     <?php if ($mes !== $mesActual): ?>
                         <a class="hoy"
-                            href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode($mesActual) ?>">Hoy</a>
+                            href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode($mesActual) ?><?= $parametroProyecto ?>">Hoy</a>
                     <?php endif; ?>
-                    <a href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode($mesSiguiente) ?>">Mes siguiente ›</a>
+                    <a href="<?= BASE_PATH ?>index.php?uri=informes/calendarioInformes&mes=<?= urlencode($mesSiguiente) ?><?= $parametroProyecto ?>">Mes siguiente ›</a>
                 </div>
             </div>
 
@@ -597,10 +620,10 @@ foreach ($dias as $fecha) {
                             <span class="semana-estado"><?= htmlspecialchars($infoSemana['texto']) ?></span>
                             <?php if ($semanal): ?>
                                 <a
-                                    href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= urlencode($lunesSemana) ?>">Abrir semanal</a>
+                                    href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= urlencode($lunesSemana) ?><?= $parametroProyecto ?>">Abrir semanal</a>
                             <?php elseif ($tieneDiariosSemana): ?>
                                 <a
-                                    href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= urlencode($lunesSemana) ?>">Crear semanal</a>
+                                    href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= urlencode($lunesSemana) ?><?= $parametroProyecto ?>">Crear semanal</a>
                             <?php endif; ?>
                         </div>
 
@@ -641,7 +664,7 @@ foreach ($dias as $fecha) {
                                 <?php endif; ?>
                                 <?php if ($diario || $tuvoAsistencia): ?>
                                     <a
-                                        href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= urlencode($fecha) ?>"><?= $textoEnlace ?></a>
+                                        href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= urlencode($fecha) ?><?= $parametroProyecto ?>"><?= $textoEnlace ?></a>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>

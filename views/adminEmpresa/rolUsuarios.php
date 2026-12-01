@@ -7,7 +7,7 @@ use App\Controller\RolController;
 use App\Middleware\AuthMiddleware;
 
 // 1. Verificación de Seguridad 🛡️
-AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
+AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
 
 $usuario_sesion = $_SESSION['user'] ?? null;
 if (!$usuario_sesion) {
@@ -18,6 +18,7 @@ if (!$usuario_sesion) {
 // 2. Carga de datos 📊
 $rolController = new RolController();
 $roles = $rolController->listarTodo();
+$totalRoles = count($roles);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -181,6 +182,7 @@ $roles = $rolController->listarTodo();
         // Variable global para BASE_PATH - agnóstica al nombre de la carpeta raíz
         window.BASE_PATH = '<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>';
     </script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -234,6 +236,9 @@ $roles = $rolController->listarTodo();
                         <?php endif; ?>
                     </tbody>
                 </table>
+                <p style="margin-top:16px;color:#64748b;font-size:.85rem;">
+                    Mostrando <strong><?= $totalRoles > 0 ? 1 : 0 ?></strong> a <strong><?= $totalRoles ?></strong> de <strong><?= $totalRoles ?></strong> roles
+                </p>
             </div>
         </main>
     </div>

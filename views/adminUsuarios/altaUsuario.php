@@ -11,6 +11,7 @@ if (!defined('BASE_PATH')) {
 
 $esEdicion = !empty($usuario);
 $idEdicion = $esEdicion ? (int) $usuario['id_usuario'] : 0;
+$returnRoute = app_navigation_return_route('adminUsuarios', 'adminUsuarios/gestionUsuarios');
 
 $texto = static function (array $origen, string $clave, string $defecto = ''): string {
     return htmlspecialchars((string) ($origen[$clave] ?? $defecto), ENT_QUOTES, 'UTF-8');
@@ -19,7 +20,10 @@ $texto = static function (array $origen, string $clave, string $defecto = ''): s
 $cargoActualId = (int) ($usuario['cargo_activo']['id_cargo'] ?? 0);
 $areaActualId = (int) ($usuario['area_principal']['id_area'] ?? 0);
 $horarioActualId = (int) ($usuario['horario_activo']['id_tipo_horario'] ?? 0);
-$proyectoActualId = (int) ($usuario['proyecto_actual']['id_proyecto'] ?? 0);
+$proyectosActualesIds = array_map(
+    static fn(array $proyecto): int => (int) $proyecto['id_proyecto'],
+    $usuario['proyectos'] ?? []
+);
 $areasSecundariasIds = array_map(
     static fn(array $area): int => (int) $area['id_area'],
     $usuario['areas_secundarias'] ?? []
@@ -737,6 +741,7 @@ $endpoint = $esEdicion
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
 </head>
 
 <body>
@@ -763,6 +768,7 @@ $endpoint = $esEdicion
 
                 <form id="form-integral" class="ua-layout" method="post" enctype="multipart/form-data"
                     data-endpoint="<?= $endpoint ?>" data-edicion="<?= $esEdicion ? '1' : '0' ?>" novalidate>
+                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
                     <?php if ($esEdicion): ?>
                         <input type="hidden" name="id_usuario" value="<?= $idEdicion ?>">
                     <?php endif; ?>
@@ -1023,13 +1029,13 @@ $endpoint = $esEdicion
                                 </div>
 
                                 <div class="ua-field">
-                                    <label for="id_proyecto">Proyecto <span class="req">*</span></label>
+                                    <label for="id_proyecto">Proyectos <span class="req">*</span></label>
                                     <div class="ua-select-row">
-                                        <select id="id_proyecto" name="id_proyecto" required>
-                                            <option value="">Sin proyecto asignado</option>
+                                        <select id="id_proyecto" name="id_proyectos[]" multiple size="4" required
+                                            aria-describedby="ayuda-proyectos">
                                             <?php foreach ($proyectos as $proyecto): ?>
                                                 <option value="<?= (int) $proyecto['id_proyecto'] ?>"
-                                                    <?= $proyectoActualId === (int) $proyecto['id_proyecto'] ? 'selected' : '' ?>>
+                                                    <?= in_array((int) $proyecto['id_proyecto'], $proyectosActualesIds, true) ? 'selected' : '' ?>>
                                                     <?= htmlspecialchars($proyecto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?>
                                                 </option>
                                             <?php endforeach; ?>
@@ -1038,7 +1044,8 @@ $endpoint = $esEdicion
                                             <i class="bi bi-plus-lg"></i> Nuevo
                                         </button>
                                     </div>
-                                    <span class="ua-field-error" data-error-for="id_proyecto"></span>
+                                    <span class="ua-help" id="ayuda-proyectos">Seleccione uno o varios proyectos. Use Ctrl o Cmd para elegir varios.</span>
+                                    <span class="ua-field-error" data-error-for="id_proyectos"></span>
                                 </div>
                             </div>
                         </section>
@@ -1180,7 +1187,7 @@ $endpoint = $esEdicion
                                 <?= $esEdicion ? 'Guardar cambios' : 'Registrar usuario y asignaciones' ?>
                             </button>
                             <a class="ua-btn ua-btn--ghost"
-                                href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios">
+                                href="<?= app_navigation_return_url('adminUsuarios', 'adminUsuarios/gestionUsuarios') ?>">
                                 Cancelar
                             </a>
                         </div>
@@ -1372,6 +1379,11 @@ $endpoint = $esEdicion
                 if (!select || !select.value) {
                     return vacio;
                 }
+                if (select.multiple) {
+                    const seleccionados = Array.from(select.selectedOptions)
+                        .map(function (opcion) { return opcion.textContent.trim(); });
+                    return seleccionados.length ? seleccionados.join(', ') : vacio;
+                }
                 const opcion = select.options[select.selectedIndex];
                 return opcion ? opcion.textContent.trim() : vacio;
             }
@@ -1454,7 +1466,11 @@ $endpoint = $esEdicion
                     opcion.textContent = nombre;
                     select.appendChild(opcion);
                 }
-                select.value = valor;
+                if (select.multiple) {
+                    opcion.selected = true;
+                } else {
+                    select.value = valor;
+                }
             }
 
             document.querySelectorAll('[data-catalogo]').forEach(function (boton) {
@@ -1692,8 +1708,8 @@ $endpoint = $esEdicion
                 if (!selectHorario.value) {
                     errores.id_horario = 'Seleccione un horario para el usuario.';
                 }
-                if (!selectProyecto.value) {
-                    errores.id_proyecto = 'Seleccione un proyecto para el usuario.';
+                if (selectProyecto.selectedOptions.length === 0) {
+                    errores.id_proyectos = 'Seleccione al menos un proyecto para el usuario.';
                 }
                 if (!esEdicion && password === '') {
                     errores.password = 'La contraseña inicial es obligatoria.';
@@ -1722,7 +1738,7 @@ $endpoint = $esEdicion
                         { elemento: selectRol, etiqueta: 'Rol' },
                         { elemento: selectArea, etiqueta: 'Área principal' },
                         { elemento: selectHorario, etiqueta: 'Horario' },
-                        { elemento: selectProyecto, etiqueta: 'Proyecto' }
+                        { elemento: selectProyecto, etiqueta: 'Proyectos' }
                     ];
                     if (!esEdicion) {
                         camposObligatorios.push({
@@ -1738,7 +1754,9 @@ $endpoint = $esEdicion
                     }
                     const faltantes = camposObligatorios
                         .filter(function (campo) {
-                            return campo.elemento.value.trim() === '';
+                            return campo.elemento.multiple
+                                ? campo.elemento.selectedOptions.length === 0
+                                : campo.elemento.value.trim() === '';
                         })
                         .map(function (campo) {
                             return campo.etiqueta;

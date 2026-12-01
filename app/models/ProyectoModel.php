@@ -71,8 +71,8 @@ class ProyectoModel {
 
     // Crear proyecto
     public function create($data) {
-        $sql = "INSERT INTO proyectos (nombre_proyecto, ubicacion_nombre, latitud_centro, longitud_centro, radio_permitido_metros, tipo_lugar, estado_proyecto, fecha_inicio, fecha_fin_estimada) 
-                VALUES (:nombre_proyecto, :ubicacion_nombre, :latitud_centro, :longitud_centro, :radio_permitido_metros, :tipo_lugar, :estado_proyecto, :fecha_inicio, :fecha_fin_estimada)";
+        $sql = "INSERT INTO proyectos (nombre_proyecto, ubicacion_nombre, latitud_centro, longitud_centro, radio_permitido_metros, tipo_lugar, estado_proyecto, fecha_inicio, fecha_fin_estimada, fecha_fin_indeterminada) 
+                VALUES (:nombre_proyecto, :ubicacion_nombre, :latitud_centro, :longitud_centro, :radio_permitido_metros, :tipo_lugar, :estado_proyecto, :fecha_inicio, :fecha_fin_estimada, :fecha_fin_indeterminada)";
         $stmt = $this->db->prepare($sql);
         return $stmt->execute($data);
     }
@@ -101,8 +101,10 @@ class ProyectoModel {
 
         $sql = "INSERT INTO proyectos
                     (nombre_proyecto, ubicacion_nombre, latitud_centro, longitud_centro,
-                     radio_permitido_metros, tipo_lugar, estado_proyecto)
-                VALUES (:nombre, :ubicacion, 0, 0, 100, :tipo_lugar, 'Activo')";
+                     radio_permitido_metros, tipo_lugar, estado_proyecto,
+                     fecha_inicio, fecha_fin_indeterminada)
+                VALUES (:nombre, :ubicacion, 0, 0, 100, :tipo_lugar, 'Activo',
+                        CURDATE(), 1)";
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
             ':nombre' => trim((string) $nombre),
@@ -126,7 +128,8 @@ class ProyectoModel {
                 tipo_lugar = :tipo_lugar,
                 estado_proyecto = :estado_proyecto,
                 fecha_inicio = :fecha_inicio,
-                fecha_fin_estimada = :fecha_fin_estimada
+                fecha_fin_estimada = :fecha_fin_estimada,
+                fecha_fin_indeterminada = :fecha_fin_indeterminada
                 WHERE id_proyecto = :id";
         $stmt = $this->db->prepare($sql);
         $data[':id'] = $id;
@@ -163,6 +166,93 @@ class ProyectoModel {
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Comprueba que una fecha de informe pertenezca al período configurado.
+     *
+     * @return array{valido:bool,mensaje:string}
+     */
+    public function validarFechaInforme(int $idProyecto, string $fecha): array
+    {
+        $proyecto = $this->getById($idProyecto);
+        if (!$proyecto) {
+            return ['valido' => false, 'mensaje' => 'El proyecto seleccionado no existe.'];
+        }
+
+        $fechaInicio = (string) ($proyecto['fecha_inicio'] ?? '');
+        if ($fechaInicio === '') {
+            return ['valido' => false, 'mensaje' => 'El proyecto no tiene fecha de inicio configurada.'];
+        }
+        if ($fecha < $fechaInicio) {
+            return ['valido' => false, 'mensaje' => 'La fecha del informe es anterior al inicio del proyecto.'];
+        }
+
+        $finIndeterminado = (int) ($proyecto['fecha_fin_indeterminada'] ?? 0) === 1;
+        $fechaFin = (string) ($proyecto['fecha_fin_estimada'] ?? '');
+        if ($finIndeterminado && $proyecto['estado_proyecto'] === 'Finalizado') {
+            return ['valido' => false, 'mensaje' => 'Configure la fecha de fin de un proyecto finalizado antes de generar informes.'];
+        }
+        if (!$finIndeterminado && $fechaFin === '') {
+            return ['valido' => false, 'mensaje' => 'Configure la fecha de fin o marque que el proyecto no tiene fecha de fin.'];
+        }
+        if (!$finIndeterminado && $fecha > $fechaFin) {
+            return ['valido' => false, 'mensaje' => 'La fecha del informe está fuera del rango del proyecto.'];
+        }
+        if ($proyecto['estado_proyecto'] === 'Pausado') {
+            return ['valido' => false, 'mensaje' => 'No se pueden generar informes mientras el proyecto esté pausado.'];
+        }
+
+        return ['valido' => true, 'mensaje' => ''];
+    }
+
+    /**
+     * Comprueba que una semana de informe se cruce con el período del proyecto.
+     *
+     * @return array{valido:bool,mensaje:string}
+     */
+    public function validarRangoSemanal(int $idProyecto, string $inicio, string $fin): array
+    {
+        $proyecto = $this->getById($idProyecto);
+        if (!$proyecto) {
+            return ['valido' => false, 'mensaje' => 'El proyecto seleccionado no existe.'];
+        }
+
+        $fechaInicio = (string) ($proyecto['fecha_inicio'] ?? '');
+        if ($fechaInicio === '') {
+            return ['valido' => false, 'mensaje' => 'El proyecto no tiene fecha de inicio configurada.'];
+        }
+
+        $finIndeterminado = (int) ($proyecto['fecha_fin_indeterminada'] ?? 0) === 1;
+        $fechaFin = (string) ($proyecto['fecha_fin_estimada'] ?? '');
+        if (!$finIndeterminado && $fechaFin === '') {
+            return ['valido' => false, 'mensaje' => 'Configure la fecha de fin o marque que el proyecto no tiene fecha de fin.'];
+        }
+        if ($finIndeterminado && $proyecto['estado_proyecto'] === 'Finalizado') {
+            return ['valido' => false, 'mensaje' => 'Configure la fecha de fin de un proyecto finalizado antes de generar informes.'];
+        }
+        if ($proyecto['estado_proyecto'] === 'Pausado') {
+            return ['valido' => false, 'mensaje' => 'No se pueden generar informes mientras el proyecto esté pausado.'];
+        }
+        if ($fin < $fechaInicio || (!$finIndeterminado && $inicio > $fechaFin)) {
+            return ['valido' => false, 'mensaje' => 'La semana está fuera del rango del proyecto.'];
+        }
+
+        return ['valido' => true, 'mensaje' => ''];
+    }
+
+    public function usuarioAsignado(int $idUsuario, int $idProyecto): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM asignaciones_proyecto
+             WHERE id_usuario = :id_usuario AND id_proyecto = :id_proyecto
+             LIMIT 1'
+        );
+        $stmt->execute([
+            ':id_usuario' => $idUsuario,
+            ':id_proyecto' => $idProyecto,
+        ]);
+        return (bool) $stmt->fetchColumn();
+    }
+
     public function obtenerProyectosActivos()
     {
         $query = "SELECT id_proyecto, nombre_proyecto FROM proyectos WHERE estado_proyecto = 'Activo' ORDER BY nombre_proyecto ASC";
@@ -176,18 +266,21 @@ class ProyectoModel {
         $this->db->beginTransaction();
 
         try {
-            $stmt = $this->db->prepare("DELETE FROM asignaciones_proyecto WHERE id_usuario = :id_usuario");
-            if (!$stmt->execute([':id_usuario' => $id_usuario])) {
-                throw new \RuntimeException('No se pudo retirar la asignación de proyecto anterior.');
-            }
-
             $query = "INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable)
                       VALUES (:id_proyecto, :id_usuario, 0)";
             $stmt = $this->db->prepare($query);
-            if (!$stmt->execute([
+            $stmtExiste = $this->db->prepare(
+                'SELECT 1 FROM asignaciones_proyecto
+                 WHERE id_usuario = :id_usuario AND id_proyecto = :id_proyecto LIMIT 1'
+            );
+            $stmtExiste->execute([
+                ':id_usuario' => $id_usuario,
                 ':id_proyecto' => $id_proyecto,
-                ':id_usuario' => $id_usuario
-            ])) {
+            ]);
+            if (!$stmtExiste->fetchColumn() && !$stmt->execute([
+                    ':id_proyecto' => $id_proyecto,
+                    ':id_usuario' => $id_usuario
+                ])) {
                 throw new \RuntimeException('No se pudo guardar la nueva asignación de proyecto.');
             }
 

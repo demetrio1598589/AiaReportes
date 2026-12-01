@@ -64,9 +64,10 @@ $queryParams = array_filter([
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Historial de notificaciones - AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css?v=20261117b">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/footer.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/menu.js"></script>
@@ -79,10 +80,14 @@ $queryParams = array_filter([
         <?php require __DIR__ . '/../layout/menu.php'; ?>
 
         <main class="content">
-            <div class="title">
-                <h2>Historial de notificaciones</h2>
-                <p>Registro global de avisos generados y enviados en el sistema.</p>
-            </div>
+            <div class="panel-page">
+                <header class="panel-head">
+                    <div>
+                        <p class="panel-eyebrow">Notificaciones</p>
+                        <h1 class="panel-title">Historial de notificaciones</h1>
+                        <p class="panel-subtitle">Registro global de avisos generados y enviados en el sistema.</p>
+                    </div>
+                </header>
 
             <div class="notif-toolbar">
                 <a class="notif-back" href="<?= BASE_PATH ?>index.php?uri=notificaciones/gestionNotificaciones">← Volver</a>
@@ -235,6 +240,7 @@ $queryParams = array_filter([
                     </nav>
                 <?php endif; ?>
             <?php endif; ?>
+            </div>
         </main>
     </div>
 

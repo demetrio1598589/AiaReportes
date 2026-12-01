@@ -28,6 +28,7 @@ class NotificacionModel
         'informe_observacion',
         'informe_aprobado',
         'informe_subsanado',
+        'recordatorio',
         'mensaje',
         'sistema',
     ];
@@ -121,16 +122,23 @@ class NotificacionModel
         }
 
         $creadas = 0;
-        $this->conn->beginTransaction();
+        $iniciaTransaccion = !$this->conn->inTransaction();
         try {
+            if ($iniciaTransaccion) {
+                $this->conn->beginTransaction();
+            }
+
             foreach ($ids as $id) {
                 $datos['id_destinatario'] = $id;
                 $this->crear($datos);
                 $creadas++;
             }
-            $this->conn->commit();
+
+            if ($iniciaTransaccion) {
+                $this->conn->commit();
+            }
         } catch (\Throwable $e) {
-            if ($this->conn->inTransaction()) {
+            if ($iniciaTransaccion && $this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }
             throw $e;
@@ -178,12 +186,15 @@ class NotificacionModel
         return (int) $stmt->fetchColumn();
     }
 
-    public function contarNoLeidas(int $idUsuario): int
+    public function contarNoLeidas(int $idUsuario, ?int $dias = null): int
     {
-        $stmt = $this->conn->prepare(
-            "SELECT COUNT(*) FROM notificacion_informe
-             WHERE id_destinatario = :id AND leida = 0"
-        );
+        $sql = "SELECT COUNT(*) FROM notificacion_informe
+                WHERE id_destinatario = :id AND leida = 0";
+        if ($dias !== null && $dias > 0) {
+            $sql .= " AND fecha_creacion >= DATE_SUB(NOW(), INTERVAL " . (int) $dias . " DAY)";
+        }
+
+        $stmt = $this->conn->prepare($sql);
         $stmt->execute([':id' => $idUsuario]);
 
         return (int) $stmt->fetchColumn();
@@ -204,13 +215,16 @@ class NotificacionModel
         return $stmt->rowCount() > 0;
     }
 
-    public function marcarTodasLeidas(int $idUsuario): int
+    public function marcarTodasLeidas(int $idUsuario, ?int $dias = null): int
     {
-        $stmt = $this->conn->prepare(
-            "UPDATE notificacion_informe
-             SET leida = 1, fecha_lectura = COALESCE(fecha_lectura, NOW())
-             WHERE id_destinatario = :id AND leida = 0"
-        );
+        $sql = "UPDATE notificacion_informe
+                SET leida = 1, fecha_lectura = COALESCE(fecha_lectura, NOW())
+                WHERE id_destinatario = :id AND leida = 0";
+        if ($dias !== null && $dias > 0) {
+            $sql .= " AND fecha_creacion >= DATE_SUB(NOW(), INTERVAL " . (int) $dias . " DAY)";
+        }
+
+        $stmt = $this->conn->prepare($sql);
         $stmt->execute([':id' => $idUsuario]);
 
         return $stmt->rowCount();
@@ -371,6 +385,51 @@ class NotificacionModel
         }
 
         return array_values($destinatarios);
+    }
+
+    /**
+     * Gerentes generales y responsables de proyecto que deben conocer una
+     * marcación realizada sin geolocalización.
+     *
+     * @return array<int, int>
+     */
+    public function destinatariosMarcacionEmergencia(int $idProyecto, int $idOrigen = 0): array
+    {
+        if ($idProyecto <= 0) {
+            return [];
+        }
+
+        $destinatarios = $this->conn->query(
+            "SELECT u.id_usuario
+             FROM usuarios u
+             JOIN roles r ON r.id_rol = u.id_rol
+             WHERE u.estado = 'Activo' AND r.nombre_rol = 'Gerente_General'"
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        $stmt = $this->conn->prepare(
+            "SELECT DISTINCT u.id_usuario
+             FROM usuarios u
+             JOIN roles r ON r.id_rol = u.id_rol
+             JOIN asignaciones_proyecto ap ON ap.id_usuario = u.id_usuario
+             WHERE u.estado = 'Activo'
+               AND ap.id_proyecto = :proyecto
+               AND (
+                    r.nombre_rol = 'Jefe_Proyectos'
+                    OR (ap.es_responsable = 1 AND r.nombre_rol IN ('Residente_Obra', 'Supervisor_Campo'))
+               )"
+        );
+        $stmt->execute([':proyecto' => $idProyecto]);
+        $responsables = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $ids = [];
+        foreach (array_merge($destinatarios, $responsables) as $id) {
+            $id = (int) $id;
+            if ($id > 0 && $id !== $idOrigen) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return array_values($ids);
     }
 
     /**

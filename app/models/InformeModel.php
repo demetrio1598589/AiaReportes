@@ -15,16 +15,22 @@ class InformeModel
         $this->conn = $db ?: (new Database())->getConnection();
     }
 
-    public function obtenerInformePorFecha($usuario_id, $fecha)
+    public function obtenerInformePorFecha($usuario_id, $fecha, ?int $idProyecto = null)
     {
         $sql = "SELECT * FROM informes 
                 WHERE id_usuario = :id 
                 AND fecha_informe = :fecha 
                 AND tipo_informe = 'Diario'
-                LIMIT 1";
+                ";
+        $params = ['id' => $usuario_id, 'fecha' => $fecha];
+        if ($idProyecto !== null) {
+            $sql .= " AND id_proyecto = :proyecto";
+            $params['proyecto'] = $idProyecto;
+        }
+        $sql .= ' ORDER BY id_informe DESC LIMIT 1';
 
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute(['id' => $usuario_id, 'fecha' => $fecha]);
+        $stmt->execute($params);
 
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
@@ -207,16 +213,21 @@ class InformeModel
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function obtenerInformesSemana($usuario_id)
+    public function obtenerInformesSemana($usuario_id, ?int $idProyecto = null)
     {
         $sql = "SELECT id_informe, fecha_informe, estado_informe 
                 FROM informes 
                 WHERE id_usuario = :id 
                 AND (tipo_informe = 'Diario' OR tipo_informe IS NULL)
-                AND YEARWEEK(fecha_informe, 1) = YEARWEEK(CURDATE(), 1)
-                ORDER BY fecha_informe ASC";
+                AND YEARWEEK(fecha_informe, 1) = YEARWEEK(CURDATE(), 1)";
+        $params = ['id' => $usuario_id];
+        if ($idProyecto !== null) {
+            $sql .= ' AND id_proyecto = :proyecto';
+            $params['proyecto'] = $idProyecto;
+        }
+        $sql .= ' ORDER BY fecha_informe ASC';
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute(['id' => $usuario_id]);
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -240,12 +251,17 @@ class InformeModel
     /**
      * Devuelve el id de asistencia del usuario en la fecha indicada, o null.
      */
-    public function obtenerAsistenciaPorFecha($usuario_id, $fecha)
+    public function obtenerAsistenciaPorFecha($usuario_id, $fecha, ?int $idProyecto = null)
     {
-        $stmt = $this->conn->prepare(
-            "SELECT id_asistencia FROM asistencias WHERE id_usuario = ? AND fecha = ? LIMIT 1"
-        );
-        $stmt->execute([$usuario_id, $fecha]);
+        $sql = "SELECT id_asistencia FROM asistencias WHERE id_usuario = ? AND fecha = ?";
+        $params = [$usuario_id, $fecha];
+        if ($idProyecto !== null) {
+            $sql .= ' AND id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
+        $sql .= ' LIMIT 1';
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
         $id = $stmt->fetchColumn();
 
         return $id !== false ? (int) $id : null;
@@ -255,13 +271,18 @@ class InformeModel
      * Devuelve la asistencia del usuario en la fecha indicada con su proyecto,
      * o null si no existe.
      */
-    public function obtenerDatosAsistenciaPorFecha($usuario_id, $fecha)
+    public function obtenerDatosAsistenciaPorFecha($usuario_id, $fecha, ?int $idProyecto = null)
     {
-        $stmt = $this->conn->prepare(
-            "SELECT id_asistencia, id_proyecto FROM asistencias
-             WHERE id_usuario = ? AND fecha = ? LIMIT 1"
-        );
-        $stmt->execute([$usuario_id, $fecha]);
+        $sql = "SELECT id_asistencia, id_proyecto FROM asistencias
+                WHERE id_usuario = ? AND fecha = ?";
+        $params = [$usuario_id, $fecha];
+        if ($idProyecto !== null) {
+            $sql .= ' AND id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
+        $sql .= ' LIMIT 1';
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
         $fila = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $fila ?: null;
@@ -270,14 +291,18 @@ class InformeModel
     /**
      * Devuelve el id del informe diario del usuario en la fecha indicada, o null.
      */
-    public function obtenerInformeDiarioId($usuario_id, $fecha)
+    public function obtenerInformeDiarioId($usuario_id, $fecha, ?int $idProyecto = null)
     {
-        $stmt = $this->conn->prepare(
-            "SELECT id_informe FROM informes
-             WHERE id_usuario = ? AND fecha_informe = ? AND tipo_informe = 'Diario'
-             LIMIT 1"
-        );
-        $stmt->execute([$usuario_id, $fecha]);
+        $sql = "SELECT id_informe FROM informes
+                WHERE id_usuario = ? AND fecha_informe = ? AND tipo_informe = 'Diario'";
+        $params = [$usuario_id, $fecha];
+        if ($idProyecto !== null) {
+            $sql .= ' AND id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
+        $sql .= ' ORDER BY id_informe DESC LIMIT 1';
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
         $id = $stmt->fetchColumn();
 
         return $id !== false ? (int) $id : null;
@@ -390,17 +415,118 @@ class InformeModel
     }
     // --- ESTADOS Y VALIDACION DE INFORMES ---
 
-    public function obtenerInformesPorEstado($estados, $proyecto_id = null, $search = null, $limit = 20, $offset = 0, $tipo = null)
+    /**
+     * Resumen semanal por proyecto, incluyendo la prioridad de la cola de revisión.
+     *
+     * @param array<int, int|string> $proyectoIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function obtenerResumenSemanalesPorProyecto(array $proyectoIds, ?string $hoy = null): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', $proyectoIds),
+            static function (int $id): bool {
+                return $id > 0;
+            }
+        )));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $marcadores = [];
+        $params = [];
+        foreach ($ids as $indice => $idProyecto) {
+            $marcador = ':proyecto_' . $indice;
+            $marcadores[] = $marcador;
+            $params[$marcador] = $idProyecto;
+        }
+
+        $hoy = $hoy ?: date('Y-m-d');
+        $fechaEnvio = 'DATE(COALESCE(envios.fecha_envio, i.fecha_envio, i.fecha_informe))';
+        $pendienteRevision = "i.estado_informe IN ('Enviado', 'En Revision')";
+        $sql = "SELECT i.id_proyecto,
+                       COUNT(*) AS total,
+                       SUM(i.estado_informe = 'Borrador') AS borradores,
+                       SUM(i.estado_informe IN ('Enviado', 'En Revision')) AS en_revision,
+                       SUM(i.estado_informe = 'Observado') AS observados,
+                       SUM(i.estado_informe = 'En Correccion') AS en_correccion,
+                       SUM(i.estado_informe = 'Aprobado') AS aprobados,
+                       SUM(i.estado_informe = 'Archivado') AS archivados,
+                       SUM(CASE WHEN {$pendienteRevision}
+                                  AND (YEARWEEK(:hoy_muy_semana, 3) > YEARWEEK({$fechaEnvio}, 3)
+                                       OR DATEDIFF(:hoy_muy_dias, {$fechaEnvio}) >= 7)
+                                THEN 1 ELSE 0 END) AS muy_urgentes,
+                       SUM(CASE WHEN {$pendienteRevision}
+                                  AND YEARWEEK(:hoy_medio_semana, 3) <= YEARWEEK({$fechaEnvio}, 3)
+                                  AND DATEDIFF(:hoy_medio_dias, {$fechaEnvio}) >= 4
+                                THEN 1 ELSE 0 END) AS urgencia_media,
+                       SUM(CASE WHEN {$pendienteRevision}
+                                  AND YEARWEEK(:hoy_normal_semana, 3) <= YEARWEEK({$fechaEnvio}, 3)
+                                  AND DATEDIFF(:hoy_normal_dias, {$fechaEnvio}) < 4
+                                THEN 1 ELSE 0 END) AS normales,
+                       MIN(CASE WHEN {$pendienteRevision} THEN {$fechaEnvio} ELSE NULL END) AS fecha_pendiente_mas_antigua
+                FROM informes i
+                LEFT JOIN (
+                    SELECT id_informe, MAX(fecha_cambio) AS fecha_envio
+                    FROM informe_historial_estados
+                    WHERE estado_nuevo = 'Enviado'
+                    GROUP BY id_informe
+                ) envios ON envios.id_informe = i.id_informe
+                WHERE i.tipo_informe = 'Semanal'
+                  AND i.id_proyecto IN (" . implode(', ', $marcadores) . ")
+                GROUP BY i.id_proyecto
+                ORDER BY i.id_proyecto";
+
+        foreach (['hoy_muy_semana', 'hoy_muy_dias', 'hoy_medio_semana', 'hoy_medio_dias', 'hoy_normal_semana', 'hoy_normal_dias'] as $parametroFecha) {
+            $params[':' . $parametroFecha] = $hoy;
+        }
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        $resumenes = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $resumen) {
+            $resumenes[(int) $resumen['id_proyecto']] = $resumen;
+        }
+
+        return $resumenes;
+    }
+
+    public function obtenerInformesPorEstado($estados, $proyecto_id = null, $search = null, $limit = 20, $offset = 0, $tipo = null, $usuario_id = null)
     {
         $in = is_array($estados) ? implode("','", $estados) : $estados;
-        $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto
+        $sql = "SELECT i.*, u.nombres, u.apellidos, u.dni, p.nombre_proyecto,
+                       COALESCE(envios.fecha_envio, i.fecha_envio, i.fecha_informe) AS fecha_envio_revision
                 FROM informes i
                 JOIN usuarios u ON i.id_usuario = u.id_usuario
                 JOIN proyectos p ON i.id_proyecto = p.id_proyecto
+                LEFT JOIN (
+                    SELECT id_informe, MAX(fecha_cambio) AS fecha_envio
+                    FROM informe_historial_estados
+                    WHERE estado_nuevo = 'Enviado'
+                    GROUP BY id_informe
+                ) envios ON envios.id_informe = i.id_informe
                 WHERE i.estado_informe IN ('$in')";
 
         $params = [];
-        if ($proyecto_id) {
+        if (is_array($proyecto_id)) {
+            $proyectoIds = array_values(array_unique(array_filter(
+                array_map('intval', $proyecto_id),
+                static function (int $id): bool {
+                    return $id > 0;
+                }
+            )));
+            if (empty($proyectoIds)) {
+                return [];
+            }
+
+            $marcadores = [];
+            foreach ($proyectoIds as $indice => $idProyecto) {
+                $marcador = ':proyecto_id_' . $indice;
+                $marcadores[] = $marcador;
+                $params[$marcador] = $idProyecto;
+            }
+            $sql .= ' AND i.id_proyecto IN (' . implode(', ', $marcadores) . ')';
+        } elseif ($proyecto_id) {
             $sql .= " AND i.id_proyecto = :proyecto_id";
             $params['proyecto_id'] = $proyecto_id;
         }
@@ -410,19 +536,37 @@ class InformeModel
             $params['search'] = "%$search%";
         }
 
+        if ($usuario_id) {
+            $sql .= " AND i.id_usuario = :id_usuario";
+            $params['id_usuario'] = (int) $usuario_id;
+        }
+
         if ($tipo === 'Diario' || $tipo === 'Semanal') {
             $sql .= " AND i.tipo_informe = :tipo";
             $params['tipo'] = $tipo;
         }
 
-        $sql .= " ORDER BY i.fecha_informe DESC LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
+        if ($tipo === 'Semanal') {
+            $sql .= " ORDER BY
+                        CASE
+                            WHEN YEARWEEK(CURDATE(), 3) > YEARWEEK(DATE(fecha_envio_revision), 3)
+                                 OR DATEDIFF(CURDATE(), DATE(fecha_envio_revision)) >= 7 THEN 0
+                            WHEN DATEDIFF(CURDATE(), DATE(fecha_envio_revision)) >= 4 THEN 1
+                            ELSE 2
+                        END ASC,
+                        fecha_envio_revision ASC,
+                        i.fecha_informe DESC";
+        } else {
+            $sql .= " ORDER BY i.fecha_informe DESC";
+        }
+        $sql .= " LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
 
         $stmt = $this->conn->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function contarInformesPorEstado($estados, $proyecto_id = null, $search = null, $tipo = null)
+    public function contarInformesPorEstado($estados, $proyecto_id = null, $search = null, $tipo = null, $usuario_id = null)
     {
         $in = is_array($estados) ? implode("','", $estados) : $estados;
         $sql = "SELECT COUNT(*)
@@ -431,7 +575,25 @@ class InformeModel
                 WHERE i.estado_informe IN ('$in')";
 
         $params = [];
-        if ($proyecto_id) {
+        if (is_array($proyecto_id)) {
+            $proyectoIds = array_values(array_unique(array_filter(
+                array_map('intval', $proyecto_id),
+                static function (int $id): bool {
+                    return $id > 0;
+                }
+            )));
+            if (empty($proyectoIds)) {
+                return 0;
+            }
+
+            $marcadores = [];
+            foreach ($proyectoIds as $indice => $idProyecto) {
+                $marcador = ':proyecto_id_' . $indice;
+                $marcadores[] = $marcador;
+                $params[$marcador] = $idProyecto;
+            }
+            $sql .= ' AND i.id_proyecto IN (' . implode(', ', $marcadores) . ')';
+        } elseif ($proyecto_id) {
             $sql .= " AND i.id_proyecto = :proyecto_id";
             $params['proyecto_id'] = $proyecto_id;
         }
@@ -439,6 +601,11 @@ class InformeModel
         if ($search) {
             $sql .= " AND (u.nombres LIKE :search OR u.apellidos LIKE :search OR u.dni LIKE :search)";
             $params['search'] = "%$search%";
+        }
+
+        if ($usuario_id) {
+            $sql .= " AND i.id_usuario = :id_usuario";
+            $params['id_usuario'] = (int) $usuario_id;
         }
 
         if ($tipo === 'Diario' || $tipo === 'Semanal') {
@@ -661,9 +828,32 @@ class InformeModel
                         OR i.origen_informe = 'Sin Asistencia'
                         OR ji.id_justificacion IS NOT NULL)";
 
-        if ($proyectoId) {
+        if (is_array($proyectoId)) {
+            $proyectoIds = array_values(array_unique(array_filter(
+                array_map('intval', $proyectoId),
+                static function (int $id): bool {
+                    return $id > 0;
+                }
+            )));
+            if (empty($proyectoIds)) {
+                return $sql . ' AND 1 = 0';
+            }
+
+            $marcadores = [];
+            foreach ($proyectoIds as $indice => $idProyecto) {
+                $marcador = ':id_proyecto_' . $indice;
+                $marcadores[] = $marcador;
+                $params[$marcador] = $idProyecto;
+            }
+            $sql .= ' AND i.id_proyecto IN (' . implode(', ', $marcadores) . ')';
+        } elseif ($proyectoId) {
             $sql .= " AND i.id_proyecto = :id_proyecto";
             $params['id_proyecto'] = (int) $proyectoId;
+        }
+
+        if (!empty($filtros['id_usuario'])) {
+            $sql .= " AND i.id_usuario = :id_usuario";
+            $params['id_usuario'] = (int) $filtros['id_usuario'];
         }
 
         if (!empty($filtros['tipo_informe'])) {
@@ -685,39 +875,72 @@ class InformeModel
     }
 
     /**
+     * Usuarios con informes registrados en un proyecto.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function obtenerUsuariosPorProyecto(int $idProyecto): array
+    {
+        if ($idProyecto <= 0) {
+            return [];
+        }
+
+        $sql = "SELECT DISTINCT u.id_usuario, u.nombres, u.apellidos, u.dni
+                FROM informes i
+                JOIN usuarios u ON u.id_usuario = i.id_usuario
+                WHERE i.id_proyecto = :id_proyecto
+                ORDER BY u.apellidos, u.nombres, u.id_usuario";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute(['id_proyecto' => $idProyecto]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Datos del calendario mensual de un usuario: informes diarios,
      * semanales y asistencias del rango consultado.
      *
      * @return array{diarios:array<int,array<string,mixed>>,semanales:array<int,array<string,mixed>>,asistencias:array<int,string>}
      */
-    public function obtenerDatosCalendario($usuario_id, $desde, $hasta): array
+    public function obtenerDatosCalendario($usuario_id, $desde, $hasta, ?int $idProyecto = null): array
     {
         $sqlDiarios = "SELECT id_informe, fecha_informe, estado_informe, titulo_informe,
                               origen_informe, observaciones_abiertas
                        FROM informes
                        WHERE id_usuario = :id AND tipo_informe = 'Diario'
-                         AND fecha_informe BETWEEN :desde AND :hasta
-                       ORDER BY fecha_informe";
+                         AND fecha_informe BETWEEN :desde AND :hasta";
+        $paramsCalendario = ['id' => $usuario_id, 'desde' => $desde, 'hasta' => $hasta];
+        if ($idProyecto !== null) {
+            $sqlDiarios .= ' AND id_proyecto = :proyecto';
+            $paramsCalendario['proyecto'] = $idProyecto;
+        }
+        $sqlDiarios .= ' ORDER BY fecha_informe';
         $stmt = $this->conn->prepare($sqlDiarios);
-        $stmt->execute(['id' => $usuario_id, 'desde' => $desde, 'hasta' => $hasta]);
+        $stmt->execute($paramsCalendario);
         $diarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $sqlSemanales = "SELECT id_informe, fecha_informe, estado_informe, titulo_informe,
                                 observaciones_abiertas
                          FROM informes
                          WHERE id_usuario = :id AND tipo_informe = 'Semanal'
-                           AND fecha_informe BETWEEN :desde AND :hasta
-                         ORDER BY fecha_informe";
+                           AND fecha_informe BETWEEN :desde AND :hasta";
+        if ($idProyecto !== null) {
+            $sqlSemanales .= ' AND id_proyecto = :proyecto';
+        }
+        $sqlSemanales .= ' ORDER BY fecha_informe';
         $stmt = $this->conn->prepare($sqlSemanales);
-        $stmt->execute(['id' => $usuario_id, 'desde' => $desde, 'hasta' => $hasta]);
+        $stmt->execute($paramsCalendario);
         $semanales = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $sqlAsistencias = "SELECT fecha
                            FROM asistencias
-                           WHERE id_usuario = :id AND fecha BETWEEN :desde AND :hasta
-                           ORDER BY fecha";
+                           WHERE id_usuario = :id AND fecha BETWEEN :desde AND :hasta";
+        if ($idProyecto !== null) {
+            $sqlAsistencias .= ' AND id_proyecto = :proyecto';
+        }
+        $sqlAsistencias .= ' ORDER BY fecha';
         $stmt = $this->conn->prepare($sqlAsistencias);
-        $stmt->execute(['id' => $usuario_id, 'desde' => $desde, 'hasta' => $hasta]);
+        $stmt->execute($paramsCalendario);
         $asistencias = array_map(static function ($fila) {
             return (string) $fila['fecha'];
         }, $stmt->fetchAll(PDO::FETCH_ASSOC));
@@ -756,7 +979,25 @@ class InformeModel
             $params['tipo_informe'] = $filtros['tipo_informe'];
         }
 
-        if (!empty($filtros['id_proyecto'])) {
+        if (is_array($filtros['id_proyecto'] ?? null)) {
+            $idsProyecto = array_values(array_unique(array_filter(
+                array_map('intval', $filtros['id_proyecto']),
+                static function (int $id): bool {
+                    return $id > 0;
+                }
+            )));
+            if (empty($idsProyecto)) {
+                $sql .= ' AND 1 = 0';
+            } else {
+                $placeholders = [];
+                foreach ($idsProyecto as $indice => $idProyecto) {
+                    $marcador = ':id_proyecto_' . $indice;
+                    $placeholders[] = $marcador;
+                    $params[$marcador] = $idProyecto;
+                }
+                $sql .= ' AND i.id_proyecto IN (' . implode(', ', $placeholders) . ')';
+            }
+        } elseif (!empty($filtros['id_proyecto'])) {
             $sql .= " AND i.id_proyecto = :id_proyecto";
             $params['id_proyecto'] = $filtros['id_proyecto'];
         }
@@ -807,7 +1048,25 @@ class InformeModel
             $params['tipo_informe'] = $filtros['tipo_informe'];
         }
 
-        if (!empty($filtros['id_proyecto'])) {
+        if (is_array($filtros['id_proyecto'] ?? null)) {
+            $idsProyecto = array_values(array_unique(array_filter(
+                array_map('intval', $filtros['id_proyecto']),
+                static function (int $id): bool {
+                    return $id > 0;
+                }
+            )));
+            if (empty($idsProyecto)) {
+                $sql .= ' AND 1 = 0';
+            } else {
+                $placeholders = [];
+                foreach ($idsProyecto as $indice => $idProyecto) {
+                    $marcador = ':id_proyecto_' . $indice;
+                    $placeholders[] = $marcador;
+                    $params[$marcador] = $idProyecto;
+                }
+                $sql .= ' AND i.id_proyecto IN (' . implode(', ', $placeholders) . ')';
+            }
+        } elseif (!empty($filtros['id_proyecto'])) {
             $sql .= " AND i.id_proyecto = :id_proyecto";
             $params['id_proyecto'] = $filtros['id_proyecto'];
         }
@@ -832,14 +1091,21 @@ class InformeModel
         return (int) $stmt->fetchColumn();
     }
 
-    public function obtenerSemanalPorRango($usuario_id, $lunes, $domingo)
+    public function obtenerSemanalPorRango($usuario_id, $lunes, $domingo, ?int $idProyecto = null)
     {
         $sql = "SELECT i.*, p.nombre_proyecto FROM informes i
                 LEFT JOIN proyectos p ON i.id_proyecto = p.id_proyecto
-                WHERE i.id_usuario = ? AND i.tipo_informe = 'Semanal' 
-                AND i.fecha_informe BETWEEN ? AND ? LIMIT 1";
+                WHERE i.id_usuario = ? AND i.tipo_informe = 'Semanal'
+                  AND (i.semana_inicio = ?
+                       OR (i.semana_inicio IS NULL AND i.fecha_informe BETWEEN ? AND ?))";
+        $params = [$usuario_id, $lunes, $lunes, $domingo];
+        if ($idProyecto !== null) {
+            $sql .= ' AND i.id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
+        $sql .= ' ORDER BY i.id_informe DESC LIMIT 1';
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([$usuario_id, $lunes, $domingo]);
+        $stmt->execute($params);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
@@ -960,7 +1226,7 @@ class InformeModel
         }
     }
 
-    public function obtenerActividadesSemanales($usuario_id, $lunes, $domingo)
+    public function obtenerActividadesSemanales($usuario_id, $lunes, $domingo, ?int $idProyecto = null)
     {
         $sql = "SELECT id.id_detalle, i.fecha_informe, i.titulo_informe, id.titulo_actividad, id.descripcion_actividad,
                 id.descripcion_es_html,
@@ -968,10 +1234,15 @@ class InformeModel
                 FROM informes i
                 JOIN informe_detalles id ON i.id_informe = id.id_informe
                 WHERE i.id_usuario = ? AND i.tipo_informe = 'Diario'
-                AND i.fecha_informe BETWEEN ? AND ?
-                ORDER BY i.fecha_informe ASC";
+                AND i.fecha_informe BETWEEN ? AND ?";
+        $params = [$usuario_id, $lunes, $domingo];
+        if ($idProyecto !== null) {
+            $sql .= ' AND i.id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
+        $sql .= ' ORDER BY i.fecha_informe ASC';
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([$usuario_id, $lunes, $domingo]);
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -979,28 +1250,38 @@ class InformeModel
      * Informes diarios de la semana (documento unificado).
      * Incluye el HTML del editor para mostrarlo en el informe semanal.
      */
-    public function obtenerInformesDiariosSemana($usuario_id, $lunes, $domingo)
+    public function obtenerInformesDiariosSemana($usuario_id, $lunes, $domingo, ?int $idProyecto = null)
     {
         $sql = "SELECT id_informe, fecha_informe, estado_informe, titulo_informe, contenido_html
                 FROM informes
                 WHERE id_usuario = ? AND tipo_informe = 'Diario'
-                AND fecha_informe BETWEEN ? AND ?
-                ORDER BY fecha_informe ASC";
+                AND fecha_informe BETWEEN ? AND ?";
+        $params = [$usuario_id, $lunes, $domingo];
+        if ($idProyecto !== null) {
+            $sql .= ' AND id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
+        $sql .= ' ORDER BY fecha_informe ASC';
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([$usuario_id, $lunes, $domingo]);
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**
      * Cantidad de informes diarios registrados en una semana.
      */
-    public function contarInformesDiariosSemana($usuario_id, $lunes, $domingo)
+    public function contarInformesDiariosSemana($usuario_id, $lunes, $domingo, ?int $idProyecto = null)
     {
         $sql = "SELECT COUNT(*) FROM informes
                 WHERE id_usuario = ? AND tipo_informe = 'Diario'
                 AND fecha_informe BETWEEN ? AND ?";
+        $params = [$usuario_id, $lunes, $domingo];
+        if ($idProyecto !== null) {
+            $sql .= ' AND id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([$usuario_id, $lunes, $domingo]);
+        $stmt->execute($params);
         return (int) $stmt->fetchColumn();
     }
 
@@ -1008,11 +1289,16 @@ class InformeModel
      * Fecha del primer informe (diario o semanal) del usuario.
      * Sirve para mostrar las semanas solo desde el inicio de su actividad.
      */
-    public function obtenerPrimeraActividad($usuario_id)
+    public function obtenerPrimeraActividad($usuario_id, ?int $idProyecto = null)
     {
         $sql = "SELECT MIN(fecha_informe) FROM informes WHERE id_usuario = ?";
+        $params = [$usuario_id];
+        if ($idProyecto !== null) {
+            $sql .= ' AND id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([$usuario_id]);
+        $stmt->execute($params);
         $fecha = $stmt->fetchColumn();
         return $fecha ?: null;
     }
@@ -1021,15 +1307,20 @@ class InformeModel
      * Lunes de las semanas que tienen actividad (informe semanal o algún diario).
      * Se devuelven de la más reciente a la más antigua.
      */
-    public function obtenerSemanasConActividad($usuario_id, $desde, $hasta)
+    public function obtenerSemanasConActividad($usuario_id, $desde, $hasta, ?int $idProyecto = null)
     {
         $sql = "SELECT DISTINCT DATE_SUB(fecha_informe, INTERVAL WEEKDAY(fecha_informe) DAY) AS semana
                 FROM informes
                 WHERE id_usuario = ? AND tipo_informe IN ('Diario', 'Semanal')
-                AND fecha_informe BETWEEN ? AND ?
-                ORDER BY semana DESC";
+                AND fecha_informe BETWEEN ? AND ?";
+        $params = [$usuario_id, $desde, $hasta];
+        if ($idProyecto !== null) {
+            $sql .= ' AND id_proyecto = ?';
+            $params[] = $idProyecto;
+        }
+        $sql .= ' ORDER BY semana DESC';
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([$usuario_id, $desde, $hasta]);
+        $stmt->execute($params);
         return array_map(static function ($fila) {
             return (string) $fila['semana'];
         }, $stmt->fetchAll(PDO::FETCH_ASSOC));

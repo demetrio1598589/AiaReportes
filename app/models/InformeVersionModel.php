@@ -11,9 +11,9 @@ use RuntimeException;
 /**
  * Construye y persiste snapshots de informes (P4).
  *
- * El snapshot reúne la cabecera, los textos, los objetivos y las actividades
- * con sus fotos. La versión inicial de los informes existentes se genera con
- * el script migrations/backfill_versiones_iniciales.php.
+ * El snapshot reúne la cabecera, los textos, los objetivos, las actividades,
+ * sus fotos y observaciones; los semanales también incluyen sus informes diarios.
+ * La versión inicial de los informes existentes se genera con el backfill.
  */
 class InformeVersionModel
 {
@@ -28,7 +28,7 @@ class InformeVersionModel
     /**
      * Devuelve la estructura que se almacena en informe_versiones.contenido_json.
      */
-    public function construirContenido(int $idInforme): array
+    public function construirContenido(int $idInforme, array $observacionesAdicionales = []): array
     {
         $sql = "SELECT i.*, p.nombre_proyecto, a.nombre_area
                 FROM informes i
@@ -92,7 +92,7 @@ class InformeVersionModel
             ];
         }
 
-        return [
+        $contenido = [
             'meta' => [
                 'id_informe' => (int) $informe['id_informe'],
                 'tipo_informe' => $informe['tipo_informe'] ?? null,
@@ -104,6 +104,7 @@ class InformeVersionModel
                 'nombre_area' => $informe['nombre_area'] ?? null,
                 'estado_informe' => $informe['estado_informe'] ?? null,
                 'origen_informe' => $informe['origen_informe'] ?? 'Normal',
+                'version_actual' => (int) ($informe['version_actual'] ?? 0),
             ],
             'titulo' => $informe['titulo_informe'] !== null ? (string) $informe['titulo_informe'] : null,
             'contenido_html' => $informe['contenido_html'] !== null ? (string) $informe['contenido_html'] : null,
@@ -125,6 +126,69 @@ class InformeVersionModel
             ],
             'actividades' => $actividades,
         ];
+
+        $contenido['revision'] = [
+            'observaciones' => array_merge(
+                $this->obtenerObservacionesSnapshot($idInforme),
+                $observacionesAdicionales
+            ),
+        ];
+
+        if (($informe['tipo_informe'] ?? '') === 'Semanal') {
+            $domingo = (string) $informe['fecha_informe'];
+            $lunes = date('Y-m-d', strtotime('monday this week', strtotime($domingo)));
+            $stmtDiarios = $this->conn->prepare(
+                "SELECT id_informe
+                 FROM informes
+                 WHERE id_usuario = :id_usuario
+                   AND tipo_informe = 'Diario'
+                   AND id_proyecto = :id_proyecto
+                   AND fecha_informe BETWEEN :lunes AND :domingo
+                 ORDER BY fecha_informe ASC, id_informe ASC"
+            );
+            $stmtDiarios->execute([
+                ':id_usuario' => (int) $informe['id_usuario'],
+                ':id_proyecto' => (int) $informe['id_proyecto'],
+                ':lunes' => $lunes,
+                ':domingo' => $domingo,
+            ]);
+
+            $contenido['informes_diarios'] = [];
+            foreach ($stmtDiarios->fetchAll(PDO::FETCH_COLUMN) as $idDiario) {
+                $contenido['informes_diarios'][] = $this->construirContenido((int) $idDiario);
+            }
+        }
+
+        return $contenido;
+    }
+
+    /**
+     * Incluye el historial de observaciones para que cada snapshot sea autocontenido.
+     */
+    private function obtenerObservacionesSnapshot(int $idInforme): array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT o.id_observacion, o.id_version, v.numero_version, o.seccion,
+                    o.id_detalle, o.observacion, o.prioridad, o.estado_observacion,
+                    o.id_observacion_origen, o.id_version_subsanacion,
+                    o.comentario_subsanacion,
+                    o.fecha_registro, o.fecha_subsanacion,
+                    oo.id_informe AS id_informe_origen,
+                    ov.numero_version AS numero_version_origen,
+                    sv.numero_version AS numero_version_subsanacion,
+                    CONCAT_WS(' ', u.nombres, u.apellidos) AS revisor
+             FROM informe_observaciones o
+             JOIN informe_versiones v ON v.id_version = o.id_version
+             LEFT JOIN informe_observaciones oo ON oo.id_observacion = o.id_observacion_origen
+             LEFT JOIN informe_versiones ov ON ov.id_version = oo.id_version
+             LEFT JOIN informe_versiones sv ON sv.id_version = o.id_version_subsanacion
+             JOIN usuarios u ON u.id_usuario = o.id_revisor
+             WHERE o.id_informe = :id_informe
+             ORDER BY o.fecha_registro ASC, o.id_observacion ASC"
+        );
+        $stmt->execute([':id_informe' => $idInforme]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**
@@ -367,6 +431,46 @@ class InformeVersionModel
                     'seccion' => 'Actividad ' . ($indice + 1) . ($titulo !== '' ? ': ' . $titulo : ''),
                     'valor' => trim($descripcion . ($fotos > 0 ? ' [' . $fotos . ' foto(s)]' : '')),
                 ];
+            }
+        }
+
+        $observaciones = $contenido['revision']['observaciones'] ?? [];
+        if (is_array($observaciones)) {
+            foreach (array_values($observaciones) as $indice => $observacion) {
+                $detalleObservacion = 'Sección: ' . $texto($observacion['seccion'] ?? 'General')
+                    . ' · Prioridad: ' . $texto($observacion['prioridad'] ?? 'Media')
+                    . ' · Estado: ' . $texto($observacion['estado_observacion'] ?? 'Pendiente')
+                    . ' · ' . $texto($observacion['observacion'] ?? '');
+                if (!empty($observacion['id_informe_origen'])) {
+                    $detalleObservacion .= ' · Informe semanal #' . (int) $observacion['id_informe_origen'];
+                }
+                if (!empty($observacion['numero_version_subsanacion'])) {
+                    $detalleObservacion .= ' · Subsanada en v' .
+                        (int) $observacion['numero_version_subsanacion'];
+                }
+                $secciones[] = [
+                    'seccion' => 'Observación ' . ($indice + 1),
+                    'valor' => trim($detalleObservacion),
+                ];
+            }
+        }
+
+        $informesDiarios = $contenido['informes_diarios'] ?? [];
+        if (is_array($informesDiarios)) {
+            foreach ($informesDiarios as $informeDiario) {
+                if (!is_array($informeDiario)) {
+                    continue;
+                }
+                $metaDiario = $informeDiario['meta'] ?? [];
+                $idDiario = (int) ($metaDiario['id_informe'] ?? 0);
+                $fechaDiario = $texto($metaDiario['fecha_informe'] ?? '');
+                $prefijo = 'Diario ' . $fechaDiario . ' (#' . $idDiario . ') · ';
+                foreach ($this->seccionesComparables($informeDiario) as $seccionDiaria) {
+                    $secciones[] = [
+                        'seccion' => $prefijo . $seccionDiaria['seccion'],
+                        'valor' => $seccionDiaria['valor'],
+                    ];
+                }
             }
         }
 

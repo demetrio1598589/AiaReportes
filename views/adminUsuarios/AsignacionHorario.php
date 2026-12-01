@@ -313,6 +313,7 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>

@@ -28,9 +28,10 @@ $notificaciones = $modelo->listarPorUsuario($idUsuario, $limit, $offset, null);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mis notificaciones - AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css?v=20261117b">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/footer.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/menu.js"></script>
@@ -43,10 +44,14 @@ $notificaciones = $modelo->listarPorUsuario($idUsuario, $limit, $offset, null);
         <?php require __DIR__ . '/../layout/menu.php'; ?>
 
         <main class="content">
-            <div class="title">
-                <h2>Mis notificaciones</h2>
-                <p>Historial completo de las notificaciones que has recibido.</p>
-            </div>
+            <div class="panel-page">
+                <header class="panel-head">
+                    <div>
+                        <p class="panel-eyebrow">Notificaciones</p>
+                        <h1 class="panel-title">Mis notificaciones</h1>
+                        <p class="panel-subtitle">Historial completo de las notificaciones que has recibido.</p>
+                    </div>
+                </header>
 
             <div class="notif-toolbar">
                 <a class="notif-back" href="<?= BASE_PATH ?>index.php?uri=notificaciones/gestionNotificaciones">← Volver</a>
@@ -80,6 +85,7 @@ $notificaciones = $modelo->listarPorUsuario($idUsuario, $limit, $offset, null);
                     <?php endif; ?>
                 </nav>
             <?php endif; ?>
+            </div>
         </main>
     </div>
 

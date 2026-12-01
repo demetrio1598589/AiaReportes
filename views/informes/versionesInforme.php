@@ -4,6 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
+require_once __DIR__ . '/../../app/helpers/navigation.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Models\InformeVersionModel;
@@ -19,6 +20,15 @@ $esRevisor = in_array($rolActual, $rolesRevisor, true);
 $idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
 
 $idInforme = (int) ($_GET['id_informe'] ?? 0);
+$rutaRetornoVersiones = app_navigation_return_route(
+    'informes',
+    $esRevisor ? 'informes/validarInforme' : 'informes/misInformes'
+);
+$parametrosRetorno = ['uri' => $rutaRetornoVersiones];
+if (in_array($rutaRetornoVersiones, ['informes/validarInforme', 'informes/verInformeDiario'], true)) {
+    $parametrosRetorno['id'] = $idInforme;
+}
+$urlRetorno = BASE_PATH . 'index.php?' . http_build_query($parametrosRetorno);
 $idVersionSeleccionada = (int) ($_GET['id_version'] ?? 0);
 $idComparar = (int) ($_GET['comparar'] ?? 0);
 $idVersionA = (int) ($_GET['version_a'] ?? 0);
@@ -48,6 +58,21 @@ if ($idInforme <= 0) {
         $error = 'El informe no existe.';
     } elseif (!$esRevisor && (int) $informe['id_usuario'] !== $idUsuario) {
         $error = 'No tiene permisos para consultar las versiones de este informe.';
+    } elseif ($esRevisor && $rolActual === 'jefe_proyectos') {
+        $stmtProyecto = $db->prepare(
+            'SELECT 1
+             FROM asignaciones_proyecto
+             WHERE id_usuario = :id_usuario
+               AND id_proyecto = :id_proyecto
+             LIMIT 1'
+        );
+        $stmtProyecto->execute([
+            ':id_usuario' => $idUsuario,
+            ':id_proyecto' => (int) $informe['id_proyecto'],
+        ]);
+        if (!$stmtProyecto->fetchColumn()) {
+            $error = 'Solo puede consultar versiones de proyectos que tiene asignados.';
+        }
     } elseif ($esRevisor && $rolActual === 'residente_obra') {
         $proyectoUsuario = (int) ((new AsistenciaModel())->obtenerProyectoActual($idUsuario) ?? 0);
         if ($proyectoUsuario <= 0 || (int) $informe['id_proyecto'] !== $proyectoUsuario) {
@@ -183,12 +208,14 @@ $marcarDiferencia = static function (string $antes, string $despues, bool $esAnt
 <head>
     <meta charset="UTF-8">
     <title>Versiones del Informe</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261129a">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130b">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -197,9 +224,8 @@ $marcarDiferencia = static function (string $antes, string $despues, bool $esAnt
         <?php require __DIR__ . '/../layout/menu.php'; ?>
 
         <main class="content">
-            <a class="back-link"
-                href="<?= BASE_PATH ?>index.php?uri=<?= $esRevisor ? 'informes/validarInforme&id=' . $idInforme : 'informes/misInformes' ?>">
-                ← Volver
+            <a class="back-link" href="<?= htmlspecialchars($urlRetorno, ENT_QUOTES, 'UTF-8') ?>">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver
             </a>
 
             <h2>Historial de versiones
@@ -232,7 +258,12 @@ $marcarDiferencia = static function (string $antes, string $despues, bool $esAnt
                         <?php foreach ($versiones as $item): ?>
                             <?php
                             $activa = (int) $item['id_version'] === (int) $version['id_version'];
-                            $url = BASE_PATH . 'index.php?uri=informes/versionesInforme&id_informe=' . $idInforme . '&id_version=' . (int) $item['id_version'];
+                            $url = BASE_PATH . 'index.php?' . http_build_query([
+                                'uri' => 'informes/versionesInforme',
+                                'id_informe' => $idInforme,
+                                'id_version' => (int) $item['id_version'],
+                                'return_to' => $rutaRetornoVersiones,
+                            ]);
                             ?>
                             <a href="<?= $url ?>" class="version-selector <?= $activa ? 'activa' : '' ?>">
                                 <span class="version-selector-numero">v<?= (int) $item['numero_version'] ?></span>
@@ -271,13 +302,25 @@ $marcarDiferencia = static function (string $antes, string $despues, bool $esAnt
                             ?>
                             <?php if ($anterior): ?>
                                 <a class="btn-pill btn-version"
-                                    href="<?= BASE_PATH ?>index.php?uri=informes/versionesInforme&id_informe=<?= $idInforme ?>&id_version=<?= (int) $version['id_version'] ?>&comparar=<?= (int) $anterior['id_version'] ?>">
+                                    href="<?= BASE_PATH ?>index.php?<?= htmlspecialchars(http_build_query([
+                                        'uri' => 'informes/versionesInforme',
+                                        'id_informe' => $idInforme,
+                                        'id_version' => (int) $version['id_version'],
+                                        'comparar' => (int) $anterior['id_version'],
+                                        'return_to' => $rutaRetornoVersiones,
+                                    ]), ENT_QUOTES, 'UTF-8') ?>">
                                     ⇄ Comparar con v<?= (int) $anterior['numero_version'] ?>
                                 </a>
                             <?php endif; ?>
                             <?php if ($comparacion): ?>
                                 <a class="btn-pill btn-draft"
-                                    href="<?= BASE_PATH ?>index.php?uri=informes/versionesInforme&id_informe=<?= $idInforme ?>&id_version=<?= (int) $version['id_version'] ?>&sin_comparar=1">
+                                    href="<?= BASE_PATH ?>index.php?<?= htmlspecialchars(http_build_query([
+                                        'uri' => 'informes/versionesInforme',
+                                        'id_informe' => $idInforme,
+                                        'id_version' => (int) $version['id_version'],
+                                        'sin_comparar' => 1,
+                                        'return_to' => $rutaRetornoVersiones,
+                                    ]), ENT_QUOTES, 'UTF-8') ?>">
                                     Cerrar comparador
                                 </a>
                             <?php endif; ?>
@@ -288,6 +331,7 @@ $marcarDiferencia = static function (string $antes, string $despues, bool $esAnt
                             <input type="hidden" name="uri" value="informes/versionesInforme">
                             <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
                             <input type="hidden" name="id_version" value="<?= (int) $version['id_version'] ?>">
+                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetornoVersiones, ENT_QUOTES, 'UTF-8') ?>">
                             <label>
                                 Versión anterior
                                 <select name="version_a" required>

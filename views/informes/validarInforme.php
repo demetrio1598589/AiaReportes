@@ -4,6 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
+require_once __DIR__ . '/../../app/helpers/navigation.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
@@ -14,21 +15,40 @@ use App\Utils\FechaHelper;
 AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Residente_Obra', 'Administrador_Oficina']);
 
 $controller = new InformeController();
+$informeModel = new InformeModel();
 $id_viendo = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $informe = null;
 $detalles = [];
 $actividadesSemana = [];
 $textosSemanal = null;
 $versiones = [];
+$archivoInforme = null;
 $datosRevision = $controller->obtenerDatosRevision(null);
 $obsResumen = $datosRevision['resumen'];
 $historialEstados = [];
 $idUsuarioActual = (int) ($_SESSION['user']['id_usuario'] ?? 0);
 
 $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
-$esResidenteObra = $rolActual === 'residente_obra';
-$proyectoResidente = $esResidenteObra ? (int) ($controller->proyectoActualDelUsuario($idUsuarioActual) ?? 0) : 0;
+$alcanceGlobal = in_array($rolActual, ['admin', 'gerente_general'], true);
+$proyectoSolicitado = max(0, (int) ($_GET['proyecto'] ?? 0));
+$usuarioSolicitado = max(0, (int) ($_GET['usuario'] ?? 0));
+$proyectosFiltro = $alcanceGlobal
+    ? (new \App\Models\ProyectoModel())->getAll()
+    : (new \App\Models\ProyectoModel())->getByUsuario($idUsuarioActual);
+$idsProyectosFiltro = array_map('intval', array_column($proyectosFiltro, 'id_proyecto'));
+$proyectoSeleccionado = $proyectoSolicitado;
+$proyectoNoPermitido = !$alcanceGlobal
+    && $proyectoSeleccionado > 0
+    && !in_array($proyectoSeleccionado, $idsProyectosFiltro, true);
+$sinProyectosAsignados = !$alcanceGlobal && empty($idsProyectosFiltro);
+$usuariosFiltro = $proyectoSeleccionado > 0 && !$proyectoNoPermitido
+    ? $informeModel->obtenerUsuariosPorProyecto($proyectoSeleccionado)
+    : [];
+$idsUsuariosFiltro = array_map('intval', array_column($usuariosFiltro, 'id_usuario'));
+$usuarioNoPermitido = $usuarioSolicitado > 0
+    && ($proyectoSeleccionado <= 0 || !in_array($usuarioSolicitado, $idsUsuariosFiltro, true));
 $errorPermiso = '';
+$mostrarTarjetasProyectos = false;
 
 if ($id_viendo > 0) {
     $db = (new \Config\Database())->getConnection();
@@ -41,16 +61,22 @@ if ($id_viendo > 0) {
     $stmt->execute([$id_viendo]);
     $informe = $stmt->fetch(\PDO::FETCH_ASSOC);
 
-    // El residente de obra solo puede revisar informes de su proyecto asignado.
-    if ($informe && $esResidenteObra) {
-        if ($proyectoResidente <= 0 || (int) $informe['id_proyecto'] !== $proyectoResidente) {
-            $errorPermiso = 'No tiene permisos para revisar informes de otro proyecto.';
-            $informe = null;
-        }
+    if ($informe && !$alcanceGlobal && !in_array((int) $informe['id_proyecto'], $idsProyectosFiltro, true)) {
+        $errorPermiso = 'Solo puede revisar informes de proyectos que tiene asignados.';
+        $informe = null;
     }
 
     if ($informe) {
         $model = new InformeModel($db);
+        $stmtArchivo = $db->prepare(
+            'SELECT a.*, CONCAT_WS(" ", u.nombres, u.apellidos) AS revisor_archivo
+             FROM informe_archivos a
+             JOIN usuarios u ON u.id_usuario = a.id_usuario_archiva
+             WHERE a.id_informe = ?
+             LIMIT 1'
+        );
+        $stmtArchivo->execute([$id_viendo]);
+        $archivoInforme = $stmtArchivo->fetch(\PDO::FETCH_ASSOC) ?: null;
 
         $sqlD = "SELECT * FROM informe_detalles WHERE id_informe = ? ORDER BY orden ASC, id_detalle ASC";
         $stmtD = $db->prepare($sqlD);
@@ -65,7 +91,8 @@ if ($id_viendo > 0) {
             $actividadesSemana = $model->obtenerActividadesSemanales(
                 (int) $informe['id_usuario'],
                 $lunes,
-                (string) $informe['fecha_informe']
+                (string) $informe['fecha_informe'],
+                (int) $informe['id_proyecto']
             );
 
             $stmtT = $db->prepare("SELECT * FROM informe_textos WHERE id_informe = ? LIMIT 1");
@@ -97,17 +124,86 @@ if ($id_viendo > 0) {
     if ($page < 1)
         $page = 1;
 
-    $res = $controller->obtenerValidaciones($_SESSION['user_role'] ?? '', $search, $page, $tipoFiltro);
+    $mostrarTarjetasProyectos = $proyectoSolicitado <= 0;
+    if ($mostrarTarjetasProyectos) {
+        $res = [
+            'data' => [],
+            'total' => 0,
+            'limit' => 20,
+            'sin_proyecto' => $sinProyectosAsignados,
+        ];
+    } else {
+        $res = $controller->obtenerValidaciones(
+            $_SESSION['user_role'] ?? '',
+            $search,
+            $page,
+            $tipoFiltro,
+            $proyectoSolicitado,
+            $usuarioSolicitado
+        );
+    }
     $informes = $res['data'];
     $total_records = $res['total'];
     $limit = $res['limit'];
-    $total_pages = (int) ceil($total_records / $limit);
-    $sinProyectoResidente = !empty($res['sin_proyecto']);
+    $total_pages = max(1, (int) ceil($total_records / $limit));
+    $desdeRegistro = $total_records > 0 ? (($page - 1) * $limit + 1) : 0;
+    $hastaRegistro = min($page * $limit, $total_records);
+    $proyectoNoPermitido = !empty($res['proyecto_no_permitido']);
+    $usuarioNoPermitido = !empty($res['usuario_no_permitido']);
+    $usuarioRequiereProyecto = !empty($res['usuario_requiere_proyecto']);
 }
+
+$resumenesRevision = $mostrarTarjetasProyectos
+    ? $informeModel->obtenerResumenSemanalesPorProyecto($idsProyectosFiltro)
+    : [];
+$tarjetasRevision = [];
+foreach ($proyectosFiltro as $proyectoFiltro) {
+    $idProyectoTarjeta = (int) $proyectoFiltro['id_proyecto'];
+    $resumenTarjeta = $resumenesRevision[$idProyectoTarjeta] ?? [
+        'total' => 0,
+        'en_revision' => 0,
+        'muy_urgentes' => 0,
+        'urgencia_media' => 0,
+        'normales' => 0,
+        'fecha_pendiente_mas_antigua' => null,
+    ];
+    $tarjetasRevision[] = [
+        'proyecto' => $proyectoFiltro,
+        'resumen' => $resumenTarjeta,
+    ];
+}
+usort($tarjetasRevision, static function (array $a, array $b): int {
+    $resumenA = $a['resumen'];
+    $resumenB = $b['resumen'];
+    foreach (['muy_urgentes', 'urgencia_media', 'en_revision'] as $campo) {
+        $comparacion = (int) $resumenB[$campo] <=> (int) $resumenA[$campo];
+        if ($comparacion !== 0) {
+            return $comparacion;
+        }
+    }
+
+    $fechaA = (string) ($resumenA['fecha_pendiente_mas_antigua'] ?? '');
+    $fechaB = (string) ($resumenB['fecha_pendiente_mas_antigua'] ?? '');
+    if ($fechaA !== $fechaB) {
+        if ($fechaA === '') {
+            return 1;
+        }
+        if ($fechaB === '') {
+            return -1;
+        }
+        return strcmp($fechaA, $fechaB);
+    }
+
+    return strcasecmp((string) $a['proyecto']['nombre_proyecto'], (string) $b['proyecto']['nombre_proyecto']);
+});
 
 $estadoInforme = (string) ($informe['estado_informe'] ?? '');
 $puedeRevisar = in_array($estadoInforme, ['Enviado', 'En Revision', 'Observado', 'En Correccion'], true);
 $obsAbiertas = (int) ($obsResumen['abiertas'] ?? 0);
+$puedeArchivar = $informe
+    && in_array($rolActual, ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'administrador_oficina'], true)
+    && !in_array($estadoInforme, ['Aprobado', 'Archivado'], true)
+    && (string) $informe['fecha_informe'] < date('Y-m-d', strtotime('-' . InformeController::DIAS_GENERACION_SIN_ASISTENCIA . ' days'));
 
 // El semanal es el hito primordial: al aprobarse cierra sus observaciones y
 // aprueba sus diarios, por eso no se bloquea por esos contadores. Un diario sí
@@ -129,8 +225,8 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 
 <head>
     <meta charset="UTF-8">
-    <title>Validar Informes</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
+    <title>Revisar Informes</title>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -595,6 +691,8 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -604,11 +702,14 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 
         <main class="content">
             <?php if (!$id_viendo): ?>
-                <h2>Validación de Informes
+                <div class="title">
+                <h2>Revisión de Informes
                     <a class="help-context-link"
                         href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=revision"
                         title="Ver la guía de revisión de informes">? Ayuda</a>
                 </h2>
+                <p>Revisa informes pendientes con el alcance definido para tu rol.</p>
+                </div>
 
                 <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/alertas-autocierre.js"
                     onload="aiaAutoCerrarAlertas()"></script>
@@ -619,45 +720,115 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                     <div class="aia-alert aia-alert-danger"><?= htmlspecialchars((string) $_GET['revision_error']) ?></div>
                 <?php endif; ?>
 
-                <?php if ($esResidenteObra): ?>
-                    <?php if (!empty($sinProyectoResidente)): ?>
-                        <div class="aia-alert aia-alert-danger">
-                            No tiene un proyecto asignado. Solicite su asignación para poder validar informes.
-                        </div>
-                    <?php else: ?>
-                        <div class="aia-alert aia-alert-info">
-                            Como residente de obra solo verá los informes de su proyecto asignado.
-                        </div>
-                    <?php endif; ?>
+                <?php if ($sinProyectosAsignados): ?>
+                    <div class="aia-alert aia-alert-info">No tiene proyectos asignados para revisar informes.</div>
+                <?php elseif (!$alcanceGlobal): ?>
+                    <div class="aia-alert aia-alert-info">La revisión está limitada a sus proyectos asignados.</div>
+                <?php endif; ?>
+                <?php if ($proyectoNoPermitido): ?>
+                    <div class="aia-alert aia-alert-danger">El proyecto solicitado no está disponible para su usuario.</div>
+                <?php elseif ($usuarioNoPermitido): ?>
+                    <div class="aia-alert aia-alert-danger">El usuario seleccionado no pertenece al proyecto indicado.</div>
+                <?php elseif (!empty($usuarioRequiereProyecto)): ?>
+                    <div class="aia-alert aia-alert-info">Seleccione un proyecto antes de filtrar por usuario.</div>
                 <?php endif; ?>
 
-                <?php
-                $filtroBase = BASE_PATH . 'index.php?uri=informes/validarInforme';
-                $sufijoBusqueda = $search ? '&search=' . urlencode($search) : '';
-                ?>
-                <div class="filter-tabs" role="tablist" aria-label="Filtrar informes por tipo">
-                    <a class="filter-tab <?= $tipoFiltro === null ? 'activo' : '' ?>"
-                        href="<?= $filtroBase . '&tipo=Todos' . $sufijoBusqueda ?>" role="tab"
-                        aria-selected="<?= $tipoFiltro === null ? 'true' : 'false' ?>">Todos</a>
-                    <a class="filter-tab <?= $tipoFiltro === 'Diario' ? 'activo' : '' ?>"
-                        href="<?= $filtroBase . '&tipo=Diario' . $sufijoBusqueda ?>" role="tab"
-                        aria-selected="<?= $tipoFiltro === 'Diario' ? 'true' : 'false' ?>">Diarios</a>
-                    <a class="filter-tab <?= $tipoFiltro === 'Semanal' ? 'activo' : '' ?>"
-                        href="<?= $filtroBase . '&tipo=Semanal' . $sufijoBusqueda ?>" role="tab"
-                        aria-selected="<?= $tipoFiltro === 'Semanal' ? 'true' : 'false' ?>">Semanales</a>
-                </div>
-
-                <form method="GET" class="search-container">
-                    <input type="hidden" name="uri" value="informes/validarInforme">
-                    <input type="hidden" name="tipo" value="<?= htmlspecialchars($tipoEfectivo) ?>">
-                    <input type="text" name="search" placeholder="Buscar por nombre, apellidos o DNI..."
-                        value="<?= htmlspecialchars($search ?? '') ?>">
-                    <button type="submit" class="btn-search">🔍 Buscar</button>
-                    <?php if ($search): ?>
-                        <a href="<?= $filtroBase . ($tipoFiltro ? '&tipo=' . urlencode($tipoFiltro) : '') ?>"
-                            style="padding: 10px; text-decoration:none; color:#ef4444;">✖
-                            Limpiar</a>
+                <?php if ($mostrarTarjetasProyectos): ?>
+                    <?php if (empty($tarjetasRevision)): ?>
+                        <div class="report-empty-state">
+                            <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                            <p>No hay proyectos disponibles para revisar.</p>
+                        </div>
+                    <?php else: ?>
+                        <div class="report-project-grid report-project-grid--review" aria-label="Proyectos ordenados por urgencia de revisión">
+                            <?php foreach ($tarjetasRevision as $tarjeta): ?>
+                                <?php
+                                $proyectoTarjeta = $tarjeta['proyecto'];
+                                $resumenTarjeta = $tarjeta['resumen'];
+                                $idProyectoTarjeta = (int) $proyectoTarjeta['id_proyecto'];
+                                $muyUrgentes = (int) $resumenTarjeta['muy_urgentes'];
+                                $urgenciaMedia = (int) $resumenTarjeta['urgencia_media'];
+                                $normales = (int) $resumenTarjeta['normales'];
+                                $pendientes = (int) $resumenTarjeta['en_revision'];
+                                $nivelTarjeta = $muyUrgentes > 0
+                                    ? 'very'
+                                    : ($urgenciaMedia > 0 ? 'medium' : 'normal');
+                                $urlTarjeta = BASE_PATH . 'index.php?' . http_build_query([
+                                    'uri' => 'informes/validarInforme',
+                                    'proyecto' => $idProyectoTarjeta,
+                                    'tipo' => 'Semanal',
+                                ]);
+                                ?>
+                                <a class="report-project-card report-project-card--review urgency-<?= $nivelTarjeta ?>"
+                                    href="<?= htmlspecialchars($urlTarjeta, ENT_QUOTES, 'UTF-8') ?>">
+                                    <span class="report-project-card-top">
+                                        <span class="report-project-icon" aria-hidden="true"><i class="bi bi-clipboard2-check"></i></span>
+                                        <span class="report-project-total">
+                                            <strong><?= $pendientes ?></strong>
+                                            <small>por revisar</small>
+                                        </span>
+                                    </span>
+                                    <span class="report-project-name"><?= htmlspecialchars((string) $proyectoTarjeta['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span class="report-project-urgencies">
+                                        <span class="urgency-count urgency-count--very"><strong><?= $muyUrgentes ?></strong> muy urgente</span>
+                                        <span class="urgency-count urgency-count--medium"><strong><?= $urgenciaMedia ?></strong> medio</span>
+                                        <span class="urgency-count urgency-count--normal"><strong><?= $normales ?></strong> normal</span>
+                                    </span>
+                                    <span class="report-project-link">Atender informes <i class="bi bi-arrow-up-right" aria-hidden="true"></i></span>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
                     <?php endif; ?>
+                <?php else: ?>
+                <a class="btn-filter-clear report-project-back"
+                    href="<?= BASE_PATH ?>index.php?uri=informes/validarInforme">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Todos los proyectos
+                </a>
+                <form method="GET" action="<?= BASE_PATH ?>index.php" class="report-filter-form">
+                    <input type="hidden" name="uri" value="informes/validarInforme">
+                    <div class="report-filter-field">
+                        <label for="filtro-revision-tipo">Tipo</label>
+                        <select id="filtro-revision-tipo" name="tipo">
+                            <option value="Todos" <?= $tipoEfectivo === 'Todos' ? 'selected' : '' ?>>Todos</option>
+                            <option value="Diario" <?= $tipoEfectivo === 'Diario' ? 'selected' : '' ?>>Diarios</option>
+                            <option value="Semanal" <?= $tipoEfectivo === 'Semanal' ? 'selected' : '' ?>>Semanales</option>
+                        </select>
+                    </div>
+                    <div class="report-filter-field">
+                        <label for="filtro-revision-proyecto">Proyecto</label>
+                        <select id="filtro-revision-proyecto" name="proyecto"
+                            onchange="this.form.elements.usuario.value=''; this.form.submit()">
+                            <option value="0"><?= $alcanceGlobal ? 'Todos los proyectos' : 'Todos mis proyectos' ?></option>
+                            <?php foreach ($proyectosFiltro as $proyectoFiltro): ?>
+                                <?php $idProyectoFiltro = (int) $proyectoFiltro['id_proyecto']; ?>
+                                <option value="<?= $idProyectoFiltro ?>"
+                                    <?= $proyectoSolicitado === $idProyectoFiltro ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars((string) $proyectoFiltro['nombre_proyecto']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="report-filter-field">
+                        <label for="filtro-revision-usuario">Usuario del proyecto</label>
+                        <select id="filtro-revision-usuario" name="usuario"
+                            <?= $proyectoSeleccionado <= 0 || $proyectoNoPermitido ? 'disabled' : '' ?>>
+                            <option value=""><?= $proyectoSeleccionado > 0 ? 'Todos los usuarios' : 'Seleccione un proyecto primero' ?></option>
+                            <?php foreach ($usuariosFiltro as $usuarioFiltro): ?>
+                                <?php $idUsuarioFiltro = (int) $usuarioFiltro['id_usuario']; ?>
+                                <option value="<?= $idUsuarioFiltro ?>"
+                                    <?= $usuarioSolicitado === $idUsuarioFiltro ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars(trim($usuarioFiltro['nombres'] . ' ' . $usuarioFiltro['apellidos'])) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="report-filter-field report-filter-field--search">
+                        <label for="buscar-revision">Buscar colaborador</label>
+                        <input id="buscar-revision" type="search" name="search"
+                            placeholder="Nombre, apellidos o DNI" value="<?= htmlspecialchars($search ?? '') ?>">
+                    </div>
+                    <button type="submit" class="btn-search"><i class="bi bi-funnel" aria-hidden="true"></i> Filtrar</button>
+                    <a href="<?= BASE_PATH ?>index.php?uri=informes/validarInforme" class="btn-filter-clear">Limpiar</a>
                 </form>
 
                 <div class="list-container">
@@ -673,6 +844,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                     <th>Tipo</th>
                                     <th>Título</th>
                                     <th>Estado</th>
+                                    <th>Urgencia</th>
                                     <th>Observaciones</th>
                                     <th>Acción</th>
                                 </tr>
@@ -697,6 +869,34 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                         <td><?= htmlspecialchars($inf['titulo_informe']) ?></td>
                                         <td><strong><?= htmlspecialchars($inf['estado_informe']) ?></strong></td>
                                         <td>
+                                            <?php if (
+                                                ($inf['tipo_informe'] ?? '') === 'Semanal'
+                                                && in_array(($inf['estado_informe'] ?? ''), ['Enviado', 'En Revision'], true)
+                                            ): ?>
+                                                <?php
+                                                $urgenciaInforme = \App\Utils\ReportReminderRules::urgenciaRevision(
+                                                    (string) ($inf['fecha_envio_revision'] ?? $inf['fecha_informe']),
+                                                    date('Y-m-d')
+                                                );
+                                                $etiquetasUrgencia = [
+                                                    'normal' => 'Normal',
+                                                    'medio' => 'Medio',
+                                                    'muy_urgente' => 'Muy urgente',
+                                                ];
+                                                $claseUrgenciaInforme = [
+                                                    'normal' => 'normal',
+                                                    'medio' => 'medium',
+                                                    'muy_urgente' => 'very',
+                                                ][$urgenciaInforme];
+                                                ?>
+                                                <span class="urgency-count urgency-count--<?= $claseUrgenciaInforme ?>">
+                                                    <?= htmlspecialchars($etiquetasUrgencia[$urgenciaInforme], ENT_QUOTES, 'UTF-8') ?>
+                                                </span>
+                                            <?php else: ?>
+                                                <span class="urgency-none">—</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
                                             <?php if ((int) ($resumenFila['total'] ?? 0) > 0): ?>
                                                 <span class="obs-contador <?= (int) $resumenFila['abiertas'] > 0 ? 'abiertas' : '' ?>">
                                                     <?= (int) $resumenFila['abiertas'] ?> abiertas /
@@ -707,7 +907,21 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                             <?php endif; ?>
                                         </td>
                                         <td>
-                                            <a href="?uri=informes/validarInforme&id=<?= $inf['id_informe'] ?>"
+                                            <?php
+                                            $parametrosDetalle = [
+                                                'uri' => 'informes/validarInforme',
+                                                'id' => (int) $inf['id_informe'],
+                                                'return_to' => 'informes/validarInforme',
+                                                'tipo' => $tipoEfectivo,
+                                                'proyecto' => $proyectoSolicitado,
+                                                'usuario' => $usuarioSolicitado,
+                                                'page' => $page,
+                                            ];
+                                            if ($search) {
+                                                $parametrosDetalle['search'] = $search;
+                                            }
+                                            ?>
+                                            <a href="<?= BASE_PATH ?>index.php?<?= htmlspecialchars(http_build_query($parametrosDetalle), ENT_QUOTES, 'UTF-8') ?>"
                                                 class="btn-view">Revisar</a>
                                         </td>
                                     </tr>
@@ -716,35 +930,63 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                         </table>
                         </div>
 
+                        <p class="total-registros">
+                            Mostrando <?= $desdeRegistro ?>–<?= $hastaRegistro ?> de <?= $total_records ?> informes pendientes
+                        </p>
                         <?php if ($total_pages > 1): ?>
                             <div class="pagination">
                                 <?php
-                                $query_search = $search ? "&search=" . urlencode($search) : "";
-                                // Se conserva siempre el filtro activo (incluido "Todos"),
-                                // si no la paginación volvería al valor por defecto.
-                                $query_search .= "&tipo=" . urlencode($tipoEfectivo);
+                                $parametrosPagina = [
+                                    'uri' => 'informes/validarInforme',
+                                    'tipo' => $tipoEfectivo,
+                                    'proyecto' => $proyectoSolicitado,
+                                    'usuario' => $usuarioSolicitado,
+                                ];
+                                if ($search) {
+                                    $parametrosPagina['search'] = $search;
+                                }
+                                $queryPagina = http_build_query($parametrosPagina);
 
                                 if ($page > 1): ?>
-                                    <a href="?uri=informes/validarInforme&page=<?= $page - 1 ?><?= $query_search ?>">« Anterior</a>
+                                    <a href="<?= BASE_PATH ?>index.php?<?= htmlspecialchars($queryPagina, ENT_QUOTES, 'UTF-8') ?>&amp;page=<?= $page - 1 ?>">« Anterior</a>
                                 <?php endif; ?>
 
                                 <?php for ($i = 1; $i <= $total_pages; $i++): ?>
                                     <?php if ($i == $page): ?>
                                         <span class="active"><?= $i ?></span>
                                     <?php else: ?>
-                                        <a href="?uri=informes/validarInforme&page=<?= $i ?><?= $query_search ?>"><?= $i ?></a>
+                                        <a href="<?= BASE_PATH ?>index.php?<?= htmlspecialchars($queryPagina, ENT_QUOTES, 'UTF-8') ?>&amp;page=<?= $i ?>"><?= $i ?></a>
                                     <?php endif; ?>
                                 <?php endfor; ?>
 
                                 <?php if ($page < $total_pages): ?>
-                                    <a href="?uri=informes/validarInforme&page=<?= $page + 1 ?><?= $query_search ?>">Siguiente »</a>
+                                    <a href="<?= BASE_PATH ?>index.php?<?= htmlspecialchars($queryPagina, ENT_QUOTES, 'UTF-8') ?>&amp;page=<?= $page + 1 ?>">Siguiente »</a>
                                 <?php endif; ?>
                             </div>
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
+                <?php endif; ?>
             <?php else: ?>
-                <a href="?uri=informes/validarInforme" class="back-link">← Volver a la lista</a>
+                <?php
+                $rutaRetorno = app_navigation_return_route('informes', 'informes/validarInforme');
+                $parametrosRetorno = ['uri' => $rutaRetorno];
+                foreach (['modo', 'search', 'tipo', 'proyecto', 'usuario', 'origen', 'desde', 'hasta', 'fecha_desde', 'fecha_hasta', 'page'] as $parametroRetorno) {
+                    if (isset($_GET[$parametroRetorno]) && is_scalar($_GET[$parametroRetorno])) {
+                        $parametrosRetorno[$parametroRetorno] = (string) $_GET[$parametroRetorno];
+                    }
+                }
+                $urlRetorno = BASE_PATH . 'index.php?' . http_build_query($parametrosRetorno);
+                $parametrosContextoRetorno = [];
+                foreach (['modo', 'search', 'tipo', 'proyecto', 'usuario', 'origen', 'desde', 'hasta', 'fecha_desde', 'fecha_hasta', 'page'] as $parametroContexto) {
+                    if (isset($_GET[$parametroContexto]) && is_scalar($_GET[$parametroContexto])) {
+                        $parametrosContextoRetorno[$parametroContexto] = (string) $_GET[$parametroContexto];
+                    }
+                }
+                ?>
+                <a href="<?= htmlspecialchars($urlRetorno, ENT_QUOTES, 'UTF-8') ?>" class="back-link">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a la lista
+                </a>
 
                 <script src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/alertas-autocierre.js"
                     onload="aiaAutoCerrarAlertas()"></script>
@@ -791,6 +1033,18 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                 <?= htmlspecialchars((string) ($informe['nombre_proyecto'] ?? '—')) ?>
                             </div>
                         </div>
+
+                        <?php if ($archivoInforme): ?>
+                            <div class="aia-alert aia-alert-info" style="margin:16px 0;">
+                                Archivado el <?= htmlspecialchars(date('d/m/Y H:i', strtotime((string) $archivoInforme['fecha_archivo']))) ?>
+                                por <?= htmlspecialchars((string) $archivoInforme['revisor_archivo']) ?>.
+                                Motivo: <strong><?= htmlspecialchars((string) $archivoInforme['motivo']) ?></strong>
+                                (estado anterior: <?= htmlspecialchars((string) $archivoInforme['estado_anterior']) ?>).
+                                <?php if (!empty($archivoInforme['comentario'])): ?>
+                                    <br><?= nl2br(htmlspecialchars((string) $archivoInforme['comentario'])) ?>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
 
                         <h3>Contenido del informe</h3>
                         <?php if (!empty($informe['contenido_html'])): ?>
@@ -903,6 +1157,11 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                     action="<?= BASE_PATH ?>index.php?uri=informes/procesarRevision"
                                     id="form-revision">
                                     <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
+                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
+                                        <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                            value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?php endforeach; ?>
 
                                     <div class="obs-fila" style="grid-template-columns: 1fr;">
                                         <div>
@@ -957,6 +1216,11 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                 <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/aprobarInforme"
                                     style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center; width:100%;">
                                     <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
+                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
+                                        <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                            value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?php endforeach; ?>
                                     <div style="width:100%;">
                                         <label for="comentario_aprobacion"><strong>Comentario de aprobación</strong></label>
                                         <textarea id="comentario_aprobacion" name="comentario_aprobacion" rows="3"
@@ -987,11 +1251,41 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                 </div>
                             <?php endif; ?>
                         </div>
+
+                        <?php if ($puedeArchivar): ?>
+                            <div class="validation-actions" style="margin-top:16px;">
+                                <h3>Archivar informe vencido</h3>
+                                <p>El archivo conserva el informe y su historial; no elimina contenido ni versiones.</p>
+                                <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/archivarInforme"
+                                    style="display:grid; gap:10px; width:100%;">
+                                    <input type="hidden" name="id_informe" value="<?= (int) $informe['id_informe'] ?>">
+                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
+                                        <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                            value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?php endforeach; ?>
+                                    <label for="motivo_archivo"><strong>Motivo</strong></label>
+                                    <select id="motivo_archivo" name="motivo_archivo" required>
+                                        <option value="">Seleccione un motivo...</option>
+                                        <option value="Incompleto">Incompleto</option>
+                                        <option value="Sin correccion">Sin corrección</option>
+                                    </select>
+                                    <label for="comentario_archivo"><strong>Constancia (opcional)</strong></label>
+                                    <textarea id="comentario_archivo" name="comentario_archivo" rows="3" maxlength="2000"
+                                        placeholder="Detalle breve del motivo del archivo"></textarea>
+                                    <button type="submit" class="btn-aprobar"
+                                        onclick="return confirm('¿Archivar este informe? La acción quedará en el historial y no podrá editarse.')">
+                                        Archivar informe
+                                    </button>
+                                </form>
+                            </div>
+                        <?php endif; ?>
                     </aside>
                     </div> <!-- .revision-layout -->
 
                     <?php
                     $versionActual = (int) ($informe['version_actual'] ?? 1);
+                    $rutaRegresoVersiones = 'informes/validarInforme';
                     require __DIR__ . '/_versionesInforme.php';
                     ?>
 

@@ -125,6 +125,58 @@ class UsuarioController
                             'mensaje' => $ok ? 'Usuario eliminado' : 'No se pudo eliminar'
                         ];
                         break;
+
+                    case 'asignar_area':
+                    case 'asignar_cargo':
+                    case 'asignar_proyecto':
+                        $id = (int) ($_POST['id_usuario'] ?? 0);
+                        $userTarget = UsuarioModel::findById($id);
+                        if (!$userTarget || ($userTarget['nombre_rol'] ?? '') === 'Admin') {
+                            $response = ['success' => false, 'mensaje' => 'Colaborador no válido.'];
+                            break;
+                        }
+
+                        if ($accion === 'asignar_area') {
+                            $idArea = (int) ($_POST['id_area'] ?? 0);
+                            if ($idArea <= 0) {
+                                $response = ['success' => false, 'mensaje' => 'Selecciona un área.'];
+                                break;
+                            }
+                            $esPrincipal = (int) ($_POST['es_principal'] ?? 1) === 1 ? 1 : 0;
+                            $ok = (new EmpresaModel())->asignarUsuarioAArea($id, $idArea, $esPrincipal);
+                            $response = [
+                                'success' => $ok,
+                                'mensaje' => $ok ? 'Área asignada correctamente.' : 'No se pudo asignar el área.'
+                            ];
+                        } elseif ($accion === 'asignar_cargo') {
+                            $idCargo = (int) ($_POST['id_cargo'] ?? 0);
+                            if ($idCargo <= 0) {
+                                $response = ['success' => false, 'mensaje' => 'Selecciona un cargo.'];
+                                break;
+                            }
+                            $ok = (new EmpresaModel())->asignarUsuarioACargo($id, $idCargo, 'Activo');
+                            $response = [
+                                'success' => $ok,
+                                'mensaje' => $ok ? 'Cargo asignado correctamente.' : 'No se pudo asignar el cargo.'
+                            ];
+                        } else {
+                            $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
+                            if ($idProyecto <= 0) {
+                                $response = ['success' => false, 'mensaje' => 'Selecciona un proyecto.'];
+                                break;
+                            }
+                            try {
+                                $ok = (new ProyectoModel())->asignarProyectoAUsuario($id, $idProyecto);
+                                $response = [
+                                    'success' => (bool) $ok,
+                                    'mensaje' => $ok ? 'Proyecto asignado correctamente.' : 'No se pudo asignar el proyecto.'
+                                ];
+                            } catch (\Throwable $e) {
+                                $response = ['success' => false, 'mensaje' => 'No se pudo asignar el proyecto: ' . $e->getMessage()];
+                            }
+                        }
+                        break;
+
                 }
             } catch (\Exception $e) {
                 $response['mensaje'] = "Error: " . $e->getMessage();
@@ -157,7 +209,8 @@ class UsuarioController
             if (($usuario['nombre_rol'] ?? '') === 'Admin') {
                 $_SESSION['message'] = 'La cuenta del administrador no se puede editar desde esta vista.';
                 $_SESSION['message_type'] = 'error';
-                header('Location: ' . BASE_PATH . 'index.php?uri=adminUsuarios/crudUsuarios');
+                $returnRoute = app_navigation_return_route('adminUsuarios', 'adminUsuarios/gestionUsuarios');
+                header('Location: ' . app_navigation_url($returnRoute));
                 exit;
             }
         }
@@ -462,7 +515,12 @@ class UsuarioController
                 'id_area' => (int) ($_POST['id_area'] ?? 0),
                 'areas_secundarias' => array_map('intval', (array) ($_POST['areas_secundarias'] ?? [])),
                 'id_horario' => (int) ($_POST['id_horario'] ?? 0),
-                'id_proyecto' => (int) ($_POST['id_proyecto'] ?? 0),
+                'id_proyectos' => array_values(array_unique(array_filter(
+                    array_map('intval', (array) ($_POST['id_proyectos'] ?? [])),
+                    static function (int $id): bool {
+                        return $id > 0;
+                    }
+                ))),
             ];
 
             if ($esEdicion) {
@@ -489,7 +547,7 @@ class UsuarioController
                     'id_area' => $data['id_area'],
                     'areas_secundarias' => $data['areas_secundarias'],
                     'id_horario' => $data['id_horario'],
-                    'id_proyecto' => $data['id_proyecto'],
+                    'id_proyectos' => $data['id_proyectos'],
                 ],
             ]);
 
@@ -497,7 +555,7 @@ class UsuarioController
                 'success' => true,
                 'mensaje' => $mensaje,
                 'id_usuario' => $id,
-                'redirect' => BASE_PATH . 'index.php?uri=adminUsuarios/crudUsuarios'
+                'redirect' => app_navigation_url(app_navigation_return_route('adminUsuarios', 'adminUsuarios/gestionUsuarios'))
             ]);
         } catch (\Throwable $e) {
             if ($fotoSubida !== null && is_file($fotoSubida)) {
@@ -557,8 +615,23 @@ class UsuarioController
         if ((int) ($data['id_horario'] ?? 0) <= 0) {
             $errores['id_horario'] = 'Seleccione un horario para el usuario.';
         }
-        if ((int) ($data['id_proyecto'] ?? 0) <= 0) {
-            $errores['id_proyecto'] = 'Seleccione un proyecto para el usuario.';
+        $idProyectos = array_values(array_unique(array_filter(
+            array_map('intval', (array) ($data['id_proyectos'] ?? [])),
+            static function (int $id): bool {
+                return $id > 0;
+            }
+        )));
+        if (empty($idProyectos)) {
+            $errores['id_proyectos'] = 'Seleccione al menos un proyecto para el usuario.';
+        } else {
+            $proyectoModel = new ProyectoModel();
+            foreach ($idProyectos as $idProyecto) {
+                $proyecto = $proyectoModel->getById($idProyecto);
+                if (!$proyecto || ($proyecto['estado_proyecto'] ?? '') !== 'Activo') {
+                    $errores['id_proyectos'] = 'Uno o más proyectos ya no están disponibles.';
+                    break;
+                }
+            }
         }
 
         $password = (string) ($data['password'] ?? '');

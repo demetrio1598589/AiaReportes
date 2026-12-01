@@ -62,6 +62,7 @@
 
     if (readCollapsed()) {
         menu.classList.add('collapsed');
+        document.body.classList.add('menu-collapsed');
     }
 
     toggle?.addEventListener('click', (event) => {
@@ -71,6 +72,7 @@
             return;
         }
         const collapsed = menu.classList.toggle('collapsed');
+        document.body.classList.toggle('menu-collapsed', collapsed);
         toggle.setAttribute('aria-expanded', String(!collapsed));
         saveCollapsed(collapsed);
     });

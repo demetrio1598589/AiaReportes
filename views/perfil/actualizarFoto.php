@@ -228,6 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             text-decoration: underline;
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -280,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <canvas id="canvasElement" style="display: none;"></canvas>
                     <input type="hidden" name="foto_base64" id="fotoBase64">
 
-                    <a href="?uri=perfil" class="btn-back">Volver al Perfil</a>
+                    <a href="<?= app_navigation_return_url('perfil', 'perfil/perfilUsuario') ?>" class="btn-back">Volver al Perfil</a>
                 </form>
             </div>
         </main>

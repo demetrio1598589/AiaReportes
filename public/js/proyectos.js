@@ -3,9 +3,51 @@ let map;
 let marker;
 let radiusCircle;
 
+function fechaLocalHoy() {
+    const hoy = new Date();
+    return [
+        hoy.getFullYear(),
+        String(hoy.getMonth() + 1).padStart(2, '0'),
+        String(hoy.getDate()).padStart(2, '0')
+    ].join('-');
+}
+
 document.addEventListener("DOMContentLoaded", function() {
+    const fechaFinIndeterminada = document.getElementById('fecha_fin_indeterminada');
+    const permitirFechaAnterior = document.getElementById('permitir_fecha_inicio_anterior');
+    if (fechaFinIndeterminada) {
+        fechaFinIndeterminada.addEventListener('change', actualizarCampoFechaFin);
+        actualizarCampoFechaFin();
+    }
+    if (permitirFechaAnterior) {
+        permitirFechaAnterior.addEventListener('change', actualizarMinimoFechaInicio);
+    }
     initMap();
 });
+
+function actualizarCampoFechaFin() {
+    const checkbox = document.getElementById('fecha_fin_indeterminada');
+    const fechaFin = document.getElementById('fecha_fin_estimada');
+    if (!checkbox || !fechaFin) return;
+
+    fechaFin.disabled = checkbox.checked;
+    fechaFin.required = !checkbox.checked;
+    if (checkbox.checked) fechaFin.value = '';
+}
+
+function actualizarMinimoFechaInicio() {
+    const checkbox = document.getElementById('permitir_fecha_inicio_anterior');
+    const fechaInicio = document.getElementById('fecha_inicio');
+    if (!checkbox || !fechaInicio) return;
+
+    if (checkbox.checked) {
+        fechaInicio.removeAttribute('min');
+    } else {
+        const hoy = fechaLocalHoy();
+        fechaInicio.min = hoy;
+        if (fechaInicio.value && fechaInicio.value < hoy) fechaInicio.value = hoy;
+    }
+}
 
 function initMap() {
     // Si no hay contenedor de mapa en la vista actual, no inicializar
@@ -113,6 +155,8 @@ function loadProyectoData(id) {
                 const estadoSelect = document.getElementById('estado_proyecto');
                 const fechaInicio = document.getElementById('fecha_inicio');
                 const fechaFin = document.getElementById('fecha_fin_estimada');
+                const fechaFinIndeterminada = document.getElementById('fecha_fin_indeterminada');
+                const permitirFechaAnterior = document.getElementById('permitir_fecha_inicio_anterior');
                 
                 if (nombreInput) nombreInput.value = data.nombre_proyecto;
                 if (ubicacionInput) ubicacionInput.value = data.ubicacion_nombre;
@@ -123,6 +167,12 @@ function loadProyectoData(id) {
                 if (estadoSelect) estadoSelect.value = data.estado_proyecto;
                 if (fechaInicio) fechaInicio.value = data.fecha_inicio || '';
                 if (fechaFin) fechaFin.value = data.fecha_fin_estimada || '';
+                if (fechaInicio) fechaInicio.removeAttribute('min');
+                if (fechaFinIndeterminada) {
+                    fechaFinIndeterminada.checked = Number(data.fecha_fin_indeterminada) === 1;
+                    actualizarCampoFechaFin();
+                }
+                if (permitirFechaAnterior) permitirFechaAnterior.disabled = true;
                 
                 // Centrar mapa en la ubicación del proyecto
                 const location = [parseFloat(data.latitud_centro), parseFloat(data.longitud_centro)];
@@ -168,6 +218,12 @@ function validateForm() {
     const lat = document.getElementById('latitud_centro').value;
     const lng = document.getElementById('longitud_centro').value;
     const radio = document.getElementById('radio_permitido_metros').value;
+    const fechaInicio = document.getElementById('fecha_inicio').value;
+    const fechaFin = document.getElementById('fecha_fin_estimada').value;
+    const fechaFinIndeterminada = document.getElementById('fecha_fin_indeterminada').checked;
+    const permitirFechaAnterior = document.getElementById('permitir_fecha_inicio_anterior');
+    const estado = document.getElementById('estado_proyecto').value;
+    const hoy = fechaLocalHoy();
     
     if (!nombre) {
         alert('El nombre del proyecto es requerido');
@@ -181,6 +237,27 @@ function validateForm() {
         alert('El radio permitido debe ser mayor a 0 metros');
         return false;
     }
+    if (!fechaInicio) {
+        alert('La fecha de inicio es obligatoria.');
+        return false;
+    }
+    if (document.getElementById('proyecto_id').value === '' &&
+        fechaInicio < hoy && !permitirFechaAnterior.checked) {
+        alert('Habilite la creación con fecha anterior para usar una fecha de inicio pasada.');
+        return false;
+    }
+    if (!fechaFinIndeterminada && !fechaFin) {
+        alert('Indique una fecha de fin o marque que es indeterminada.');
+        return false;
+    }
+    if (!fechaFinIndeterminada && fechaFin < fechaInicio) {
+        alert('La fecha de fin no puede ser anterior a la fecha de inicio.');
+        return false;
+    }
+    if (estado === 'Finalizado' && fechaFinIndeterminada) {
+        alert('Un proyecto finalizado debe tener una fecha de fin definida.');
+        return false;
+    }
     return true;
 }
 
@@ -188,7 +265,9 @@ function validateForm() {
 function confirmDelete(id, nombre) {
     if (confirm(`¿Está seguro de eliminar el proyecto "${nombre}"?`)) {
         const basePath = window.BASE_PATH || '';
-        window.location.href = `${basePath}/proyectos/delete/${id}`;
+        const returnTo = window.APP_RETURN_TO || '';
+        const returnQuery = returnTo ? `&return_to=${encodeURIComponent(returnTo)}` : '';
+        window.location.href = `${basePath}/proyectos/delete/${id}${returnQuery}`;
     }
 }
 
@@ -204,6 +283,8 @@ function clearForm() {
     const estadoSelect = document.getElementById('estado_proyecto');
     const fechaInicio = document.getElementById('fecha_inicio');
     const fechaFin = document.getElementById('fecha_fin_estimada');
+    const fechaFinIndeterminada = document.getElementById('fecha_fin_indeterminada');
+    const permitirFechaAnterior = document.getElementById('permitir_fecha_inicio_anterior');
     const searchAddressInput = document.getElementById('search_address');
     
     if (proyectoId) proyectoId.value = '';
@@ -214,8 +295,20 @@ function clearForm() {
     if (radioInput) radioInput.value = '50';
     if (tipoSelect) tipoSelect.value = 'Oficina';
     if (estadoSelect) estadoSelect.value = 'Activo';
-    if (fechaInicio) fechaInicio.value = '';
+    if (fechaInicio) {
+        fechaInicio.value = fechaLocalHoy();
+        fechaInicio.min = fechaLocalHoy();
+    }
     if (fechaFin) fechaFin.value = '';
+    if (fechaFinIndeterminada) {
+        fechaFinIndeterminada.checked = false;
+        actualizarCampoFechaFin();
+    }
+    if (permitirFechaAnterior) {
+        permitirFechaAnterior.checked = false;
+        permitirFechaAnterior.disabled = false;
+        actualizarMinimoFechaInicio();
+    }
     if (searchAddressInput) searchAddressInput.value = '';
     
     // Actualizar título del formulario

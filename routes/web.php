@@ -98,7 +98,7 @@ if (strpos($uri, '/asistencia') === 0) {
 // Rutas de Informes
 if (strpos($uri, '/informes') === 0) {
     AuthMiddleware::check();
-    $informes_route = ltrim(str_replace('/informes', '', $uri), '/');
+    $informes_route = trim(substr($uri, strlen('/informes')), '/');
     if (empty($informes_route)) {
         $informes_route = 'gestionInformes';
     }
@@ -108,6 +108,7 @@ if (strpos($uri, '/informes') === 0) {
         'procesarRevision' => 'guardarRevision',
         'procesarObservacion' => 'procesarObservacion',
         'aprobarInforme' => 'aprobarInforme',
+        'archivarInforme' => 'archivarInforme',
     ];
     if (isset($accionesRevision[$informes_route])) {
         $metodo = $accionesRevision[$informes_route];
@@ -122,6 +123,17 @@ if (strpos($uri, '/informes') === 0) {
         exit();
     }
 
+    if (in_array($informes_route, ['corregirInformeDiario', 'corregirInformeSemanal'], true)) {
+        header('Location: ' . BASE_PATH . 'index.php?uri=informes/misInformes');
+        exit();
+    }
+
+    if (in_array($informes_route, ['informesPorProyecto', 'historialInformes'], true)) {
+        $_GET['modo'] = 'proyecto';
+        require_once $viewsDir . '/informes/historialInformes.php';
+        exit();
+    }
+
     if (file_exists($viewsDir . "/informes/{$informes_route}.php")) {
         require_once $viewsDir . "/informes/{$informes_route}.php";
     } else {
@@ -133,7 +145,7 @@ if (strpos($uri, '/informes') === 0) {
 
 // Rutas de Proyectos
 if (strpos($uri, '/proyectos') === 0) {
-    header('Location: ' . (defined('BASE_PATH') ? BASE_PATH : '') . '/adminEmpresa/crudProyectos');
+    header('Location: ' . rtrim(defined('BASE_PATH') ? BASE_PATH : '', '/') . '/adminEmpresa/crudProyectos');
     exit();
 }
 
@@ -155,6 +167,10 @@ if (strpos($uri, '/adminUsuarios') === 0) {
     // Alias: el alta antigua redirige a la vista integral.
     if ($admin_route === 'agregarUsuario') {
         $queryExtra = isset($_GET['id']) ? '&id=' . (int) $_GET['id'] : '';
+        $returnRoute = app_navigation_return_route('adminUsuarios', '');
+        if ($returnRoute !== '') {
+            $queryExtra .= '&return_to=' . rawurlencode($returnRoute);
+        }
         header('Location: ' . $base_path . '/index.php?uri=adminUsuarios/altaUsuario' . $queryExtra);
         exit();
     }
@@ -226,17 +242,19 @@ if (strpos($uri, '/adminEmpresa') === 0) {
         $empresa_route = 'gestionEmpresa';
     }
 
+    // Toda la estructura empresarial, incluidos los roles, está reservada
+    // a la Gerencia General.
+    AuthMiddleware::checkRole(['Gerente_General']);
+
     // Interceptar peticiones AJAX de roles
     if ($empresa_route === 'roles/procesar') {
         (new \App\Controller\RolController())->index(); // El constructor ya maneja el procesarPeticionAJAX si es POST
         exit();
     }
 
-    // Rutas que requieren permisos de Jefe de Proyectos o Supervisor
+    // Rutas de proyectos (solo Gerente General por la verificación anterior)
     $rutas_proyectos = ['crudProyectos', 'agregarProyecto', 'saveProyecto', 'deleteProyecto'];
     if (in_array($empresa_route, $rutas_proyectos) || strpos($empresa_route, 'proyectos/') === 0) {
-        AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
-
         $proyectoCtrl = new \App\Controller\ProyectoController();
         if ($empresa_route === 'crudProyectos') {
             $proyectoCtrl->index();
@@ -256,9 +274,6 @@ if (strpos($uri, '/adminEmpresa') === 0) {
                 $proyectoCtrl->delete($id);
             exit();
         }
-    } else {
-        // Rutas exclusivas de Admin, Gerente y Adm. Oficina (para Roles)
-        AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
     }
 
     if (file_exists($viewsDir . "/adminEmpresa/{$empresa_route}.php")) {
@@ -280,7 +295,13 @@ if (strpos($uri, '/dashboard') === 0) {
     // Si es raíz del dashboard, redirigir al dashboard del usuario
     if (empty($dashboard_route)) {
         $role = strtolower($_SESSION['user_role'] ?? 'empleado');
-        header('Location: ' . $base_path . '/dashboard/' . $role);
+        $dashboardByRole = [
+            'admin' => 'superAdmin',
+            'gerente_general' => 'superAdmin',
+            'administrador_oficina' => 'admin',
+        ];
+        $dashboard = $dashboardByRole[$role] ?? 'empleado';
+        header('Location: ' . $base_path . '/dashboard/' . $dashboard);
         exit();
     }
 

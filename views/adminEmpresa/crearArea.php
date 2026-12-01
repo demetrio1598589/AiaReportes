@@ -9,11 +9,12 @@ use App\Middleware\AuthMiddleware;
 use App\Models\EmpresaModel;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
+AuthMiddleware::checkRole(['Gerente_General']);
 
 $empresaModel = new EmpresaModel();
 $mensaje = "";
 $error = "";
+$returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestionEmpresa');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nombre = $_POST['nombre_area'] ?? '';
@@ -21,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!empty($nombre)) {
         if ($empresaModel->createArea($nombre, $descripcion)) {
-            header("Location: " . (defined('BASE_PATH') ? BASE_PATH : '') . "index.php?uri=adminEmpresa/crudAreas&msg=creado");
+            header('Location: ' . app_navigation_url($returnRoute) . '&msg=creado');
             exit();
         } else {
             $error = "Error al crear el área.";
@@ -41,6 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
@@ -66,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div style="background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
                 <form action="" method="POST">
+                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
                     <div style="margin-bottom: 20px;">
                         <label style="display: block; font-weight: 600; margin-bottom: 8px;">Nombre del Área:</label>
                         <input type="text" name="nombre_area"
@@ -84,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <button type="submit"
                             style="background: #030083; color: white; border: none; padding: 12px 25px; border-radius: 8px; font-weight: 600; cursor: pointer;">Guardar
                             Área</button>
-                        <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudAreas"
+                        <a href="<?= app_navigation_return_url('adminEmpresa', 'adminEmpresa/gestionEmpresa') ?>"
                             style="background: #111827; color: white; text-decoration: none; padding: 12px 25px; border-radius: 8px; font-weight: 600;">Cancelar</a>
                     </div>
                 </form>

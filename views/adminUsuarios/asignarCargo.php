@@ -10,7 +10,7 @@ use App\Models\EmpresaModel;
 use App\Models\UsuarioModel;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
+AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
 
 $empresaModel = new EmpresaModel();
 $usuarioModel = new UsuarioModel();
@@ -36,14 +36,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['asignar'])) {
 }
 
 // Datos para la vista con paginación
-$search = $_GET['search'] ?? '';
-$page = (int) ($_GET['page'] ?? 1);
+$search = trim((string) ($_GET['search'] ?? ''));
+$page = max(1, (int) ($_GET['page'] ?? 1));
 $limit = 20;
 $offset = ($page - 1) * $limit;
 
 $total_usuarios = $usuarioModel->countBuscarUsuarios($search);
+$total_pages = (int) ceil($total_usuarios / $limit);
+if ($total_pages > 0 && $page > $total_pages) {
+    $page = $total_pages;
+}
+$offset = ($page - 1) * $limit;
 $usuarios = $usuarioModel->buscarUsuarios($search, $limit, $offset);
-$total_pages = ceil($total_usuarios / $limit);
+$desde = $total_usuarios > 0 ? $offset + 1 : 0;
+$hasta = min($offset + $limit, $total_usuarios);
 $cargos = $empresaModel->getAllCargos();
 ?>
 <!DOCTYPE html>
@@ -303,6 +309,7 @@ $cargos = $empresaModel->getAllCargos();
             opacity: 0.9;
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -400,6 +407,9 @@ $cargos = $empresaModel->getAllCargos();
                         <?php endfor; ?>
                     </div>
                 <?php endif; ?>
+                <p style="margin-top:16px;color:#64748b;font-size:.85rem;">
+                    Mostrando <strong><?= $desde ?></strong> a <strong><?= $hasta ?></strong> de <strong><?= $total_usuarios ?></strong> colaboradores
+                </p>
             </div>
         </main>
     </div>

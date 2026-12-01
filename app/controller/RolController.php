@@ -31,7 +31,7 @@ class RolController {
     public function index() {
         $roles = RolModel::all();
         // Asegúrate de que esta ruta sea correcta según tu estructura
-        $vista = __DIR__ . '/../../views/adminUsuarios/rolUsuarios.php';
+        $vista = __DIR__ . '/../../views/adminEmpresa/rolUsuarios.php';
         if (file_exists($vista)) {
             require $vista;
         } else {

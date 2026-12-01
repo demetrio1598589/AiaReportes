@@ -4,10 +4,11 @@ require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 use App\Middleware\AuthMiddleware;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Administrador_Oficina']);
+AuthMiddleware::checkRole(['Gerente_General']);
 
 $usuario = $_SESSION['user'] ?? null;
 $proyectos = $proyectos ?? [];
+$returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestionEmpresa');
 
 // Obtenemos el ID si estamos en modo edición
 $edit_id = $_GET['id'] ?? '';
@@ -36,6 +37,7 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/proyectos.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
@@ -61,7 +63,7 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
             <?php endif; ?>
 
             <div style="margin-bottom: 20px;">
-                <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudProyectos" class="btn-secondary"
+                <a href="<?= app_navigation_return_url('adminEmpresa', 'adminEmpresa/gestionEmpresa') ?>" class="btn-secondary"
                     style="text-decoration: none;">
                     ⬅️ Volver a Lista
                 </a>
@@ -79,6 +81,7 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
                     action="<?= BASE_PATH ?>index.php?uri=adminEmpresa/proyectos/save" method="POST"
                     onsubmit="return validateForm()">
                     <input type="hidden" id="proyecto_id" name="id_proyecto" value="<?= htmlspecialchars($edit_id) ?>">
+                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
 
                     <div class="form-row">
                         <div class="form-group">
@@ -89,11 +92,9 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
                         <div class="form-group">
                             <label for="tipo_lugar">Tipo de Lugar *</label>
                             <select id="tipo_lugar" name="tipo_lugar" required>
-                                <option value="Oficina">Oficina</option>
                                 <option value="Obra">Obra</option>
-                                <option value="Almacén">Almacén</option>
-                                <option value="Planta">Planta</option>
-                                <option value="Sucursal">Sucursal</option>
+                                <option value="Oficina">Oficina</option>
+                                <option value="Remoto">Remoto</option>
                             </select>
                         </div>
                     </div>
@@ -103,9 +104,8 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
                             <label for="estado_proyecto">Estado *</label>
                             <select id="estado_proyecto" name="estado_proyecto" required>
                                 <option value="Activo">Activo</option>
-                                <option value="Inactivo">Inactivo</option>
-                                <option value="Completado">Completado</option>
-                                <option value="En Pausa">En Pausa</option>
+                                <option value="Finalizado">Finalizado</option>
+                                <option value="Pausado">Pausado</option>
                             </select>
                         </div>
 
@@ -118,13 +118,25 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
 
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="fecha_inicio">Fecha de Inicio</label>
-                            <input type="date" id="fecha_inicio" name="fecha_inicio">
+                            <label for="fecha_inicio">Fecha de Inicio *</label>
+                            <input type="date" id="fecha_inicio" name="fecha_inicio"
+                                value="<?= $edit_id === '' ? date('Y-m-d') : '' ?>"
+                                min="<?= $edit_id === '' ? date('Y-m-d') : '' ?>" required>
+                            <label for="permitir_fecha_inicio_anterior" class="checkbox-label">
+                                <input type="checkbox" id="permitir_fecha_inicio_anterior"
+                                    name="permitir_fecha_inicio_anterior" value="1">
+                                Quiero crear el proyecto con una fecha anterior
+                            </label>
                         </div>
 
                         <div class="form-group">
                             <label for="fecha_fin_estimada">Fecha Fin Estimada</label>
                             <input type="date" id="fecha_fin_estimada" name="fecha_fin_estimada">
+                            <label for="fecha_fin_indeterminada" class="checkbox-label">
+                                <input type="checkbox" id="fecha_fin_indeterminada"
+                                    name="fecha_fin_indeterminada" value="1">
+                                La fecha de fin es indeterminada
+                            </label>
                         </div>
                     </div>
 

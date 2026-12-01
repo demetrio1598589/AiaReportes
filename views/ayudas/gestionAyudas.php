@@ -29,6 +29,9 @@ $urlManualPdf = $basePath . 'public/documentos/capacitacion.pdf';
 $urlManualDocx = $basePath . 'docs/capacitacion.docx';
 
 $rolActual = strtolower((string) ($usuario['nombre_rol'] ?? ($_SESSION['user_role'] ?? 'empleado')));
+$rutaDashboard = in_array($rolActual, ['admin', 'gerente_general'], true)
+    ? 'dashboard/superAdmin'
+    : ($rolActual === 'administrador_oficina' ? 'dashboard/admin' : 'dashboard/empleado');
 $etiquetasRol = [
     'admin' => 'Administrador del sistema',
     'gerente_general' => 'Gerente General',
@@ -41,10 +44,11 @@ $etiquetasRol = [
 ];
 $nombreRol = $etiquetasRol[$rolActual] ?? ucfirst(str_replace('_', ' ', $rolActual));
 
-$rolesRevision = ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'supervisor_campo'];
+$rolesRevision = ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'administrador_oficina'];
 $rolesAdministracion = ['admin', 'gerente_general', 'administrador_oficina'];
 $puedeRevisar = in_array($rolActual, $rolesRevision, true);
-$puedeAdministrar = in_array($rolActual, $rolesAdministracion, true);
+$puedeAdministrarUsuarios = in_array($rolActual, $rolesAdministracion, true);
+$puedeGestionarEmpresa = $rolActual === 'gerente_general';
 
 $secciones = [
     'inicio' => [
@@ -52,10 +56,20 @@ $secciones = [
         'icono' => 'bi-house-door',
         'descripcion' => 'Qué ofrece esta ayuda y cómo navegar.',
     ],
+    'dashboard' => [
+        'titulo' => 'Dashboard',
+        'icono' => 'bi-grid-1x2',
+        'descripcion' => 'Resumen del trabajo y accesos según el rol.',
+    ],
+    'perfil' => [
+        'titulo' => 'Mi perfil',
+        'icono' => 'bi-person-badge',
+        'descripcion' => 'Datos personales, asignaciones y seguridad.',
+    ],
     'asistencia' => [
         'titulo' => 'Marcar Asistencia',
         'icono' => 'bi-calendar-check',
-        'descripcion' => 'Entrada, salida, geolocalización y fin de semana.',
+        'descripcion' => 'Sede central, proyectos, geolocalización y emergencia.',
     ],
     'justificaciones' => [
         'titulo' => 'Justificaciones',
@@ -87,6 +101,11 @@ $secciones = [
         'icono' => 'bi-layers',
         'descripcion' => 'Snapshots, comparación y trazabilidad.',
     ],
+    'notificaciones' => [
+        'titulo' => 'Notificaciones',
+        'icono' => 'bi-bell',
+        'descripcion' => 'Recordatorios, avisos recientes e historial.',
+    ],
 ];
 
 if ($puedeRevisar) {
@@ -97,11 +116,19 @@ if ($puedeRevisar) {
     ];
 }
 
-if ($puedeAdministrar) {
-    $secciones['administracion'] = [
-        'titulo' => 'Usuarios y proyectos',
+if ($puedeAdministrarUsuarios) {
+    $secciones['usuarios'] = [
+        'titulo' => 'Usuarios y asignaciones',
         'icono' => 'bi-people',
-        'descripcion' => 'Altas, roles, proyectos y asignaciones.',
+        'descripcion' => 'Altas, estados, áreas, cargos y proyectos asignados.',
+    ];
+}
+
+if ($puedeGestionarEmpresa) {
+    $secciones['empresa'] = [
+        'titulo' => 'Empresa',
+        'icono' => 'bi-buildings',
+        'descripcion' => 'Áreas, cargos y proyectos de la organización.',
     ];
 }
 
@@ -121,8 +148,8 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Centro de Ayuda - AiaReportes</title>
-    <link rel="stylesheet" href="<?= $basePath ?>public/css/styles.css?v=20261115">
-    <link rel="stylesheet" href="<?= $basePath ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= $basePath ?>public/css/styles.css">
+    <link rel="stylesheet" href="<?= $basePath ?>public/css/header.css">
     <link rel="stylesheet" href="<?= $basePath ?>public/css/footer.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <script defer src="<?= $basePath ?>public/js/header.js"></script>
@@ -130,14 +157,14 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
     <script defer src="<?= $basePath ?>public/js/menu.js"></script>
     <style>
         :root {
-            --primary-blue: #1e3a8a;
-            --light-blue: #f1f5f9;
-            --accent-blue: #2563eb;
-            --text-dark: #0f172a;
-            --text-muted: #475569;
-            --border-color: #e2e8f0;
-            --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            --primary-blue: var(--color-azul);
+            --light-blue: var(--panel-bg, #f5f7fb);
+            --accent-blue: var(--color-naranja);
+            --text-dark: var(--panel-ink, #131c33);
+            --text-muted: var(--panel-soft, #5d6a85);
+            --border-color: var(--panel-line, #e6eaf2);
+            --shadow-sm: var(--panel-shadow, 0 1px 2px rgba(15, 23, 42, 0.05));
+            --shadow-md: var(--panel-shadow-hover, 0 4px 12px rgba(15, 23, 42, 0.12));
         }
 
         .visually-hidden {
@@ -158,7 +185,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             align-items: flex-start;
             gap: 24px;
             flex-wrap: wrap;
-            margin-bottom: 20px;
+            margin-bottom: 0;
         }
 
         .help-eyebrow {
@@ -169,15 +196,15 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             font-weight: 800;
             letter-spacing: 0.08em;
             text-transform: uppercase;
-            color: var(--accent-blue);
+            color: var(--panel-accent);
             margin-bottom: 6px;
         }
 
         .help-hero h1 {
             margin: 0;
-            font-weight: 700;
-            color: var(--primary-blue);
-            font-size: 2rem;
+            font-weight: 800;
+            color: var(--panel-ink);
+            font-size: clamp(1.35rem, 1.1rem + 0.9vw, 1.85rem);
             letter-spacing: -0.025em;
             line-height: 1.15;
         }
@@ -196,8 +223,9 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             min-width: 220px;
             padding: 14px 18px;
             border: 1px solid var(--border-color);
-            border-radius: 12px;
-            background: #f8fafc;
+            border-radius: var(--panel-radius);
+            background: #fff;
+            box-shadow: var(--panel-shadow);
         }
 
         .help-role-label {
@@ -224,7 +252,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             align-items: flex-start;
             gap: 16px;
             flex-wrap: wrap;
-            margin-bottom: 24px;
+            margin-bottom: 0;
         }
 
         .help-search {
@@ -237,7 +265,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             width: 100%;
             padding: 12px 40px;
             border: 1px solid var(--border-color);
-            border-radius: 10px;
+            border-radius: var(--panel-radius-sm);
             background: #fff;
             color: var(--text-dark);
             font-size: 0.95rem;
@@ -245,8 +273,8 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         }
 
         .help-search input:focus {
-            outline: 2px solid #bfdbfe;
-            border-color: #60a5fa;
+            outline: 2px solid rgba(3, 0, 131, 0.16);
+            border-color: var(--color-azul);
         }
 
         .help-search > i {
@@ -308,7 +336,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
 
         .help-result:hover,
         .help-result:focus-visible {
-            background: #eff6ff;
+            background: var(--panel-bg);
             outline: none;
         }
 
@@ -363,16 +391,16 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             align-items: center;
             justify-content: space-between;
             gap: 20px;
-            margin: -8px 0 24px;
+            margin: 0;
             padding: 18px 20px;
-            border: 1px solid #bfdbfe;
-            border-radius: 12px;
-            background: linear-gradient(120deg, #eff6ff, #fff);
+            border: 1px solid var(--panel-line);
+            border-radius: var(--panel-radius);
+            background: linear-gradient(120deg, #fff1df, #fff);
         }
 
         .manual-panel h2 {
             margin: 0;
-            color: var(--primary-blue);
+            color: var(--panel-ink);
             font-size: 1.05rem;
         }
 
@@ -397,8 +425,8 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
 
         .help-container {
             display: flex;
-            gap: 30px;
-            margin-top: 20px;
+            gap: 24px;
+            margin-top: 0;
             min-width: 0;
             animation: fadeIn 0.5s ease-out;
         }
@@ -424,9 +452,9 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             height: fit-content;
             padding: 20px;
             border: 1px solid var(--border-color);
-            border-radius: 12px;
+            border-radius: var(--panel-radius);
             background: #fff;
-            box-shadow: var(--shadow-sm);
+            box-shadow: var(--panel-shadow);
         }
 
         .sidebar-title {
@@ -449,7 +477,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             gap: 12px;
             padding: 10px 14px;
             margin-bottom: 4px;
-            border-radius: 6px;
+            border-radius: var(--panel-radius-sm);
             color: var(--text-dark);
             text-decoration: none;
             font-size: 0.92rem;
@@ -466,6 +494,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         .nav-link.active {
             background: var(--primary-blue);
             color: #fff;
+            box-shadow: inset 3px 0 0 var(--panel-accent);
         }
 
         .nav-link i {
@@ -477,11 +506,11 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         .help-main {
             flex: 1;
             min-width: 0;
-            padding: 40px;
+            padding: 32px;
             border: 1px solid var(--border-color);
-            border-radius: 12px;
+            border-radius: var(--panel-radius);
             background: #fff;
-            box-shadow: var(--shadow-sm);
+            box-shadow: var(--panel-shadow);
             overflow-wrap: anywhere;
         }
 
@@ -499,7 +528,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             align-items: center;
             gap: 12px;
             margin: 0 0 20px;
-            color: var(--primary-blue);
+            color: var(--panel-ink);
             font-size: 1.5rem;
             font-weight: 700;
             line-height: 1.25;
@@ -530,9 +559,9 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         .guide-card {
             margin-bottom: 22px;
             padding: 20px;
-            border-left: 4px solid var(--primary-blue);
-            border-radius: 0 8px 8px 0;
-            background: #f8fafc;
+            border-left: 4px solid var(--panel-accent);
+            border-radius: 0 var(--panel-radius-sm) var(--panel-radius-sm) 0;
+            background: var(--panel-bg);
         }
 
         .guide-card h3 {
@@ -612,7 +641,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             width: 32px;
             height: 32px;
             border-radius: 50%;
-            background: var(--primary-blue);
+            background: var(--panel-blue);
             color: #fff;
             font-weight: 700;
         }
@@ -640,8 +669,8 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             gap: 8px;
             margin-top: 14px;
             padding: 9px 16px;
-            border-radius: 8px;
-            background: var(--primary-blue);
+            border-radius: var(--panel-radius-sm);
+            background: var(--panel-blue);
             color: #fff !important;
             font-size: 0.86rem;
             font-weight: 700;
@@ -649,7 +678,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         }
 
         .help-module-link:hover {
-            background: #172554;
+            background: var(--panel-navy-3);
         }
 
         .quick-links {
@@ -666,7 +695,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             width: 100%;
             padding: 14px 16px;
             border: 1px solid var(--border-color);
-            border-radius: 10px;
+            border-radius: var(--panel-radius-sm);
             background: #fff;
             text-align: left;
             font-family: inherit;
@@ -675,8 +704,8 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         }
 
         .quick-link:hover {
-            border-color: #93c5fd;
-            background: #f8fbff;
+            border-color: var(--panel-blue);
+            background: var(--panel-bg);
             transform: translateY(-1px);
         }
 
@@ -706,7 +735,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         .faq-item {
             margin-bottom: 15px;
             border: 1px solid var(--border-color);
-            border-radius: 8px;
+            border-radius: var(--panel-radius-sm);
             overflow: hidden;
         }
 
@@ -729,7 +758,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         }
 
         .faq-question:hover {
-            background: var(--light-blue);
+            background: var(--panel-bg);
         }
 
         .faq-question i {
@@ -772,7 +801,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         .info-card {
             padding: 18px 14px;
             border-radius: 12px;
-            background: var(--light-blue);
+            background: var(--panel-bg);
             text-align: center;
         }
 
@@ -921,6 +950,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= $basePath ?>public/css/panel.css">
 </head>
 
 <body>
@@ -930,24 +960,27 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
         <?php require __DIR__ . '/../layout/menu.php'; ?>
 
         <main class="content">
+            <div class="panel-page help-page">
             <div class="help-hero">
                 <div>
                     <span class="help-eyebrow"><i class="bi bi-life-preserver"></i> Centro de Ayuda</span>
                     <h1>Guías de uso de AiaReportes</h1>
                     <p>
-                        Consulte el procedimiento de cada módulo, la regla de asistencia de fin de semana y el flujo
-                        completo de informes, revisiones y versiones. El contenido se adapta a su rol.
+                        Consulte cómo usar el dashboard, el perfil, la asistencia y los informes por proyecto.
+                        Las guías de administración y revisión se muestran según su rol.
                     </p>
                 </div>
                 <div class="help-role">
                     <span class="help-role-label">Sesión actual</span>
                     <strong><?= htmlspecialchars($nombreRol) ?></strong>
                     <small>
-                        <?= $puedeAdministrar
-                            ? 'Acceso a guías de administración, revisión y uso general.'
+                        <?= $puedeGestionarEmpresa
+                            ? 'Acceso a guías de empresa, usuarios, revisión y uso general.'
+                            : ($puedeAdministrarUsuarios
+                                ? 'Acceso a guías de usuarios, revisión y uso general.'
                             : ($puedeRevisar
                                 ? 'Acceso a guías de revisión y uso general.'
-                                : 'Acceso a las guías de su trabajo diario.') ?>
+                                : 'Acceso a las guías de su trabajo diario.')) ?>
                     </small>
                 </div>
             </div>
@@ -1036,23 +1069,37 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                                 También puede entrar desde el enlace <strong>? Ayuda</strong> de cada módulo: la guía se
                                 abrirá en la sección correspondiente.</p>
                             <ul>
-                                <li><strong>Asistencia:</strong> marcación diaria, tardanzas, justificaciones y regla de
-                                    fin de semana.</li>
+                                <li><strong>Dashboard y perfil:</strong> resumen según el rol, datos personales,
+                                    asignaciones y seguridad.</li>
+                                <li><strong>Asistencia:</strong> registro en sede central o proyecto, geolocalización,
+                                    alternativa de emergencia, tardanzas y justificaciones.</li>
                                 <li><strong>Informes:</strong> informe diario, informe semanal, días sin asistencia y
-                                    envío a revisión.</li>
+                                    trazabilidad por proyecto.</li>
                                 <li><strong>Revisión y versiones:</strong> observaciones, subsanación, aprobación,
                                     snapshots y comparación.</li>
-                                <?php if ($puedeAdministrar): ?>
-                                    <li><strong>Administración:</strong> usuarios, roles, proyectos y asignaciones.</li>
+                                <li><strong>Notificaciones:</strong> recordatorios, actividad reciente e historial.</li>
+                                <?php if ($puedeAdministrarUsuarios): ?>
+                                    <li><strong>Usuarios:</strong> estado de cuentas, áreas, cargos y asignaciones.</li>
+                                <?php endif; ?>
+                                <?php if ($puedeGestionarEmpresa): ?>
+                                    <li><strong>Empresa:</strong> estructura y proyectos, reservado a Gerencia General.</li>
                                 <?php endif; ?>
                             </ul>
                         </div>
 
                         <div class="guide-card info">
                             <h3><i class="bi bi-calendar3"></i> Regla de fin de semana</h3>
-                            <p>La asistencia automática del login y la creación automática del informe diario solo se
-                                ejecutan de <strong>lunes a viernes</strong>. Sábado y domingo el colaborador decide si
-                                laboró: marca su asistencia manualmente y genera el informe solo si corresponde.</p>
+                            <p>La entrada se registra automáticamente al iniciar sesión desde la <strong>sede
+                                    central</strong>. En los proyectos, cada colaborador debe marcar su asistencia.
+                                La creación automática de informes por asistencia ocurre de lunes a viernes; sábado
+                                y domingo, si laboró, marque manualmente y genere el informe solo si corresponde.</p>
+                        </div>
+
+                        <div class="guide-card">
+                            <h3><i class="bi bi-signpost"></i> Navegación entre vistas</h3>
+                            <p>Use la ruta superior para volver al módulo o a la lista correspondiente. Los botones
+                                <strong>Cancelar</strong> y <strong>Volver</strong> conservan la navegación dentro del
+                                módulo; evite salir de una sección usando una URL distinta.</p>
                         </div>
 
                         <h3 style="margin: 24px 0 0; color: var(--text-dark); font-size: 1rem;">Accesos rápidos</h3>
@@ -1072,6 +1119,62 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                         </div>
                     </section>
 
+                    <!-- SECCIÓN: DASHBOARD -->
+                    <section id="dashboard" class="help-section <?= $seccionInicial === 'dashboard' ? 'active' : '' ?>">
+                        <h2><i class="bi bi-grid-1x2"></i> Dashboard según su rol</h2>
+                        <p>El dashboard resume la información y las acciones que corresponden a su trabajo. Los módulos
+                            disponibles dependen del rol y de los proyectos asignados.</p>
+
+                        <div class="guide-card info">
+                            <h3><i class="bi bi-person-workspace"></i> Qué muestra cada panel</h3>
+                            <ul>
+                                <?php if (in_array($rolActual, ['admin', 'gerente_general'], true)): ?>
+                                    <li><strong>Administrador y Gerente General:</strong> panorama global de personal,
+                                        asistencia, informes, actividad y proyectos.</li>
+                                <?php elseif ($rolActual === 'administrador_oficina'): ?>
+                                    <li><strong>Administrador de Oficina:</strong> asignaciones de personal, pendientes
+                                        administrativos y actividad reciente.</li>
+                                <?php elseif (in_array($rolActual, ['jefe_proyectos', 'residente_obra', 'supervisor_campo'], true)): ?>
+                                    <li><strong>Jefaturas de proyecto:</strong> resumen personal y actividad del equipo
+                                        en los proyectos a su cargo.</li>
+                                <?php else: ?>
+                                    <li><strong>Colaboradores:</strong> asistencia, informes y proyectos propios.</li>
+                                <?php endif; ?>
+                            </ul>
+                            <p>Use las tarjetas y accesos rápidos para ir a la tarea pendiente. Si falta un proyecto o
+                                una opción, confirme primero su rol y sus asignaciones con administración.</p>
+                        </div>
+
+                        <a class="help-module-link" href="<?= $urlModulo($rutaDashboard) ?>">
+                            <i class="bi bi-box-arrow-up-right"></i> Ir al Dashboard
+                        </a>
+                    </section>
+
+                    <!-- SECCIÓN: PERFIL -->
+                    <section id="perfil" class="help-section <?= $seccionInicial === 'perfil' ? 'active' : '' ?>">
+                        <h2><i class="bi bi-person-badge"></i> Mi perfil</h2>
+                        <p>El perfil reúne sus datos personales, rol, estado, horario, área, cargos y todos los
+                            proyectos asignados.</p>
+
+                        <div class="guide-card">
+                            <h3><i class="bi bi-pencil-square"></i> Mantenga sus datos al día</h3>
+                            <p>Entre a <strong>Mi perfil</strong> para revisar la información y use <strong>Editar
+                                    datos</strong> para actualizar los campos permitidos. Los datos de asignación
+                                (rol, área, cargo, horario y proyectos) los administra el personal autorizado.</p>
+                        </div>
+
+                        <div class="guide-card info">
+                            <h3><i class="bi bi-shield-lock"></i> Acceso y elementos del perfil</h3>
+                            <p>Desde los accesos rápidos puede cambiar su contraseña y gestionar la foto o firma digital
+                                cuando estas opciones estén disponibles para su cuenta. Si su perfil muestra un área,
+                                cargo o proyecto incorrecto, solicite la corrección a administración.</p>
+                        </div>
+
+                        <a class="help-module-link" href="<?= $urlModulo('perfil/perfilUsuario') ?>">
+                            <i class="bi bi-box-arrow-up-right"></i> Ir a Mi perfil
+                        </a>
+                    </section>
+
                     <!-- SECCIÓN: ASISTENCIA -->
                     <section id="asistencia" class="help-section <?= $seccionInicial === 'asistencia' ? 'active' : '' ?>">
                         <h2><i class="bi bi-calendar-check"></i> Cómo Marcar Asistencia</h2>
@@ -1088,9 +1191,10 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                         <div class="guide-step">
                             <div class="step-number">2</div>
                             <div class="step-content">
-                                <h3>Permita la ubicación</h3>
-                                <p>El navegador solicitará acceso a su ubicación. Acepte para que el sistema valide que
-                                    se encuentra dentro del radio permitido del proyecto asignado.</p>
+                                <h3>Marque desde su proyecto</h3>
+                                <p>Si trabaja en un proyecto, permita la ubicación y obténgala antes de registrar la
+                                    entrada o salida. El sistema compara su posición con los proyectos activos que
+                                    tiene asignados.</p>
                             </div>
                         </div>
 
@@ -1104,19 +1208,27 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                         </div>
 
                         <div class="guide-card warn">
-                            <h3><i class="bi bi-exclamation-triangle"></i> Fuera del radio permitido</h3>
+                            <h3><i class="bi bi-exclamation-triangle"></i> Ubicación no disponible</h3>
                             <p>Si el sistema indica que está fuera de la zona, verifique que el GPS esté activo y en
-                                alta precisión, y que se encuentre dentro del área configurada para su proyecto. Si el
-                                problema persiste, comuníquese con su supervisor o con el administrador.</p>
+                                alta precisión, y que se encuentre dentro del área configurada de un proyecto asignado.
+                                La marcación de emergencia no sustituye la geolocalización cuando el sistema confirma
+                                que está fuera de la zona permitida.</p>
                         </div>
 
                         <div class="guide-card info">
-                            <h3><i class="bi bi-calendar3"></i> Lunes a viernes y fin de semana</h3>
-                            <p><strong>Lunes a viernes:</strong> al iniciar sesión, los usuarios de sede central
-                                registran su asistencia automáticamente y se crea el informe diario.</p>
-                            <p><strong>Sábado y domingo:</strong> no hay marcación ni informe automático. Si el
-                                colaborador labora, marca su asistencia manualmente; el informe se genera después, solo
-                                si corresponde. Si no laboró, no debe marcar ni generar nada.</p>
+                            <h3><i class="bi bi-geo-alt"></i> Sede central, múltiples proyectos y emergencia</h3>
+                            <p><strong>Sede central:</strong> la entrada se registra al iniciar sesión. <strong>En
+                                    proyectos:</strong> marque entrada y salida con ubicación; si tiene varios
+                                proyectos, basta con estar dentro del radio de cualquiera de sus proyectos activos y el
+                                sistema identifica el proyecto coincidente.</p>
+                            <p>Use <strong>Registrar y notificar</strong> solo si no puede obtener geolocalización o
+                                las coordenadas del proyecto no están disponibles. Seleccione el proyecto asignado e
+                                indique un motivo de 10 a 500 caracteres. La marcación se registra y se avisa a
+                                Gerencia General y a los responsables activos del proyecto. Si no hay responsables
+                                disponibles, contacte a administración.</p>
+                            <p><strong>Fin de semana:</strong> no hay registro de entrada ni informe automático. Si
+                                laboró, marque manualmente y genere el informe correspondiente; si no laboró, no genere
+                                registros.</p>
                         </div>
 
                         <a class="help-module-link" href="<?= $urlModulo('asistencia/marcarAsistencia') ?>">
@@ -1171,6 +1283,14 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                         <h2><i class="bi bi-journal-text"></i> Informe Diario</h2>
                         <p>El informe diario registra las actividades de una fecha. Se organiza en secciones y se envía
                             a revisión cuando está completo.</p>
+
+                        <div class="guide-card info">
+                            <h3><i class="bi bi-folder2"></i> Proyecto y rango de fechas</h3>
+                            <p>Cada informe pertenece a un proyecto y una fecha. Si tiene varios proyectos asignados,
+                                confirme que está trabajando en el proyecto correcto antes de crear o editar el informe.
+                                Solo se generan informes dentro del periodo vigente del proyecto; la generación
+                                retroactiva está limitada a los últimos 30 días.</p>
+                        </div>
 
                         <div class="guide-step">
                             <div class="step-number">1</div>
@@ -1250,6 +1370,14 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                         <h2><i class="bi bi-calendar-week"></i> Informe Semanal</h2>
                         <p>El informe semanal consolida las actividades de la semana en secciones editables. Se envía
                             al mismo flujo de revisión que el informe diario.</p>
+
+                        <div class="guide-card info">
+                            <h3><i class="bi bi-diagram-3"></i> Una semana por proyecto</h3>
+                            <p>El informe semanal se genera para un proyecto y una semana específicos. Si participa en
+                                varios proyectos, elija el proyecto correspondiente y complete su informe por separado.
+                                El periodo debe estar dentro de las fechas vigentes del proyecto; no se crea un informe
+                                nuevo para un proyecto que terminó antes de esa semana.</p>
+                        </div>
 
                         <div class="guide-step">
                             <div class="step-number">1</div>
@@ -1344,6 +1472,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                             <ul>
                                 <li>No se permiten fechas futuras.</li>
                                 <li>Solo se permite generar informes de los últimos 30 días.</li>
+                                <li>La fecha debe pertenecer al periodo vigente del proyecto seleccionado.</li>
                                 <li>No se puede duplicar el informe diario de una misma fecha.</li>
                                 <li>El motivo es obligatorio y debe describir la situación.</li>
                                 <li>Un administrador puede generar para otro usuario; un colaborador solo para sí mismo.</li>
@@ -1365,14 +1494,21 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                     <!-- SECCIÓN: HISTORIAL -->
                     <section id="historial" class="help-section <?= $seccionInicial === 'historial' ? 'active' : '' ?>">
                         <h2><i class="bi bi-clock-history"></i> Historial y reportes</h2>
-                        <p>Los informes se consultan según el rol: el colaborador ve los propios y los revisores
-                            acceden al historial maestro.</p>
+                        <p>El sistema conserva el historial y la trazabilidad de los informes. La información visible
+                            depende del rol y del alcance de proyectos asignados.</p>
 
                         <div class="guide-card">
                             <h3><i class="bi bi-person"></i> Mis informes</h3>
-                            <p>En <strong>Mis Informes</strong> encontrará sus reportes diarios, semanales y mensuales
+                            <p>En <strong>Mis Informes</strong> encontrará sus reportes diarios y semanales
                                 con su estado. Los informes diarios se abren en el visor del día; los semanales en su
                                 vista de consulta o impresión.</p>
+                        </div>
+
+                        <div class="guide-card warn">
+                            <h3><i class="bi bi-calendar-x"></i> Límite de edición</h3>
+                            <p>Los informes se pueden generar o corregir solo dentro de los rangos permitidos. Las
+                                fechas retroactivas están limitadas a 30 días; los informes más antiguos se conservan
+                                para consulta, pero no se editan fuera de ese plazo.</p>
                         </div>
 
                         <div class="guide-card">
@@ -1387,6 +1523,17 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                             </ul>
                         </div>
 
+                        <?php if ($puedeRevisar): ?>
+                            <div class="guide-card info">
+                                <h3><i class="bi bi-folder2-open"></i> Trazabilidad por proyecto</h3>
+                                <p>En <strong>Informes por proyecto</strong> verá tarjetas de los proyectos que puede
+                                    consultar; Gerencia General tiene alcance global y los demás revisores ven sus
+                                    proyectos asignados. Abra una tarjeta para filtrar los informes semanales de ese
+                                    proyecto y seguir sus estados y versiones.</p>
+                                <a href="<?= $urlModulo('informes/informesPorProyecto') ?>">Abrir Informes por proyecto →</a>
+                            </div>
+                        <?php endif; ?>
+
                         <div class="guide-card info">
                             <h3><i class="bi bi-info-circle"></i> Estados del informe</h3>
                             <p><strong>Borrador:</strong> en edición. <strong>Enviado:</strong> pendiente de revisión.
@@ -1396,9 +1543,9 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                                 conservado para consulta.</p>
                         </div>
 
-                        <a class="help-module-link" href="<?= $urlModulo($puedeRevisar ? 'informes/historialInformes' : 'informes/misInformes') ?>">
+                        <a class="help-module-link" href="<?= $urlModulo($puedeRevisar ? 'informes/informesPorProyecto' : 'informes/misInformes') ?>">
                             <i class="bi bi-box-arrow-up-right"></i>
-                            <?= $puedeRevisar ? 'Ir al Historial Maestro' : 'Ir a Mis Informes' ?>
+                            <?= $puedeRevisar ? 'Ir a Informes por proyecto' : 'Ir a Mis Informes' ?>
                         </a>
                     </section>
 
@@ -1442,6 +1589,50 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                         </a>
                     </section>
 
+                    <!-- SECCIÓN: NOTIFICACIONES -->
+                    <section id="notificaciones" class="help-section <?= $seccionInicial === 'notificaciones' ? 'active' : '' ?>">
+                        <h2><i class="bi bi-bell"></i> Notificaciones y recordatorios</h2>
+                        <p>Las notificaciones avisan sobre revisiones, observaciones, asistencia y mensajes. Abra el
+                            aviso para ir al registro relacionado y marque como leídas las notificaciones atendidas.</p>
+
+                        <div class="guide-card">
+                            <h3><i class="bi bi-inbox"></i> Recientes e historial personal</h3>
+                            <ul>
+                                <li><strong>Actividad reciente:</strong> muestra las notificaciones de los últimos
+                                    siete días.</li>
+                                <li><strong>Mis notificaciones:</strong> conserva el historial personal completo y
+                                    permite recorrerlo por páginas.</li>
+                                <li>El menú de avisos recientes no muestra notificaciones de más de 30 días; siguen
+                                    disponibles en el historial personal y no se eliminan por dejar de ser recientes.</li>
+                                <?php if (in_array($rolActual, ['admin', 'gerente_general'], true)): ?>
+                                    <li><strong>Historial de notificaciones:</strong> permite consultar el historial
+                                        global del sistema.</li>
+                                <?php endif; ?>
+                            </ul>
+                        </div>
+
+                        <div class="guide-card info">
+                            <h3><i class="bi bi-calendar2-check"></i> Recordatorios de informes</h3>
+                            <ul>
+                                <li>Los informes semanales por revisar son normales durante los días 1 a 3; del día 4
+                                    al 6 pasan a urgencia media y al llegar a la semana siguiente son muy urgentes.</li>
+                                <li>Cuando tres o más informes llegan al día 4 sin revisión, se envía una notificación
+                                    agrupada con los informes que requieren atención. Los pendientes muy urgentes
+                                    generan un recordatorio diario.</li>
+                                <li>El envío del informe semanal recibe un recordatorio el día 4 y avisos diarios al
+                                    superar el día 7. Los informes diarios no generan este recordatorio de envío.</li>
+                                <li>Las observaciones tienen tres días hábiles para subsanarse; el día 4 se recuerda y,
+                                    desde el día 7, se recuerda diariamente.</li>
+                                <li>Los recordatorios de informes de un destinatario se agrupan en una notificación
+                                    diaria cuando coinciden el mismo día.</li>
+                            </ul>
+                        </div>
+
+                        <a class="help-module-link" href="<?= $urlModulo('notificaciones/gestionNotificaciones') ?>">
+                            <i class="bi bi-box-arrow-up-right"></i> Ir a Notificaciones
+                        </a>
+                    </section>
+
                     <?php if ($puedeRevisar): ?>
                         <!-- SECCIÓN: REVISIÓN -->
                         <section id="revision" class="help-section <?= $seccionInicial === 'revision' ? 'active' : '' ?>">
@@ -1453,7 +1644,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                                 <div class="step-number">1</div>
                                 <div class="step-content">
                                     <h3>Filtre la bandeja</h3>
-                                    <p>En <strong>Validación de Informes</strong> use las pestañas <strong>Todos,
+                                    <p>En <strong>Revisar Informes</strong> use las pestañas <strong>Todos,
                                             Diarios, Semanales</strong> y el buscador para ubicar el informe. En
                                         pantallas grandes la tarjeta de revisión aparece a la derecha; en pantallas
                                         pequeñas se muestra debajo del contenido.</p>
@@ -1474,9 +1665,10 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                                 <div class="step-content">
                                     <h3>Registre observaciones</h3>
                                     <p>Agregue una o varias observaciones indicando la <strong>sección</strong>, la
-                                        <strong>prioridad</strong> y una descripción precisa. Al guardarlas, el informe
-                                        pasa a <strong>Observado</strong> o <strong>En Corrección</strong> y el autor
-                                        recibe la indicación para subsanar.</p>
+                                        <strong>prioridad</strong> y una descripción precisa. Al guardarlas, se conserva
+                                        una nueva versión observada y el autor debe corregir sobre la versión siguiente.
+                                        Si se observa un informe semanal, también se versionan y observan los informes
+                                        diarios asociados a ese usuario, proyecto y semana.</p>
                                 </div>
                             </div>
 
@@ -1505,62 +1697,127 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                                     para agilizar la corrección.</p>
                             </div>
 
+                            <div class="guide-card warn">
+                                <h3><i class="bi bi-hourglass-split"></i> Prioridad de revisión</h3>
+                                <p>Los informes semanales se consideran normales durante los días 1 a 3 desde el envío,
+                                    de urgencia media entre los días 4 y 6, y muy urgentes al llegar a la semana
+                                    siguiente o al cumplir 7 días. La bandeja presenta tarjetas por proyecto y ordena
+                                    primero los que necesitan más atención; Gerencia General puede ver todos los
+                                    proyectos y los demás revisores los que tienen asignados.</p>
+                            </div>
+
                             <a class="help-module-link" href="<?= $urlModulo('informes/validarInforme') ?>">
-                                <i class="bi bi-box-arrow-up-right"></i> Ir a Validación de Informes
+                                <i class="bi bi-box-arrow-up-right"></i> Ir a Revisar Informes
                             </a>
                         </section>
                     <?php endif; ?>
 
-                    <?php if ($puedeAdministrar): ?>
-                        <!-- SECCIÓN: ADMINISTRACIÓN -->
-                        <section id="administracion"
-                            class="help-section <?= $seccionInicial === 'administracion' ? 'active' : '' ?>">
-                            <h2><i class="bi bi-people"></i> Usuarios y proyectos</h2>
-                            <p>La administración de usuarios, roles y proyectos determina quién puede marcar asistencia y
-                                a qué proyecto se imputan los informes.</p>
+                    <?php if ($puedeAdministrarUsuarios): ?>
+                        <!-- SECCIÓN: USUARIOS -->
+                        <section id="usuarios" class="help-section <?= $seccionInicial === 'usuarios' ? 'active' : '' ?>">
+                            <h2><i class="bi bi-people"></i> Usuarios y asignaciones</h2>
+                            <p>La gestión de usuarios está disponible para los roles administrativos autorizados.
+                                Desde la lista se puede buscar colaboradores y resolver sus asignaciones habituales.</p>
 
                             <div class="guide-card">
-                                <h3><i class="bi bi-person-plus"></i> Usuarios</h3>
+                                <h3><i class="bi bi-person-plus"></i> Alta y actualización</h3>
                                 <ul>
                                     <li>Complete nombres, apellidos, DNI (8 dígitos), correo válido y único, rol, área,
-                                        horario, proyecto y contraseña inicial. El celular es opcional; si se registra,
+                                        horario, uno o varios proyectos y contraseña inicial. El celular es opcional; si se registra,
                                         debe contener 9 dígitos. El cargo también es opcional.</li>
                                     <li>Verifique el estado <strong>Activo</strong>; un usuario inactivo no puede marcar
                                         asistencia.</li>
-                                    <li>Si crea un proyecto rápido desde el alta, complete sus coordenadas y radio en la
-                                        gestión de proyectos antes de usar la marcación GPS.</li>
-                                    <li>Los roles de revisión acceden a la bandeja de validación; los roles
-                                        administrativos acceden a usuarios y empresa.</li>
+                                    <li>Si se crea un proyecto desde el alta rápida, Gerencia General debe completar
+                                        sus coordenadas y radio antes de habilitar la marcación GPS.</li>
+                                    <li>Los roles de revisión acceden a su bandeja; Empresa está reservada a Gerencia
+                                        General.</li>
                                 </ul>
                             </div>
 
                             <div class="guide-card">
-                                <h3><i class="bi bi-building"></i> Proyectos</h3>
+                                <h3><i class="bi bi-building"></i> Asignaciones de proyecto</h3>
                                 <ul>
-                                    <li>Registre el proyecto con su ubicación y radio permitido para la marcación con
-                                        GPS.</li>
-                                    <li>Asigne colaboradores al proyecto; la asistencia y el informe toman ese proyecto
-                                        como referencia.</li>
-                                    <li>Mantenga actualizadas las coordenadas para evitar rechazos por estar fuera de
-                                        zona.</li>
+                                    <li>Asigne uno o más proyectos existentes desde las acciones de gestión de
+                                        usuarios.</li>
+                                    <li>La asistencia y los informes se vinculan al proyecto en el que se realizó el
+                                        trabajo.</li>
+                                    <li>Gerencia General mantiene las coordenadas, radios y fechas de vigencia desde
+                                        Empresa.</li>
                                 </ul>
                             </div>
 
+                            <div class="guide-card info">
+                                <h3><i class="bi bi-diagram-3"></i> Una persona, varios proyectos</h3>
+                                <p>La asignación admite varios proyectos activos por colaborador. Use la asignación
+                                    rápida para agregar o retirar proyectos; las coordenadas, radios y fechas de
+                                    vigencia del proyecto se mantienen desde Empresa, accesible solo a Gerencia
+                                    General.</p>
+                                <p>Si necesita corregir las asignaciones de área o cargo, use las acciones directas
+                                    de la lista de usuarios para evitar cambiar de módulo sin contexto.</p>
+                            </div>
+
                             <div class="guide-card warn">
-                                <h3><i class="bi bi-shield-lock"></i> Buenas prácticas</h3>
-                                <p>Antes de desactivar un usuario, revise que no tenga informes en revisión. Los cambios
+                                <h3><i class="bi bi-person-slash"></i> Suspender una cuenta</h3>
+                                <p>Suspender una cuenta conserva el historial del colaborador. Antes de desactivar un
+                                    usuario, revise que no tenga informes en revisión. Los cambios
                                     de rol afectan el acceso a la revisión y a la administración; documente el motivo del
                                     cambio.</p>
+                            </div>
+
+                            <div class="guide-card">
+                                <h3><i class="bi bi-list-ol"></i> Listas y páginas</h3>
+                                <p>Use el buscador y los filtros para encontrar al colaborador. En los listados
+                                    paginados, el texto <strong>Mostrando 40 a 60 de 137</strong> indica el rango
+                                    visible y el total; utilice los controles de página para continuar.</p>
                             </div>
 
                             <div style="display:flex; gap:10px; flex-wrap:wrap;">
                                 <a class="help-module-link" href="<?= $urlModulo('adminUsuarios/gestionUsuarios') ?>">
                                     <i class="bi bi-people"></i> Gestionar usuarios
                                 </a>
-                                <a class="help-module-link" href="<?= $urlModulo('adminEmpresa/gestionEmpresa') ?>">
-                                    <i class="bi bi-building"></i> Gestionar empresa y proyectos
+                                <a class="help-module-link" href="<?= $urlModulo('adminUsuarios/suspenderUsuarios') ?>">
+                                    <i class="bi bi-person-slash"></i> Suspensiones
+                                </a>
+                                <a class="help-module-link" href="<?= $urlModulo('adminUsuarios/AsignacionHorario') ?>">
+                                    <i class="bi bi-calendar2-week"></i> Proyectos y horarios
                                 </a>
                             </div>
+                        </section>
+                    <?php endif; ?>
+
+                    <?php if ($puedeGestionarEmpresa): ?>
+                        <!-- SECCIÓN: EMPRESA -->
+                        <section id="empresa" class="help-section <?= $seccionInicial === 'empresa' ? 'active' : '' ?>">
+                            <h2><i class="bi bi-buildings"></i> Empresa</h2>
+                            <p>La estructura de la empresa está reservada a <strong>Gerencia General</strong>. Desde
+                                aquí se mantienen las áreas, cargos, roles y proyectos que utiliza la operación.</p>
+
+                            <div class="guide-card">
+                                <h3><i class="bi bi-diagram-3"></i> Áreas y cargos</h3>
+                                <p>Revise y mantenga los nombres y estados de las áreas y cargos antes de asignarlos
+                                    a los usuarios. Los cambios en la estructura afectan las opciones disponibles en
+                                    las asignaciones de personal.</p>
+                            </div>
+
+                            <div class="guide-card info">
+                                <h3><i class="bi bi-geo-alt"></i> Proyectos y vigencia</h3>
+                                <p>En cada proyecto mantenga actualizadas las fechas de inicio y fin, su estado, las
+                                    coordenadas y el radio de marcación. Las coordenadas se usan para validar
+                                    asistencia; las fechas vigentes determinan cuándo se pueden generar informes.
+                                    Marque correctamente los proyectos concluidos para evitar nuevos informes fuera
+                                    de su periodo.</p>
+                            </div>
+
+                            <div class="guide-card">
+                                <h3><i class="bi bi-list-ol"></i> Listados paginados</h3>
+                                <p>Los listados de áreas, cargos y proyectos muestran el rango visible y el total
+                                    (por ejemplo, <strong>40 a 60 de 137</strong>). Use la búsqueda y la paginación
+                                    para recorrer resultados sin perder el contexto.</p>
+                            </div>
+
+                            <a class="help-module-link" href="<?= $urlModulo('adminEmpresa/gestionEmpresa') ?>">
+                                <i class="bi bi-box-arrow-up-right"></i> Gestionar empresa
+                            </a>
                         </section>
                     <?php endif; ?>
 
@@ -1668,6 +1925,55 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                             </div>
                         </div>
 
+                        <div class="faq-item">
+                            <button class="faq-question" type="button">
+                                ¿Puedo estar asignado a varios proyectos?
+                                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                            </button>
+                            <div class="faq-answer">
+                                <p>Sí. La asistencia se valida contra cualquiera de sus proyectos activos y el
+                                    informe debe corresponder al proyecto donde realizó el trabajo. Si falta una
+                                    asignación, contacte a un administrador de usuarios.</p>
+                            </div>
+                        </div>
+
+                        <div class="faq-item">
+                            <button class="faq-question" type="button">
+                                ¿Qué hago si no puedo obtener mi ubicación?
+                                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                            </button>
+                            <div class="faq-answer">
+                                <p>Active la ubicación precisa y vuelva a intentarlo. Si el navegador no logra
+                                    obtenerla, use la marcación de emergencia, elija el proyecto asignado y describa
+                                    el motivo con 10 a 500 caracteres. Se registrará la marcación y se avisará a los
+                                    responsables. Esta opción no sirve para saltar una validación que confirma que
+                                    está fuera del radio del proyecto.</p>
+                            </div>
+                        </div>
+
+                        <div class="faq-item">
+                            <button class="faq-question" type="button">
+                                ¿Por qué no puedo generar un informe de una semana anterior?
+                                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                            </button>
+                            <div class="faq-answer">
+                                <p>La generación debe estar dentro de las fechas vigentes del proyecto y, para
+                                    regularizar fechas pasadas, dentro del límite de 30 días. Si el proyecto terminó
+                                    antes de esa semana, no se permite crear un informe nuevo para ese periodo.</p>
+                            </div>
+                        </div>
+
+                        <div class="faq-item">
+                            <button class="faq-question" type="button">
+                                ¿Dónde están las notificaciones de más de 30 días?
+                                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                            </button>
+                            <div class="faq-answer">
+                                <p>Ya no aparecen en la lista de avisos recientes, pero siguen en
+                                    <strong>Mis notificaciones</strong>, que conserva el historial personal completo.</p>
+                            </div>
+                        </div>
+
                         <div class="guide-card info" style="margin-top: 24px;">
                             <h3><i class="bi bi-headset"></i> ¿No encuentra la respuesta?</h3>
                             <p>Comuníquese con el administrador del sistema o con su jefe inmediato. Indique el módulo,
@@ -1676,6 +1982,7 @@ $seccionInicial = isset($secciones[$seccionSolicitada]) ? $seccionSolicitada : '
                     </section>
 
                 </div>
+            </div>
             </div>
         </main>
     </div>

@@ -5,10 +5,11 @@ require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 use App\Middleware\AuthMiddleware;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
+AuthMiddleware::checkRole(['Gerente_General']);
 
 $usuario = $_SESSION['user'] ?? null;
 $proyectos = $proyectos ?? [];
+$returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestionEmpresa');
 
 // Mensajes de sesión
 $message = $_SESSION['message'] ?? null;
@@ -20,13 +21,15 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
 
 // Paginación y búsqueda
 $search = $_GET['search'] ?? '';
-$page = (int)($_GET['page'] ?? 1);
+$page = max(1, (int) ($proyectos['page'] ?? $_GET['page'] ?? 1));
 $limit = 20;
 $offset = ($page - 1) * $limit;
 
 $total_proyectos = $proyectos['total'] ?? 0;
 $proyectos = $proyectos['data'] ?? [];
 $total_pages = ceil($total_proyectos / $limit);
+$desde = $total_proyectos > 0 ? $offset + 1 : 0;
+$hasta = min($offset + $limit, $total_proyectos);
 ?>
 
 <!DOCTYPE html>
@@ -46,7 +49,10 @@ $total_pages = ceil($total_proyectos / $limit);
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/proyectos.js"></script>
-    <script>window.BASE_PATH = "<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>index.php?uri=adminEmpresa";</script>
+    <script>
+        window.BASE_PATH = <?= json_encode((defined('BASE_PATH') ? BASE_PATH : '/') . 'index.php?uri=adminEmpresa') ?>;
+        window.APP_RETURN_TO = <?= json_encode($returnRoute, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    </script>
     
     <style>
         /* Estilos adicionales para garantizar responsividad */
@@ -173,6 +179,7 @@ $total_pages = ceil($total_proyectos / $limit);
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -211,18 +218,19 @@ $total_pages = ceil($total_proyectos / $limit);
                     <div class="search-container" style="flex:1; max-width: 400px; min-width: 200px;">
                         <form action="index.php" method="GET" style="display: flex; gap: 10px; width: 100%;">
                             <input type="hidden" name="uri" value="adminEmpresa/crudProyectos">
+                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="text" name="search" class="search-input" 
                                    style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1;"
                                    placeholder="Buscar por Nombre o Lugar..." 
                                    value="<?= htmlspecialchars($search) ?>">
                             <button type="submit" class="btn-primary" style="padding: 8px 15px; border: none; cursor: pointer;">🔍</button>
                             <?php if (!empty($search)): ?>
-                                <button type="button" class="btn-primary" style="background:#6c757d; padding: 8px 15px; border: none; cursor: pointer;" onclick="window.location.href='index.php?uri=adminEmpresa/crudProyectos'">✖</button>
+                                <button type="button" class="btn-primary" style="background:#6c757d; padding: 8px 15px; border: none; cursor: pointer;" onclick="window.location.href='<?= app_navigation_url('adminEmpresa/crudProyectos', $returnRoute) ?>'">✖</button>
                             <?php endif; ?>
                         </form>
                     </div>
 
-                    <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/agregarProyecto" class="btn-primary"
+                    <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>" class="btn-primary"
                         style="text-decoration: none; padding: 10px 15px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
                         ➕ Nuevo Proyecto
                     </a>
@@ -264,7 +272,7 @@ $total_pages = ceil($total_proyectos / $limit);
                                         <td><?= htmlspecialchars($proyecto['fecha_fin_estimada'] ?? '-') ?></td>
                                         <td class="actions">
                                             <button
-                                                onclick="window.location.href='<?= defined('BASE_PATH') ? rtrim(BASE_PATH, '/') : '' ?>/adminEmpresa/agregarProyecto?id=<?= $proyecto['id_proyecto'] ?>'"
+                                                onclick="window.location.href='<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>&id=<?= (int) $proyecto['id_proyecto'] ?>'"
                                                 class="btn-icon btn-edit" title="Editar">
                                                 ✏️
                                             </button>
@@ -286,10 +294,13 @@ $total_pages = ceil($total_proyectos / $limit);
     <?php if ($total_pages > 1): ?>
                 <div class="pagination">
                     <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-                        <a href="<?= (defined('BASE_PATH') ? BASE_PATH : '/') ?>index.php?uri=adminEmpresa/crudProyectos&search=<?= urlencode($search) ?>&page=<?= $i ?>" class="page-link <?= $page == $i ? 'active' : '' ?>"><?= $i ?></a>
+                        <a href="<?= app_navigation_url('adminEmpresa/crudProyectos', $returnRoute) ?>&amp;search=<?= urlencode($search) ?>&amp;page=<?= $i ?>" class="page-link <?= $page == $i ? 'active' : '' ?>"><?= $i ?></a>
                     <?php endfor; ?>
                 </div>
                 <?php endif; ?>
+    <p style="width:min(98%,1700px);margin:0 auto 24px;color:#64748b;font-size:.85rem;">
+        Mostrando <strong><?= $desde ?></strong> a <strong><?= $hasta ?></strong> de <strong><?= $total_proyectos ?></strong> proyectos
+    </p>
 
     <?php require __DIR__ . '/../layout/footer.php'; ?>
 </body>

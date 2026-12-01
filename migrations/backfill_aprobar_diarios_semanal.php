@@ -45,6 +45,7 @@ function aiaBackfillAprobarDiarios(PDO $db): array
               ON s.tipo_informe = 'Semanal'
              AND s.estado_informe = 'Aprobado'
              AND s.id_usuario = d.id_usuario
+             AND s.id_proyecto = d.id_proyecto
              AND d.fecha_informe BETWEEN DATE_SUB(s.fecha_informe, INTERVAL 6 DAY) AND s.fecha_informe
             WHERE d.tipo_informe = 'Diario'
               AND d.estado_informe <> 'Aprobado'

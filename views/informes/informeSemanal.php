@@ -4,6 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../../autoload.php';
+require_once __DIR__ . '/../../app/helpers/report_project_context.php';
 
 use App\Middleware\AuthMiddleware;
 use App\Controller\InformeController;
@@ -13,6 +14,19 @@ AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos', 'Reside
 
 $usuario = $_SESSION['user'];
 $controller = new InformeController();
+$contextoProyecto = app_resolver_proyecto_informe(
+    (int) $usuario['id_usuario'],
+    (int) ($_GET['proyecto'] ?? $_POST['id_proyecto'] ?? 0)
+);
+if ($contextoProyecto['requiere_seleccion']) {
+    header('Location: ' . BASE_PATH . 'index.php?uri=informes/gestionInformes');
+    exit;
+}
+if (!$contextoProyecto['proyecto']) {
+    http_response_code(403);
+    exit(htmlspecialchars($contextoProyecto['error'], ENT_QUOTES, 'UTF-8'));
+}
+$idProyectoContexto = (int) $contextoProyecto['proyecto']['id_proyecto'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $controller->guardarSemanal($_POST);
@@ -20,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $fecha_req = $_GET['fecha'] ?? null;
 $ventana_req = $_GET['ventana'] ?? null;
-$data = $controller->gestionarInformeSemanal($usuario['id_usuario'], $fecha_req, $ventana_req);
+$data = $controller->gestionarInformeSemanal($usuario['id_usuario'], $fecha_req, $ventana_req, $idProyectoContexto);
 
 $informe = $data['informe'];
 $esEditable = $data['es_editable'];
@@ -40,7 +54,8 @@ if ($tieneDiarios) {
 } elseif ($data['rango']['inicio'] <= date('Y-m-d') && $data['rango']['fin'] >= date('Y-m-d')) {
     $fechaDiarioDestino = date('Y-m-d');
 }
-$urlInformeDiario = BASE_PATH . 'index.php?uri=informes/informeDiario&fecha=' . urlencode($fechaDiarioDestino);
+$urlInformeDiario = BASE_PATH . 'index.php?uri=informes/informeDiario&fecha=' . urlencode($fechaDiarioDestino)
+    . '&proyecto=' . $idProyectoContexto;
 
 // La navegación por semanas es una columna más del informe, por eso se prepara antes.
 ob_start();
@@ -51,6 +66,7 @@ ob_start();
             <small>(<?= count($semanasNav) ?> <?= count($semanasNav) === 1 ? 'semana' : 'semanas' ?>)</small></h3>
         <form method="GET" class="semana-nav-buscar">
             <input type="hidden" name="uri" value="informes/informeSemanal">
+            <input type="hidden" name="proyecto" value="<?= $idProyectoContexto ?>">
             <label for="semana-nav-fecha">Buscar otra semana</label>
             <input type="date" id="semana-nav-fecha" name="fecha"
                 value="<?= htmlspecialchars($data['rango']['inicio']) ?>" max="<?= date('Y-m-d') ?>"
@@ -62,7 +78,7 @@ ob_start();
     <div class="semana-tiles">
         <?php foreach ($semanasNav as $semana): ?>
             <a class="semana-tile <?= htmlspecialchars($semana['clase']) ?> <?= $semana['actual'] ? 'activo' : '' ?>"
-                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($semana['inicio']) ?>&ventana=<?= htmlspecialchars($data['ventana']) ?>"
+                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($semana['inicio']) ?>&ventana=<?= htmlspecialchars($data['ventana']) ?>&proyecto=<?= $idProyectoContexto ?>"
                 title="Semana <?= (int) $semana['numero'] ?>: <?= htmlspecialchars($semana['estado']) ?>">
                 <span class="semana-etiqueta">Sem <?= (int) $semana['numero'] ?></span>
                 <span class="semana-rango"><?= htmlspecialchars($semana['rango']) ?></span>
@@ -73,7 +89,7 @@ ob_start();
 
     <div class="semana-nav-links">
         <?php if (!empty($data['semanas_anterior'])): ?>
-            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['fecha_anterior']) ?>&ventana=<?= htmlspecialchars($data['semanas_anterior']) ?>">
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['fecha_anterior']) ?>&ventana=<?= htmlspecialchars($data['semanas_anterior']) ?>&proyecto=<?= $idProyectoContexto ?>">
                 ‹ 4 semanas anteriores
             </a>
         <?php else: ?>
@@ -82,14 +98,14 @@ ob_start();
 
         <?php if ($data['rango']['inicio'] !== $lunesActualNav): ?>
             <a class="semana-nav-hoy"
-                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= date('Y-m-d') ?>"
+                href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= date('Y-m-d') ?>&proyecto=<?= $idProyectoContexto ?>"
                 title="Volver a la semana actual">
                 ↺ Semana actual
             </a>
         <?php endif; ?>
 
         <?php if (!empty($data['semanas_siguiente'])): ?>
-            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['fecha_siguiente']) ?>&ventana=<?= htmlspecialchars($data['semanas_siguiente']) ?>">
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeSemanal&fecha=<?= htmlspecialchars($data['fecha_siguiente']) ?>&ventana=<?= htmlspecialchars($data['semanas_siguiente']) ?>&proyecto=<?= $idProyectoContexto ?>">
                 4 semanas siguientes ›
             </a>
         <?php else: ?>
@@ -107,7 +123,7 @@ $navSemanasHtml = ob_get_clean();
 <head>
     <meta charset="UTF-8">
     <title>Informe Semanal | AIA Ingenieros</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116e">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -849,6 +865,8 @@ $navSemanasHtml = ob_get_clean();
             }
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130b">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -862,6 +880,7 @@ $navSemanasHtml = ob_get_clean();
                         href="<?= BASE_PATH ?>index.php?uri=ayudas/gestionAyudas&seccion=informe-semanal"
                         title="Ver la guía del Informe Semanal">? Ayuda</a>
                 </h2>
+                <p class="report-hub-project"><?= htmlspecialchars($data['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></p>
 
                 <?php if (isset($_GET['success'])): ?>
                     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-weight: 600;">
@@ -884,6 +903,7 @@ $navSemanasHtml = ob_get_clean();
                     <input type="hidden" name="id_informe" value="<?= $informe['id_informe'] ?? '' ?>">
                     <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($_GET['fecha'] ?? $data['rango']['inicio']) ?>">
                     <input type="hidden" name="ventana" value="<?= htmlspecialchars($data['ventana'] ?? '') ?>">
+                    <input type="hidden" name="id_proyecto" value="<?= $idProyectoContexto ?>">
 
                     <div class="unified-card">
                         <div class="report-header-banner">
@@ -1157,7 +1177,7 @@ $navSemanasHtml = ob_get_clean();
                                     🗂️ Guardar versión
                                 </button>
 
-                                <a href="?uri=informes/informeSemanalImprimir&fecha=<?= $data['rango']['inicio'] ?>" target="_blank" class="btn-pill btn-primary" style="text-decoration: none;">
+                                <a href="?uri=informes/informeSemanalImprimir&fecha=<?= $data['rango']['inicio'] ?>&proyecto=<?= $idProyectoContexto ?>" target="_blank" class="btn-pill btn-primary" style="text-decoration: none;">
                                     🖨️ Vista Previa
                                 </a>
 
@@ -1175,7 +1195,13 @@ $navSemanasHtml = ob_get_clean();
                             <?php else: ?>
                                 <div style="display: flex; align-items: center; gap: 15px; color: #2b6cb0;">
                                     <span style="font-size: 1.5rem;">ℹ️</span>
-                                    <span style="font-weight: 600;">Este informe ya fue entregado y está en modo lectura.</span>
+                                    <span style="font-weight: 600;">
+                                        <?php if (!empty($data['edicion_bloqueada'])): ?>
+                                            Este informe supera los 30 días y ya no se puede editar ni guardar.
+                                        <?php else: ?>
+                                            Este informe ya fue entregado o archivado y está en modo lectura.
+                                        <?php endif; ?>
+                                    </span>
                                 </div>
                                 <a href="?uri=informes/informeSemanalImprimir&id=<?= $informe['id_informe'] ?>" target="_blank" class="btn-pill btn-orange" style="text-decoration: none;">
                                     📄 Ver PDF / Copia
@@ -1214,6 +1240,7 @@ $navSemanasHtml = ob_get_clean();
                                         <input type="hidden" name="id_informe" value="">
                                         <input type="hidden" name="fecha_target" value="<?= htmlspecialchars($data['rango']['inicio']) ?>">
                                         <input type="hidden" name="ventana" value="<?= htmlspecialchars($data['ventana'] ?? '') ?>">
+                                        <input type="hidden" name="id_proyecto" value="<?= $idProyectoContexto ?>">
                                         <input type="hidden" name="estado" value="Borrador">
                                         <button type="submit" name="accion" value="crear" class="btn-pill btn-primary">
                                             ➕ Crear informe semanal
@@ -1225,8 +1252,11 @@ $navSemanasHtml = ob_get_clean();
                                     <span class="estado-vacio-icono">ℹ️</span>
                                     <h3>No corresponde generar un informe semanal</h3>
                                     <p>
-                                        No hay informes diarios registrados en esta semana. El informe semanal se arma a
-                                        partir de los informes diarios, así que primero registra tu trabajo del día.
+                                        <?= htmlspecialchars(
+                                            (string) ($data['error_generacion'] ?: 'No hay informes diarios registrados en esta semana.'),
+                                            ENT_QUOTES,
+                                            'UTF-8'
+                                        ) ?>
                                     </p>
                                     <a href="<?= $urlInformeDiario ?>" class="btn-pill btn-primary" style="text-decoration: none;">
                                         📝 Ir a informe diario
@@ -1270,6 +1300,7 @@ $navSemanasHtml = ob_get_clean();
                             $idInforme = (int) ($data['informe']['id_informe'] ?? 0);
                             $observaciones = $data['observaciones'] ?? [];
                             $obsResumen = $data['obs_resumen'] ?? [];
+                            $versiones = $data['versiones'] ?? [];
                             $modoPanel = 'redactor';
                             $estadoInforme = $data['informe']['estado_informe'] ?? 'Borrador';
                             $puedeSubsanar = in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true);
@@ -1280,7 +1311,6 @@ $navSemanasHtml = ob_get_clean();
                             ?>
 
                             <?php
-                            $versiones = $data['versiones'] ?? [];
                             $versionActual = $data['version_actual'] ?? 1;
                             require __DIR__ . '/_versionesInforme.php';
                             ?>

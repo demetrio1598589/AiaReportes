@@ -21,6 +21,8 @@ $datosVista = $asistenciaCtrl->obtenerDatosVista($usuario['id_usuario']);
 $turno_detectado = $datosVista['turno_detectado'] ?? "No detectado";
 $id_tipo_horario = $datosVista['id_tipo_horario'] ?? null;
 $asistencia_hoy = $datosVista['asistencia'] ?? null;
+$proyectos_asignados = $datosVista['proyectos_asignados'] ?? [];
+$solo_sede_central = !empty($datosVista['solo_sede_central']);
 
 // Lógica de estados visuales
 $texto_estado = "Pendiente de Entrada";
@@ -41,16 +43,19 @@ if ($asistencia_hoy) {
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Asistencia - Marcar Asistencia</title>
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261115">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/asistencia.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
 </head>
 
-<body>
+<body class="attendance-page">
     <?php require __DIR__ . '/../layout/header.php'; ?>
 
     <div class="container">
@@ -90,24 +95,35 @@ if ($asistencia_hoy) {
                             </div>
                         </div>
 
+                        <div class="attendance-sites">
+                            <strong><?= $solo_sede_central ? 'Sede asignada' : 'Proyectos habilitados para marcar' ?></strong>
+                            <?php if ($solo_sede_central): ?>
+                                <span><?= htmlspecialchars($proyectos_asignados[0]['nombre_proyecto']) ?> · registro automático al iniciar sesión</span>
+                            <?php else: ?>
+                                <ul>
+                                    <?php foreach ($proyectos_asignados as $proyecto): ?>
+                                        <li><?= htmlspecialchars($proyecto['nombre_proyecto']) ?></li>
+                                    <?php endforeach; ?>
+                                </ul>
+                                <span>La ubicación se valida contra cualquiera de tus proyectos activos.</span>
+                            <?php endif; ?>
+                        </div>
+
                         <div class="action-zone">
-                            <div
-                                style="margin-bottom: 15px; display: flex; flex-direction: column; align-items: center; gap: 8px;">
-                                <button type="button" id="btn-ubicacion"
-                                    style="background-color: transparent; border: 1px solid var(--primary); color: var(--primary); padding: 8px 15px; border-radius: 5px; cursor: pointer; font-size: 0.8rem; font-weight: 600; display: flex; align-items: center; gap: 6px; transition: all 0.2s;">
+                            <?php if (!$solo_sede_central): ?>
+                            <div class="location-capture">
+                                <button type="button" id="btn-ubicacion">
                                     📍 Obtener Ubicación
                                 </button>
-                                <span id="ubicacion-status" style="font-size: 0.75rem; color: var(--gray);">No se ha
+                                <span id="ubicacion-status" role="status" aria-live="polite">No se ha
                                     capturado ubicación.</span>
                             </div>
+                            <?php else: ?>
+                                <p class="attendance-office-note">Tu asistencia de entrada se registra al iniciar sesión desde la sede central.</p>
+                            <?php endif; ?>
 
-                            <div style="margin-bottom: 10px;">
-                                <label style="font-size: 0.8rem; color: var(--gray); cursor: pointer;">
-                                    <input type="checkbox" id="chk-temprano" value="1"> Marcar Asistencia
-                                </label>
-                            </div>
                             <button id="btn-registrar" class="btn-professional" data-horario="<?= $id_tipo_horario ?>"
-                                <?= ($clase_estado == 'completed') ? 'disabled' : '' ?>>
+                                <?= ($clase_estado == 'completed' || !$id_tipo_horario || empty($proyectos_asignados)) ? 'disabled' : '' ?>>
                                 <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24">
                                     <path
                                         d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm4.59-12.42L10 14.17l-2.59-2.58L6 13l4 4 8-8z" />
@@ -121,7 +137,38 @@ if ($asistencia_hoy) {
                                     echo 'ASISTENCIA COMPLETA';
                                 ?>
                             </button>
-                            <p class="disclaimer">Se registrará automáticamente la hora oficial del sistema.</p>
+                            <p class="disclaimer">Se registrará la hora oficial del servidor y el proyecto verificado.</p>
+                            <?php if (!$id_tipo_horario): ?>
+                                <p class="attendance-disabled-note">No tienes un horario activo asignado. Contacta a tu administrador antes de marcar.</p>
+                            <?php elseif (empty($proyectos_asignados)): ?>
+                                <p class="attendance-disabled-note">No tienes proyectos activos asignados. Contacta a tu administrador antes de marcar.</p>
+                            <?php endif; ?>
+
+                            <?php if (!$solo_sede_central && !empty($proyectos_asignados) && $id_tipo_horario && $clase_estado !== 'completed'): ?>
+                                <section class="emergency-panel" id="emergencyPanel" hidden>
+                                    <div>
+                                        <span class="emergency-eyebrow">Alternativa excepcional</span>
+                                        <h3>No puedes usar la geolocalización</h3>
+                                        <p>La asistencia se registrará inmediatamente y se notificará a los responsables activos del proyecto.</p>
+                                    </div>
+                                    <label for="emergencyProject">Proyecto asignado</label>
+                                    <select id="emergencyProject" required>
+                                        <option value="">Selecciona el proyecto</option>
+                                        <?php foreach ($proyectos_asignados as $proyecto): ?>
+                                            <option value="<?= (int) $proyecto['id_proyecto'] ?>">
+                                                <?= htmlspecialchars($proyecto['nombre_proyecto']) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <label for="emergencyReason">Motivo de la emergencia</label>
+                                    <textarea id="emergencyReason" rows="3" minlength="10" maxlength="500" required
+                                        placeholder="Describe por qué no fue posible obtener tu ubicación (10 a 500 caracteres)."></textarea>
+                                    <button type="button" id="btn-emergency" class="btn-emergency">
+                                        Registrar y notificar
+                                    </button>
+                                    <p class="emergency-status" id="emergencyStatus" role="status"></p>
+                                </section>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -341,7 +388,6 @@ if ($asistencia_hoy) {
             </style>
 
             <script>
-                // Reloj en tiempo real
                 function updateClock() {
                     const now = new Date();
                     const clockElement = document.getElementById('txt-reloj');
@@ -352,107 +398,126 @@ if ($asistencia_hoy) {
                 setInterval(updateClock, 1000);
                 updateClock();
 
-                // Variables para geolocalización
                 let userLat = null;
                 let userLng = null;
+                const requiereGeolocalizacion = <?= $solo_sede_central ? 'false' : 'true' ?>;
+                const emergencyPanel = document.getElementById('emergencyPanel');
+                const emergencyStatus = document.getElementById('emergencyStatus');
+                const locationButton = document.getElementById('btn-ubicacion');
 
-                document.getElementById('btn-ubicacion').addEventListener('click', function () {
-                    const btnUbi = this;
-                    const statusSpan = document.getElementById('ubicacion-status');
+                function mostrarAlternativaEmergencia(mensaje) {
+                    if (!emergencyPanel) return;
+                    emergencyPanel.hidden = false;
+                    if (emergencyStatus) emergencyStatus.textContent = mensaje;
+                }
 
-                    if (!navigator.geolocation) {
-                        alert("Tu navegador no soporta la geolocalización.");
-                        return;
+                if (locationButton) {
+                    locationButton.addEventListener('click', function () {
+                        const button = this;
+                        const statusSpan = document.getElementById('ubicacion-status');
+                        if (!navigator.geolocation) {
+                            mostrarAlternativaEmergencia('Este navegador no permite obtener la ubicación.');
+                            return;
+                        }
+
+                        button.innerHTML = "⏳ Obteniendo...";
+                        button.disabled = true;
+
+                        navigator.geolocation.getCurrentPosition(
+                            (position) => {
+                                userLat = position.coords.latitude;
+                                userLng = position.coords.longitude;
+                                button.innerHTML = "✅ Ubicación obtenida";
+                                button.disabled = false;
+                                statusSpan.textContent = `Lat: ${userLat.toFixed(5)}, Lng: ${userLng.toFixed(5)}`;
+                                if (emergencyPanel) emergencyPanel.hidden = true;
+                            },
+                            (error) => {
+                                const mensajes = {
+                                    1: 'Permiso denegado.',
+                                    2: 'Posición no disponible.',
+                                    3: 'Se agotó el tiempo de espera.'
+                                };
+                                const mensaje = mensajes[error.code] || 'No se pudo determinar la ubicación.';
+                                button.innerHTML = "📍 Intentar de nuevo";
+                                button.disabled = false;
+                                statusSpan.textContent = mensaje;
+                                mostrarAlternativaEmergencia(`${mensaje} Puedes intentar de nuevo o registrar una marcación de emergencia.`);
+                            },
+                            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                        );
+                    });
+                }
+
+                async function enviarMarcacion(payload, button) {
+                    const textoOriginal = button.innerHTML;
+                    button.disabled = true;
+                    button.innerHTML = 'Procesando...';
+                    let registrada = false;
+
+                    try {
+                        const response = await fetch("<?= defined('BASE_PATH') ? BASE_PATH : '' ?>index.php?uri=asistencia/registrar", {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        const data = await response.json();
+                        if (!response.ok || !data.success) {
+                            if (data.emergency_available) {
+                                mostrarAlternativaEmergencia(data.message);
+                            }
+                            throw new Error(data.message || 'No se pudo registrar la asistencia.');
+                        }
+
+                        registrada = true;
+                        alert(data.message);
+                        window.location.reload();
+                    } catch (error) {
+                        alert(error.message || 'No se pudo conectar con el servidor.');
+                    } finally {
+                        if (!registrada) {
+                            button.innerHTML = textoOriginal;
+                            button.disabled = false;
+                        }
                     }
+                }
 
-                    btnUbi.innerHTML = "⏳ Obteniendo...";
-                    btnUbi.disabled = true;
-
-                    navigator.geolocation.getCurrentPosition(
-                        (position) => {
-                            userLat = position.coords.latitude;
-                            userLng = position.coords.longitude;
-                            btnUbi.innerHTML = "✅ Ubicación Obtenida";
-                            btnUbi.style.backgroundColor = "#dcfce7";
-                            btnUbi.style.borderColor = "#166534";
-                            btnUbi.style.color = "#166534";
-                            statusSpan.textContent = `Lat: ${userLat.toFixed(5)}, Lng: ${userLng.toFixed(5)}`;
-                            statusSpan.style.color = "#166534";
-                        },
-                        (error) => {
-                            let msg = "Error desconocido.";
-                            if (error.code === 1) msg = "Permiso denegado.";
-                            if (error.code === 2) msg = "Posición no disponible.";
-                            if (error.code === 3) msg = "Tiempo de espera agotado.";
-                            alert("No pudimos obtener tu ubicación: " + msg);
-                            btnUbi.innerHTML = "📍 Obtener Ubicación (Opcional)";
-                            btnUbi.disabled = false;
-                        },
-                        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-                    );
-                });
-
-                // Lógica del botón de registro
                 document.getElementById('btn-registrar').addEventListener('click', function () {
-                    let idHorario = this.getAttribute('data-horario');
-                    const chkTemprano = document.getElementById('chk-temprano').checked;
-
-                    if ((!idHorario || idHorario === "" || idHorario === "null") && !chkTemprano) {
-                        alert("No se detectó un turno activo. No puede registrar fuera de horario.");
+                    if (!this.dataset.horario || !this.dataset.horario.trim()) {
+                        alert('No tienes un horario activo asignado. Contacta a tu administrador.');
                         return;
                     }
 
-                    // Si está marcado "estuve temprano" pero no hay horario, podemos enviar un dummy o null
-                    // El backend deberá saber manejarlo si enviamos la bandera 'es_temprano'
-                    if ((!idHorario || idHorario === "" || idHorario === "null") && chkTemprano) {
-                        idHorario = 1; // Un horario por defecto para forzar la prueba
+                    if (requiereGeolocalizacion && (userLat === null || userLng === null)) {
+                        mostrarAlternativaEmergencia('Obtén tu ubicación para validar la asistencia o usa la alternativa de emergencia.');
+                        return;
                     }
 
-                    const btn = this;
-                    const originalText = btn.innerHTML;
-
-                    // Bloquear botón y mostrar proceso
-                    btn.innerHTML = "Procesando...";
-                    btn.disabled = true;
-
-                    // Payload de datos
-                    const payload = {
-                        id_tipo_horario: idHorario,
-                        es_temprano: chkTemprano
-                    };
-
+                    const payload = {};
                     if (userLat !== null && userLng !== null) {
                         payload.latitud = userLat;
                         payload.longitud = userLng;
                     }
-
-                    // URL Dinámica usando la constante BASE_PATH del proyecto
-                    fetch("<?= defined('BASE_PATH') ? BASE_PATH : '' ?>index.php?uri=asistencia/registrar", {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    })
-                        .then(response => {
-                            if (!response.ok) throw new Error('Error en la red');
-                            return response.json();
-                        })
-                        .then(data => {
-                            if (data.success) {
-                                alert(data.message);
-                                window.location.reload(); // Recarga para ver el cambio de estado
-                            } else {
-                                alert("Atención: " + data.message);
-                                btn.innerHTML = originalText;
-                                btn.disabled = false;
-                            }
-                        })
-                        .catch(error => {
-                            console.error('Error:', error);
-                            alert("Error crítico al conectar con el servidor.");
-                            btn.innerHTML = originalText;
-                            btn.disabled = false;
-                        });
+                    enviarMarcacion(payload, this);
                 });
+
+                const emergencyButton = document.getElementById('btn-emergency');
+                if (emergencyButton) {
+                    emergencyButton.addEventListener('click', function () {
+                        const projectId = document.getElementById('emergencyProject').value;
+                        const reason = document.getElementById('emergencyReason').value.trim();
+                        if (!projectId || reason.length < 10 || reason.length > 500) {
+                            emergencyStatus.textContent = 'Selecciona un proyecto y escribe un motivo de 10 a 500 caracteres.';
+                            return;
+                        }
+
+                        enviarMarcacion({
+                            marcacion_emergencia: true,
+                            id_proyecto: projectId,
+                            motivo_emergencia: reason
+                        }, this);
+                    });
+                }
             </script>
         </main>
     </div>

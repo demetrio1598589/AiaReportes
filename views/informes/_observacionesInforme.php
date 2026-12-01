@@ -24,6 +24,10 @@ $puedeGestionar = $puedeGestionar ?? false;
 $destino = $destino ?? 'revisor';
 $fechaDestino = $fechaDestino ?? '';
 $mostrarVacio = $mostrarVacio ?? true;
+$versiones = $versiones ?? [];
+$ultimaVersion = $versiones[0] ?? [];
+$puedeSubsanar = $puedeSubsanar
+    && (string) ($ultimaVersion['tipo_version'] ?? '') === 'Correccion';
 
 $totalObs = (int) ($obsResumen['total'] ?? 0);
 $abiertas = (int) ($obsResumen['abiertas'] ?? 0);
@@ -33,6 +37,8 @@ $cumplimiento = (int) ($obsResumen['porcentaje_cumplimiento'] ?? 0);
 
 $secciones = \App\Models\InformeRevisionModel::secciones();
 $accionUrl = BASE_PATH . 'index.php?uri=informes/procesarObservacion';
+$rutaRetornoObservacion = $rutaRetorno ?? 'informes/validarInforme';
+$parametrosContextoObservacion = $parametrosContextoRetorno ?? [];
 
 $claseEstado = static function (string $estado): string {
     switch ($estado) {
@@ -69,6 +75,9 @@ $claseEstado = static function (string $estado): string {
                 <?php if ($modoPanel === 'revisor'): ?>
                     Registre observaciones por sección. Al guardar la revisión se crea una versión observada inmutable;
                     el autor continuará la corrección en una nueva versión.
+                <?php elseif (in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true) && !$puedeSubsanar): ?>
+                    Guarde primero una nueva versión de corrección. Después podrá marcar las observaciones atendidas;
+                    cada subsanación quedará vinculada a esa versión.
                 <?php else: ?>
                     Revise las observaciones del revisor. Al corregir, marque cada observación como subsanada.
                 <?php endif; ?>
@@ -123,6 +132,13 @@ $claseEstado = static function (string $estado): string {
                     <div class="obs-meta">
                         Revisor: <strong><?= htmlspecialchars((string) ($obs['revisor'] ?? '—')) ?></strong>
                     </div>
+                    <?php if (!empty($obs['id_observacion_origen'])): ?>
+                        <div class="obs-meta">
+                            Derivada de observación del informe semanal
+                            #<?= (int) ($obs['id_informe_origen'] ?? 0) ?>
+                            · versión v<?= (int) ($obs['numero_version_origen'] ?? 0) ?>
+                        </div>
+                    <?php endif; ?>
 
                     <?php if (!empty($obs['comentario_subsanacion']) || !empty($obs['fecha_subsanacion'])): ?>
                         <div class="obs-subsanacion">
@@ -134,6 +150,9 @@ $claseEstado = static function (string $estado): string {
                                     <?php if (!empty($obs['fecha_subsanacion'])): ?>
                                         · <?= htmlspecialchars((string) $obs['fecha_subsanacion']) ?>
                                     <?php endif; ?>
+                                    <?php if (!empty($obs['numero_version_subsanacion'])): ?>
+                                        · versión corregida v<?= (int) $obs['numero_version_subsanacion'] ?>
+                                    <?php endif; ?>
                                 </span>
                             <?php endif; ?>
                         </div>
@@ -144,6 +163,11 @@ $claseEstado = static function (string $estado): string {
                             <input type="hidden" name="id_observacion" value="<?= (int) $obs['id_observacion'] ?>">
                             <input type="hidden" name="accion" value="subsanar">
                             <input type="hidden" name="destino" value="<?= htmlspecialchars($destino) ?>">
+                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetornoObservacion, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php foreach ($parametrosContextoObservacion as $claveContexto => $valorContexto): ?>
+                                <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                    value="<?= htmlspecialchars((string) $valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php endforeach; ?>
                             <input type="hidden" name="fecha" value="<?= htmlspecialchars($fechaDestino) ?>">
                             <input type="text" name="comentario" placeholder="Comentario de subsanación (opcional)">
                             <button type="submit" class="btn-obs btn-obs-subsanar"
@@ -158,6 +182,11 @@ $claseEstado = static function (string $estado): string {
                             <input type="hidden" name="id_observacion" value="<?= (int) $obs['id_observacion'] ?>">
                             <input type="hidden" name="accion" value="cerrar">
                             <input type="hidden" name="destino" value="<?= htmlspecialchars($destino) ?>">
+                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetornoObservacion, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php foreach ($parametrosContextoObservacion as $claveContexto => $valorContexto): ?>
+                                <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                    value="<?= htmlspecialchars((string) $valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php endforeach; ?>
                             <input type="hidden" name="fecha" value="<?= htmlspecialchars($fechaDestino) ?>">
                             <input type="text" name="comentario" placeholder="Comentario de cierre (opcional)">
                             <button type="submit" class="btn-obs btn-obs-cerrar"
@@ -172,6 +201,11 @@ $claseEstado = static function (string $estado): string {
                             <input type="hidden" name="id_observacion" value="<?= (int) $obs['id_observacion'] ?>">
                             <input type="hidden" name="accion" value="reabrir">
                             <input type="hidden" name="destino" value="<?= htmlspecialchars($destino) ?>">
+                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetornoObservacion, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php foreach ($parametrosContextoObservacion as $claveContexto => $valorContexto): ?>
+                                <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                    value="<?= htmlspecialchars((string) $valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php endforeach; ?>
                             <input type="hidden" name="fecha" value="<?= htmlspecialchars($fechaDestino) ?>">
                             <input type="text" name="comentario" placeholder="Motivo de reapertura (opcional)">
                             <button type="submit" class="btn-obs btn-obs-reabrir"

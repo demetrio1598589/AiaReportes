@@ -17,18 +17,122 @@ $usuario_sesion = $_SESSION['user'];
 $controller = new InformeController();
 
 $fecha_req = $_GET['fecha'] ?? null;
-$id_usuario_ver = $_GET['id_usuario'] ?? $usuario_sesion['id_usuario'];
+$idUsuarioSesion = (int) ($usuario_sesion['id_usuario'] ?? 0);
+$id_usuario_ver = max(0, (int) ($_GET['id_usuario'] ?? $idUsuarioSesion));
+$idInformeSolicitado = max(0, (int) ($_GET['id'] ?? 0));
+$idProyectoImprimir = max(0, (int) ($_GET['proyecto'] ?? 0));
+$rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
 
-// Si se abre una copia por id, usar la fecha real del informe para localizar su semana.
-if (!$fecha_req && !empty($_GET['id'])) {
-    $dbFecha = (new \Config\Database())->getConnection();
-    $stmtFecha = $dbFecha->prepare("SELECT fecha_informe FROM informes WHERE id_informe = ? LIMIT 1");
-    $stmtFecha->execute([(int) $_GET['id']]);
-    $fecha_req = $stmtFecha->fetchColumn() ?: null;
+$db = (new \Config\Database())->getConnection();
+$informeSemanalSolicitado = null;
+if ($idInformeSolicitado > 0) {
+    $stmtInforme = $db->prepare(
+        "SELECT id_informe, id_usuario, id_proyecto, fecha_informe
+         FROM informes
+         WHERE id_informe = ? AND tipo_informe = 'Semanal'
+         LIMIT 1"
+    );
+    $stmtInforme->execute([$idInformeSolicitado]);
+    $informeSemanalSolicitado = $stmtInforme->fetch(\PDO::FETCH_ASSOC) ?: null;
+    if (!$informeSemanalSolicitado) {
+        http_response_code(404);
+        exit('Informe semanal no encontrado.');
+    }
+    if ($idProyectoImprimir > 0 && $idProyectoImprimir !== (int) $informeSemanalSolicitado['id_proyecto']) {
+        http_response_code(403);
+        exit('El proyecto indicado no corresponde al informe solicitado.');
+    }
+    $idProyectoImprimir = (int) $informeSemanalSolicitado['id_proyecto'];
+
+    $propietarioInforme = (int) $informeSemanalSolicitado['id_usuario'];
+    if (isset($_GET['id_usuario']) && $id_usuario_ver !== $propietarioInforme) {
+        http_response_code(403);
+        exit('El informe solicitado no corresponde al usuario indicado.');
+    }
+    $id_usuario_ver = $propietarioInforme;
+    $fecha_req = $informeSemanalSolicitado['fecha_informe'];
 }
 
-// Buscar datos del usuario para el encabezado con todos los JOINS necesarios
-$db = (new \Config\Database())->getConnection();
+$proyectosUsuario = (new \App\Models\ProyectoModel())->getByUsuario($id_usuario_ver);
+if ($idProyectoImprimir <= 0) {
+    if (count($proyectosUsuario) === 1) {
+        $idProyectoImprimir = (int) $proyectosUsuario[0]['id_proyecto'];
+    } elseif (count($proyectosUsuario) > 1) {
+        header('Location: ' . BASE_PATH . 'index.php?uri=informes/gestionInformes');
+        exit;
+    } else {
+        http_response_code(403);
+        exit('No hay un proyecto asignado para consultar el informe semanal.');
+    }
+}
+$proyectoAsignado = false;
+foreach ($proyectosUsuario as $proyectoUsuario) {
+    if ((int) $proyectoUsuario['id_proyecto'] === $idProyectoImprimir) {
+        $proyectoAsignado = true;
+        break;
+    }
+}
+if (!$proyectoAsignado) {
+    http_response_code(403);
+    exit('El proyecto indicado no está asignado al usuario del informe.');
+}
+
+$fechaReferencia = is_string($fecha_req) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha_req)
+    ? $fecha_req
+    : date('Y-m-d');
+$fecha_req = $fechaReferencia;
+$lunesSemana = date('Y-m-d', strtotime('monday this week', strtotime($fechaReferencia)));
+$domingoSemana = date('Y-m-d', strtotime('sunday this week', strtotime($fechaReferencia)));
+$stmtSemanal = $db->prepare(
+    "SELECT id_informe, id_proyecto
+     FROM informes
+     WHERE id_usuario = :id_usuario
+       AND tipo_informe = 'Semanal'
+       AND id_proyecto = :id_proyecto
+       AND fecha_informe BETWEEN :lunes AND :domingo
+     ORDER BY id_informe DESC
+     LIMIT 1"
+);
+$stmtSemanal->execute([
+    ':id_usuario' => $id_usuario_ver,
+    ':id_proyecto' => $idProyectoImprimir,
+    ':lunes' => $lunesSemana,
+    ':domingo' => $domingoSemana,
+]);
+$informeSemanalAcceso = $informeSemanalSolicitado ?: ($stmtSemanal->fetch(\PDO::FETCH_ASSOC) ?: null);
+
+if ($id_usuario_ver !== $idUsuarioSesion) {
+    if (!$informeSemanalAcceso) {
+        http_response_code(403);
+        exit('No tiene permisos para consultar este informe semanal.');
+    }
+
+    if (!in_array($rolActual, ['admin', 'gerente_general', 'administrador_oficina'], true)) {
+        $idProyectoInforme = (int) ($informeSemanalAcceso['id_proyecto'] ?? 0);
+        $accesoProyecto = false;
+        if ($rolActual === 'jefe_proyectos') {
+            $stmtAcceso = $db->prepare(
+                'SELECT 1 FROM asignaciones_proyecto
+                 WHERE id_usuario = :id_usuario AND id_proyecto = :id_proyecto
+                 LIMIT 1'
+            );
+            $stmtAcceso->execute([
+                ':id_usuario' => $idUsuarioSesion,
+                ':id_proyecto' => $idProyectoInforme,
+            ]);
+            $accesoProyecto = (bool) $stmtAcceso->fetchColumn();
+        } elseif ($rolActual === 'residente_obra') {
+            $proyectoActual = (int) ((new \App\Models\AsistenciaModel())->obtenerProyectoActual($idUsuarioSesion) ?? 0);
+            $accesoProyecto = $proyectoActual > 0 && $proyectoActual === $idProyectoInforme;
+        }
+
+        if (!$accesoProyecto) {
+            http_response_code(403);
+            exit('No tiene permisos para consultar informes de este proyecto.');
+        }
+    }
+}
+
 $stmtU = $db->prepare("SELECT u.*, r.nombre_rol, 
     (SELECT nombre_cargo FROM cargos c JOIN usuarios_cargos uc ON c.id_cargo = uc.id_cargo WHERE uc.id_usuario = u.id_usuario LIMIT 1) as cargo,
     (SELECT ae.nombre_area FROM areas_empresa ae JOIN usuarios_areas ua ON ae.id_area = ua.id_area WHERE ua.id_usuario = u.id_usuario AND ua.es_principal = 1 LIMIT 1) as area_nombre 
@@ -36,12 +140,12 @@ $stmtU = $db->prepare("SELECT u.*, r.nombre_rol,
 $stmtU->execute([$id_usuario_ver]);
 $usuario = $stmtU->fetch(\PDO::FETCH_ASSOC);
 
-// Si por alguna razón no se encontró el usuario (id inválido), usar datos de sesión como fallback
 if (!$usuario) {
-    $usuario = $usuario_sesion;
+    http_response_code(404);
+    exit('Usuario del informe no encontrado.');
 }
 
-$data = $controller->gestionarInformeSemanal($id_usuario_ver, $fecha_req);
+$data = $controller->gestionarInformeSemanal($id_usuario_ver, $fecha_req, null, $idProyectoImprimir);
 
 $informe = $data['informe'];
 $textos = $data['textos'];

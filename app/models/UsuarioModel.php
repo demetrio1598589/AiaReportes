@@ -169,7 +169,7 @@ class UsuarioModel {
     }
 
     /**
-     * Cambiar estado (Activo/Inactivo)
+     * Cambiar el estado de acceso del usuario.
      */
     public function updateStatus(int $id, string $estado): bool {
         $sql = "UPDATE {$this->table} SET estado = :estado WHERE id_usuario = :id";
@@ -577,7 +577,7 @@ WHERE r.nombre_rol != 'Admin'";
 
     /**
      * Actualiza datos y asociaciones del usuario en una sola transacción.
-     * La asignación de proyecto se reemplaza cuando gerencia reasigna al usuario.
+     * La selección completa de proyectos sincroniza sus asignaciones vigentes.
      *
      * @throws \Throwable Si falla cualquier paso (rollback completo).
      */
@@ -748,30 +748,43 @@ WHERE r.nombre_rol != 'Admin'";
             }
         }
 
-        // --- Proyecto ---
-        $idProyecto = (int) ($data['id_proyecto'] ?? 0);
-        $proyectoActual = 0;
-        if (!$esNuevo) {
+        // --- Proyectos ---
+        if (array_key_exists('id_proyectos', $data) || array_key_exists('id_proyecto', $data)) {
+            $seleccionados = array_key_exists('id_proyectos', $data)
+                ? (array) $data['id_proyectos']
+                : [(int) ($data['id_proyecto'] ?? 0)];
+            $seleccionados = array_values(array_unique(array_filter(
+                array_map('intval', $seleccionados),
+                static function (int $id): bool {
+                    return $id > 0;
+                }
+            )));
+
             $stmt = $this->conn->prepare(
-                "SELECT id_proyecto FROM asignaciones_proyecto
-                 WHERE id_usuario = :id
-                 ORDER BY fecha_asignacion DESC, id_asignacion DESC
-                 LIMIT 1"
+                'SELECT id_proyecto FROM asignaciones_proyecto WHERE id_usuario = :id'
             );
             $stmt->execute([':id' => $idUsuario]);
-            $proyectoActual = (int) $stmt->fetchColumn();
-        }
+            $actuales = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
-        if ($idProyecto !== $proyectoActual) {
-            $stmt = $this->conn->prepare("DELETE FROM asignaciones_proyecto WHERE id_usuario = :id");
-            $stmt->execute([':id' => $idUsuario]);
-
-            if ($idProyecto > 0) {
+            $retirar = array_diff($actuales, $seleccionados);
+            if ($retirar) {
+                $marcadores = implode(',', array_fill(0, count($retirar), '?'));
                 $stmt = $this->conn->prepare(
-                    "INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable)
-                     VALUES (:proyecto, :id, 0)"
+                    "DELETE FROM asignaciones_proyecto
+                     WHERE id_usuario = ? AND id_proyecto IN ($marcadores)"
                 );
-                $stmt->execute([':proyecto' => $idProyecto, ':id' => $idUsuario]);
+                $stmt->execute(array_merge([$idUsuario], array_values($retirar)));
+            }
+
+            $agregar = array_diff($seleccionados, $actuales);
+            if ($agregar) {
+                $stmt = $this->conn->prepare(
+                    'INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable)
+                     VALUES (:proyecto, :id, 0)'
+                );
+                foreach ($agregar as $idProyecto) {
+                    $stmt->execute([':proyecto' => $idProyecto, ':id' => $idUsuario]);
+                }
             }
         }
     }

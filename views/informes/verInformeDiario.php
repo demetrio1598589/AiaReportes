@@ -26,7 +26,7 @@ if (!$data) {
 <head>
     <meta charset="UTF-8">
     <title>Ver Informe Diario</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261116c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
@@ -132,6 +132,8 @@ if (!$data) {
             user-select: none;
         }
     </style>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130b">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>
@@ -139,13 +141,14 @@ if (!$data) {
     <div class="container">
         <?php require __DIR__ . '/../layout/menu.php'; ?>
         <main class="content">
-            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario"
+            <a href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario&fecha=<?= urlencode((string) $data['fecha_informe']) ?>&proyecto=<?= (int) $data['id_proyecto'] ?>"
                 style="color: #3b82f6; text-decoration: none;">&larr; Volver al Informe de Hoy</a>
 
             <!-- Los avisos de revisión (revision_ok / revision_error) se muestran
                 dentro del panel de observaciones, arriba de la tarjeta. -->
 
             <h2 style="margin-top:20px;">Informe Diario - <?= htmlspecialchars(FechaHelper::conDiaSemana($data['fecha_informe'])) ?></h2>
+            <p class="report-hub-project"><?= htmlspecialchars((string) ($data['nombre_proyecto'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
             <p>Estado: <strong><?= strtoupper($data['estado_informe']) ?></strong>
                 · Versión actual: <strong>v<?= max(1, (int) ($data['version_actual'] ?? 1)) ?></strong>
             </p>
@@ -221,6 +224,7 @@ if (!$data) {
             $versiones = $data['versiones'] ?? [];
             $versionActual = $data['version_actual'] ?? 1;
             $idInforme = (int) ($data['id_informe'] ?? 0);
+            $rutaRegresoVersiones = 'informes/verInformeDiario';
             require __DIR__ . '/_versionesInforme.php';
             ?>
 

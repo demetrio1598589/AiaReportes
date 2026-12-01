@@ -6,6 +6,8 @@ use App\Models\InformeRevisionModel;
 use App\Models\InformeModel;
 use App\Models\NotificacionModel;
 
+require_once __DIR__ . '/../helpers/navigation.php';
+
 /**
  * Controlador de revisión, observaciones y aprobación (P6).
  */
@@ -76,11 +78,18 @@ class RevisionController
                 (int) ($resultado['observaciones'] ?? 0)
             );
 
+            $mensaje = 'Revisión guardada. Versión v' . $resultado['numero'] . ' con ' .
+                $resultado['observaciones'] . ' observación(es).';
+            $diariosAfectados = (int) ($resultado['diarios_afectados'] ?? 0);
+            if ($diariosAfectados > 0) {
+                $mensaje .= ' También se generaron versiones observadas para ' .
+                    $diariosAfectados . ' informe(s) diario(s) de la semana.';
+            }
+
             $this->redirigir(
                 'revisor',
                 $idInforme,
-                'Revisión guardada. Versión v' . $resultado['numero'] . ' con ' .
-                $resultado['observaciones'] . ' observación(es).',
+                $mensaje,
                 false
             );
         } catch (\Throwable $e) {
@@ -208,6 +217,86 @@ class RevisionController
         }
     }
 
+    public function archivarInforme(): void
+    {
+        $this->exigirPost();
+
+        $idInforme = (int) ($_POST['id_informe'] ?? 0);
+        if ($idInforme <= 0) {
+            $this->redirigir('revisor', null, 'No se identificó el informe a archivar.');
+        }
+        if (!$this->puedeGestionarInforme($idInforme)) {
+            $this->redirigir('revisor', $idInforme, 'No tiene permiso para archivar este informe.');
+        }
+
+        $motivo = trim((string) ($_POST['motivo_archivo'] ?? ''));
+        if (!in_array($motivo, ['Incompleto', 'Sin correccion'], true)) {
+            $this->redirigir('revisor', $idInforme, 'Seleccione un motivo válido para archivar el informe.');
+        }
+        $comentario = trim((string) ($_POST['comentario_archivo'] ?? ''));
+        if (mb_strlen($comentario) > 2000) {
+            $this->redirigir('revisor', $idInforme, 'El comentario de archivo no puede superar los 2000 caracteres.');
+        }
+
+        $db = $this->informeModel->getConnection();
+        try {
+            $db->beginTransaction();
+            $stmt = $db->prepare(
+                'SELECT id_informe, estado_informe, fecha_informe
+                 FROM informes WHERE id_informe = ? FOR UPDATE'
+            );
+            $stmt->execute([$idInforme]);
+            $informe = $stmt->fetch(\PDO::FETCH_ASSOC);
+            if (!$informe) {
+                throw new \RuntimeException('El informe ya no existe.');
+            }
+
+            $fechaLimite = date('Y-m-d', strtotime('-' . \App\Controller\InformeController::DIAS_GENERACION_SIN_ASISTENCIA . ' days'));
+            if ((string) $informe['fecha_informe'] >= $fechaLimite) {
+                throw new \RuntimeException('Solo se pueden archivar informes con más de 30 días.');
+            }
+
+            $estadoAnterior = (string) $informe['estado_informe'];
+            if (in_array($estadoAnterior, ['Aprobado', 'Archivado'], true)) {
+                throw new \RuntimeException('Un informe aprobado o archivado no se puede archivar nuevamente.');
+            }
+
+            $stmtArchivo = $db->prepare(
+                'INSERT INTO informe_archivos
+                    (id_informe, id_version, id_usuario_archiva, estado_anterior, motivo, comentario)
+                 VALUES (?, ?, ?, ?, ?, ?)'
+            );
+            $ultimaVersion = (new \App\Models\InformeVersionModel($db))->obtenerUltimaVersionId($idInforme);
+            $idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+            $stmtArchivo->execute([
+                $idInforme,
+                $ultimaVersion,
+                $idUsuario,
+                $estadoAnterior,
+                $motivo,
+                $comentario !== '' ? $comentario : null,
+            ]);
+
+            $db->prepare("UPDATE informes SET estado_informe = 'Archivado' WHERE id_informe = ?")
+                ->execute([$idInforme]);
+            (new \App\Models\InformeVersionModel($db))->registrarHistorialEstado(
+                $idInforme,
+                $estadoAnterior,
+                'Archivado',
+                $idUsuario,
+                $motivo . ($comentario !== '' ? ': ' . $comentario : '')
+            );
+            $db->commit();
+
+            $this->redirigir('revisor', $idInforme, 'Informe archivado con trazabilidad.', false);
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            $this->redirigir('revisor', $idInforme, $e->getMessage());
+        }
+    }
+
     private function exigirPost(): void
     {
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -229,8 +318,8 @@ class RevisionController
     }
 
     /**
-     * Un residente de obra solo puede gestionar informes de su proyecto asignado.
-     * El resto de revisores autorizados mantiene alcance global.
+     * Gerencia y Admin tienen alcance global; los demás revisores requieren
+     * una asignación vigente al proyecto del informe.
      */
     private function puedeGestionarInforme(int $idInforme): bool
     {
@@ -239,23 +328,25 @@ class RevisionController
         }
 
         $rol = strtolower((string) ($_SESSION['user_role'] ?? ''));
-        if ($rol !== 'residente_obra') {
+        if (in_array($rol, ['admin', 'gerente_general'], true)) {
             return true;
         }
 
-        $idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
-        $proyectoUsuario = (int) ((new \App\Models\AsistenciaModel())->obtenerProyectoActual($idUsuario) ?? 0);
-        if ($proyectoUsuario <= 0) {
-            return false;
-        }
-
         $stmt = $this->informeModel->getConnection()->prepare(
-            'SELECT id_proyecto FROM informes WHERE id_informe = ? LIMIT 1'
+            'SELECT 1
+             FROM informes i
+             JOIN asignaciones_proyecto ap
+               ON ap.id_proyecto = i.id_proyecto
+              AND ap.id_usuario = :id_usuario
+             WHERE i.id_informe = :id_informe
+             LIMIT 1'
         );
-        $stmt->execute([$idInforme]);
-        $proyectoInforme = (int) $stmt->fetchColumn();
+        $stmt->execute([
+            ':id_usuario' => (int) ($_SESSION['user']['id_usuario'] ?? 0),
+            ':id_informe' => $idInforme,
+        ]);
 
-        return $proyectoInforme > 0 && $proyectoInforme === $proyectoUsuario;
+        return (bool) $stmt->fetchColumn();
     }
 
     /**
@@ -442,22 +533,25 @@ class RevisionController
     private function enlaceCorreccion(array $informe): string
     {
         $fecha = urlencode((string) ($informe['fecha_informe'] ?? ''));
+        $proyecto = (int) ($informe['id_proyecto'] ?? 0);
+        $parametroProyecto = $proyecto > 0 ? '&proyecto=' . $proyecto : '';
         $tipo = (string) ($informe['tipo_informe'] ?? '');
 
         return $tipo === 'Semanal'
-            ? 'index.php?uri=informes/informeSemanal&fecha=' . $fecha
-            : 'index.php?uri=informes/informeDiario&fecha=' . $fecha;
+            ? 'index.php?uri=informes/informeSemanal&fecha=' . $fecha . $parametroProyecto
+            : 'index.php?uri=informes/informeDiario&fecha=' . $fecha . $parametroProyecto;
     }
 
     /** @param array<string, mixed> $informe */
     private function enlaceVistaInforme(array $informe): string
     {
         $id = (int) ($informe['id_informe'] ?? 0);
-        $fecha = urlencode((string) ($informe['fecha_informe'] ?? ''));
+        $proyecto = (int) ($informe['id_proyecto'] ?? 0);
+        $parametroProyecto = $proyecto > 0 ? '&proyecto=' . $proyecto : '';
         $tipo = (string) ($informe['tipo_informe'] ?? '');
 
         return $tipo === 'Semanal'
-            ? 'index.php?uri=informes/informeSemanalImprimir&fecha=' . $fecha
+            ? 'index.php?uri=informes/informeSemanalImprimir&id=' . $id . $parametroProyecto
             : 'index.php?uri=informes/verInformeDiario&id=' . $id;
     }
 
@@ -487,6 +581,21 @@ class RevisionController
                     $parametros['id'] = $idInforme;
                 }
                 break;
+        }
+
+        if ($destino === 'revisor') {
+            $rutaRetorno = \app_navigation_return_route('informes', 'informes/validarInforme');
+            if ($rutaRetorno !== 'informes/validarInforme') {
+                $parametros['return_to'] = $rutaRetorno;
+            }
+
+            $contextoRetorno = is_array($_POST['return_params'] ?? null) ? $_POST['return_params'] : [];
+            foreach (['modo', 'search', 'tipo', 'proyecto', 'usuario', 'origen', 'desde', 'hasta', 'fecha_desde', 'fecha_hasta', 'page'] as $claveContexto) {
+                $valorContexto = $contextoRetorno[$claveContexto] ?? null;
+                if (is_scalar($valorContexto) && (string) $valorContexto !== '') {
+                    $parametros[$claveContexto] = (string) $valorContexto;
+                }
+            }
         }
 
         $parametros[$error ? 'revision_error' : 'revision_ok'] = $mensaje;

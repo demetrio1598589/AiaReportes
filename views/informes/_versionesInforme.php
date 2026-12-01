@@ -7,6 +7,7 @@ $versiones = $versiones ?? [];
 $versionActual = (int) ($versionActual ?? 0);
 $idInforme = (int) ($idInforme ?? 0);
 $mostrarAcciones = $mostrarAcciones ?? true;
+$rutaRegresoVersiones = $rutaRegresoVersiones ?? 'informes/misInformes';
 $totalVersiones = count($versiones);
 ?>
 <div class="versiones-panel">
@@ -25,8 +26,12 @@ $totalVersiones = count($versiones);
                 $idVersion = (int) ($version['id_version'] ?? 0);
                 $versionAnterior = $versiones[$indice + 1] ?? null;
                 $idComparar = (int) ($version['id_version_origen'] ?? ($versionAnterior['id_version'] ?? 0));
-                $enlaceVer = BASE_PATH . 'index.php?uri=informes/versionesInforme&id_informe=' . $idInforme
-                    . '&id_version=' . $idVersion;
+                $enlaceVer = BASE_PATH . 'index.php?' . http_build_query([
+                    'uri' => 'informes/versionesInforme',
+                    'id_informe' => $idInforme,
+                    'id_version' => $idVersion,
+                    'return_to' => $rutaRegresoVersiones,
+                ]);
                 $enlaceComparar = $idComparar > 0
                     ? $enlaceVer . '&comparar=' . $idComparar
                     : '';
@@ -64,7 +69,11 @@ $totalVersiones = count($versiones);
     <?php endif; ?>
     <?php if ($idInforme > 0 && $totalVersiones > 0): ?>
         <div class="versiones-panel-footer">
-            <a href="<?= BASE_PATH ?>index.php?uri=informes/versionesInforme&id_informe=<?= $idInforme ?>">
+            <a href="<?= BASE_PATH ?>index.php?<?= htmlspecialchars(http_build_query([
+                'uri' => 'informes/versionesInforme',
+                'id_informe' => $idInforme,
+                'return_to' => $rutaRegresoVersiones,
+            ]), ENT_QUOTES, 'UTF-8') ?>">
                 Ver historial completo y comparador →
             </a>
         </div>

@@ -147,6 +147,7 @@ $roles_db = $rolCtrl->listarTodo();
         // Variable global para BASE_PATH - agnóstica al nombre de la carpeta raíz
         window.BASE_PATH = '<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>';
     </script>
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
 <body>

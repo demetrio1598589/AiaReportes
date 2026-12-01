@@ -57,6 +57,7 @@ class NotificacionController
             'informe_observacion' => 'Observación',
             'informe_aprobado' => 'Aprobación',
             'informe_subsanado' => 'Subsanación',
+            'recordatorio' => 'Recordatorio',
             'mensaje' => 'Mensaje',
             default => 'Sistema',
         };
@@ -70,6 +71,7 @@ class NotificacionController
             'informe_observacion' => '⚠️',
             'informe_aprobado' => '✅',
             'informe_subsanado' => '🔁',
+            'recordatorio' => '⏰',
             'mensaje' => '✉️',
             default => '🔔',
         };
@@ -93,7 +95,7 @@ class NotificacionController
         $idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
         $this->json([
             'ok' => true,
-            'no_leidas' => $this->model->contarNoLeidas($idUsuario),
+            'no_leidas' => $this->model->contarNoLeidas($idUsuario, 30),
         ]);
     }
 
@@ -111,13 +113,13 @@ class NotificacionController
             $this->model->marcarLeida($id, $idUsuario);
             $marcadas = 1;
         } else {
-            $marcadas = $this->model->marcarTodasLeidas($idUsuario);
+            $marcadas = $this->model->marcarTodasLeidas($idUsuario, 30);
         }
 
         $this->json([
             'ok' => true,
             'marcadas' => $marcadas,
-            'no_leidas' => $this->model->contarNoLeidas($idUsuario),
+            'no_leidas' => $this->model->contarNoLeidas($idUsuario, 30),
         ]);
     }
 
@@ -249,7 +251,7 @@ class NotificacionController
             'offset' => $offset,
             'limit' => $limit,
             'has_more' => ($offset + count($items)) < $total,
-            'no_leidas' => $this->model->contarNoLeidas($idUsuario),
+            'no_leidas' => $this->model->contarNoLeidas($idUsuario, 30),
         ]);
     }
 
@@ -261,6 +263,14 @@ class NotificacionController
     {
         $fecha = (string) ($notificacion['fecha_creacion'] ?? '');
         $marca = $fecha !== '' ? strtotime($fecha) : false;
+        $fechaDia = $marca ? date('Y-m-d', $marca) : 'sin-fecha';
+        $hoy = date('Y-m-d');
+        $ayer = date('Y-m-d', strtotime('-1 day'));
+        $etiquetaDia = $fechaDia === $hoy
+            ? 'Hoy'
+            : ($fechaDia === $ayer
+                ? 'Ayer'
+                : ($marca ? date('d/m/Y', $marca) : 'Sin fecha'));
 
         return [
             'id' => (int) $notificacion['id_notificacion'],
@@ -275,6 +285,8 @@ class NotificacionController
             'leida' => (int) $notificacion['leida'] === 1,
             'nueva_pestana' => (int) $notificacion['abrir_nueva_pestana'] === 1,
             'fecha' => $marca ? date('d/m/Y H:i', $marca) : '',
+            'fecha_dia' => $fechaDia,
+            'fecha_dia_etiqueta' => $etiquetaDia,
             'url' => $this->baseUrl() . 'index.php?uri=notificaciones/abrir&id=' . (int) $notificacion['id_notificacion'],
         ];
     }
