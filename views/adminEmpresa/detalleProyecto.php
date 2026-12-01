@@ -196,9 +196,14 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                         <h3>Personal asignado</h3>
                         <p>La asignación de personal se habilita después de registrar al jefe del proyecto.</p>
                     </div>
-                    <a class="project-detail-secondary-link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/gestionUsuarios">
-                        Administrar usuarios <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-                    </a>
+                    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <a class="project-detail-secondary-link" href="<?= app_navigation_url('adminEmpresa/trazabilidadProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>">
+                            Trazabilidad del personal <i class="bi bi-clock-history" aria-hidden="true"></i>
+                        </a>
+                        <a class="project-detail-secondary-link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/gestionUsuarios">
+                            Administrar usuarios <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                        </a>
+                    </div>
                 </div>
                 <?php if (empty($equipoAgrupado)): ?>
                     <p class="project-detail-empty">No hay personal operativo asignado.</p>

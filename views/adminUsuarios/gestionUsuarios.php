@@ -50,8 +50,8 @@ $resumen = (new DashboardModel())->resumenGlobal();
                     </div>
                     <div class="panel-actions">
                         <?php if (in_array($_SESSION['user_role'] ?? '', ['Admin', 'Gerente_General'], true)): ?>
-                            <a class="panel-btn panel-btn--ghost" href="<?= app_navigation_url('adminUsuarios/historialAsignaciones', 'adminUsuarios/gestionUsuarios') ?>">
-                                <i class="bi bi-clock-history" aria-hidden="true"></i> Historial
+                            <a class="panel-btn panel-btn--ghost" href="<?= app_navigation_url('adminUsuarios/historialMovimientosPersonal', 'adminUsuarios/gestionUsuarios') ?>">
+                                <i class="bi bi-clock-history" aria-hidden="true"></i> Movimientos de personal
                             </a>
                         <?php endif; ?>
                         <a class="panel-btn panel-btn--ghost" href="<?= app_navigation_url('adminUsuarios/suspenderUsuarios', 'adminUsuarios/gestionUsuarios') ?>">
@@ -113,6 +113,15 @@ $resumen = (new DashboardModel())->resumenGlobal();
                             <p class="module-desc">Busca colaboradores y asigna área, cargo o proyecto desde la misma tabla.</p>
                             <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
                         </a>
+
+                        <?php if (in_array($_SESSION['user_role'] ?? '', ['Admin', 'Gerente_General'], true)): ?>
+                            <a class="module-card" href="<?= app_navigation_url('adminUsuarios/historialMovimientosPersonal', 'adminUsuarios/gestionUsuarios') ?>">
+                                <span class="module-icon tone-violet"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+                                <h3 class="module-title">Historial de Movimientos de Personal</h3>
+                                <p class="module-desc">Consulta el último movimiento de cada usuario y abre su trazabilidad completa.</p>
+                                <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
+                            </a>
+                        <?php endif; ?>
 
                         <a class="module-card" href="<?= app_navigation_url('adminUsuarios/altaUsuario', 'adminUsuarios/gestionUsuarios') ?>">
                             <span class="module-icon tone-green"><i class="bi bi-person-plus-fill" aria-hidden="true"></i></span>

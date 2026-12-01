@@ -229,6 +229,16 @@ if (strpos($uri, '/adminUsuarios') === 0) {
         exit();
     }
 
+    if ($admin_route === 'historialMovimientosPersonal') {
+        (new \App\Controller\HistorialAsignacionController())->usuarios();
+        exit();
+    }
+
+    if ($admin_route === 'trazabilidadUsuario') {
+        (new \App\Controller\HistorialAsignacionController())->usuario((int) ($_GET['id'] ?? 0));
+        exit();
+    }
+
     if (file_exists($viewsDir . "/adminUsuarios/{$admin_route}.php")) {
         require_once $viewsDir . "/adminUsuarios/{$admin_route}.php";
     } else {
@@ -251,6 +261,11 @@ if (strpos($uri, '/adminEmpresa') === 0) {
 
     if ($empresa_route === 'personalAsignado') {
         (new \App\Controller\EmpresaController())->personalAsignado();
+        exit();
+    }
+
+    if ($empresa_route === 'trazabilidadProyecto') {
+        (new \App\Controller\HistorialAsignacionController())->proyecto((int) ($_GET['id'] ?? 0));
         exit();
     }
 
