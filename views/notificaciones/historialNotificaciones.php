@@ -5,18 +5,19 @@ use App\Controller\NotificacionController;
 use App\Middleware\AuthMiddleware;
 use App\Models\NotificacionModel;
 
+require_once __DIR__ . '/../../app/helpers/notificaciones.php';
+
 AuthMiddleware::check();
 
 $rol = (string) ($_SESSION['user_role'] ?? '');
 if (!NotificacionController::puedeVerHistorial($rol)) {
     header('HTTP/1.0 403 Forbidden');
-    exit('Acceso denegado: el historial está reservado a Admin y Gerencia.');
+    exit('Acceso denegado: su rol no puede consultar este historial.');
 }
 
 $modelo = new NotificacionModel();
-$db = $modelo->getConnection();
-$proyectos = $db->query("SELECT id_proyecto, nombre_proyecto FROM proyectos ORDER BY nombre_proyecto ASC")
-    ->fetchAll(PDO::FETCH_ASSOC);
+$idUsuario = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+$proyectos = $modelo->proyectosEnAlcance($idUsuario, $rol);
 
 $filtros = [
     'tipo' => trim((string) ($_GET['tipo'] ?? '')),
@@ -24,19 +25,45 @@ $filtros = [
     'desde' => trim((string) ($_GET['desde'] ?? '')),
     'hasta' => trim((string) ($_GET['hasta'] ?? '')),
     'id_proyecto' => (int) ($_GET['id_proyecto'] ?? 0),
+    'id_destinatario' => (int) ($_GET['id_destinatario'] ?? 0),
 ];
 
+$proyectosPermitidos = array_map(
+    static fn(array $proyecto): int => (int) $proyecto['id_proyecto'],
+    $proyectos
+);
+if ($filtros['id_proyecto'] > 0 && !in_array($filtros['id_proyecto'], $proyectosPermitidos, true)) {
+    $filtros['id_proyecto'] = -1;
+}
+
+$destinatarios = $modelo->destinatariosEnAlcance(
+    $idUsuario,
+    $rol,
+    $filtros['id_proyecto'] > 0 ? $filtros['id_proyecto'] : 0
+);
+$destinatariosPermitidos = array_map(
+    static fn(array $destinatario): int => (int) $destinatario['id_usuario'],
+    $destinatarios
+);
+if ($filtros['id_destinatario'] > 0
+    && !in_array($filtros['id_destinatario'], $destinatariosPermitidos, true)) {
+    $filtros['id_destinatario'] = -1;
+}
+
 $page = max(1, (int) ($_GET['page'] ?? 1));
-$limit = 30;
+$limit = 20;
 $offset = ($page - 1) * $limit;
 
-$total = $modelo->contarHistorial($filtros);
+$total = $modelo->contarHistorial($filtros, $idUsuario, $rol);
 $totalPaginas = max(1, (int) ceil($total / $limit));
 if ($page > $totalPaginas) {
     $page = $totalPaginas;
     $offset = ($page - 1) * $limit;
 }
-$notificaciones = $modelo->listarHistorial($filtros, $limit, $offset);
+$notificaciones = $modelo->listarHistorial($filtros, $limit, $offset, $idUsuario, $rol);
+$alcanceDescripcion = strcasecmp($rol, 'Jefe_Proyectos') === 0
+    ? 'Notificaciones dirigidas a Gerencia y al personal de tus proyectos.'
+    : 'Registro global de avisos generados y enviados en el sistema.';
 
 $tipos = [
     'informe_enviado' => 'Informe enviado',
@@ -55,6 +82,7 @@ $queryParams = array_filter([
     'desde' => $filtros['desde'],
     'hasta' => $filtros['hasta'],
     'id_proyecto' => $filtros['id_proyecto'] > 0 ? $filtros['id_proyecto'] : '',
+    'id_destinatario' => $filtros['id_destinatario'] > 0 ? $filtros['id_destinatario'] : '',
 ], static fn($valor) => $valor !== '' && $valor !== null);
 ?>
 <!DOCTYPE html>
@@ -85,7 +113,7 @@ $queryParams = array_filter([
                     <div>
                         <p class="panel-eyebrow">Notificaciones</p>
                         <h1 class="panel-title">Historial de notificaciones</h1>
-                        <p class="panel-subtitle">Registro global de avisos generados y enviados en el sistema.</p>
+                        <p class="panel-subtitle"><?= htmlspecialchars($alcanceDescripcion, ENT_QUOTES, 'UTF-8') ?></p>
                     </div>
                 </header>
 
@@ -124,6 +152,20 @@ $queryParams = array_filter([
                             <option value="<?= (int) $proyecto['id_proyecto'] ?>"
                                 <?= $filtros['id_proyecto'] === (int) $proyecto['id_proyecto'] ? 'selected' : '' ?>>
                                 <?= htmlspecialchars((string) $proyecto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+
+                <label>
+                    Destinatario
+                    <select name="id_destinatario">
+                        <option value="">Todos</option>
+                        <?php foreach ($destinatarios as $destinatario): ?>
+                            <option value="<?= (int) $destinatario['id_usuario'] ?>"
+                                <?= $filtros['id_destinatario'] === (int) $destinatario['id_usuario'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars(trim($destinatario['apellidos'] . ', ' . $destinatario['nombres']), ENT_QUOTES, 'UTF-8') ?>
+                                · <?= htmlspecialchars((string) $destinatario['nombre_rol'], ENT_QUOTES, 'UTF-8') ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -173,6 +215,9 @@ $queryParams = array_filter([
                                 $tipo = (string) ($notificacion['tipo'] ?? 'sistema');
                                 $destinatario = trim((string) ($notificacion['destinatario_nombre'] ?? ''));
                                 $origen = trim((string) ($notificacion['origen_nombre'] ?? ''));
+                                $mensaje = (string) ($notificacion['mensaje'] ?? '');
+                                $asunto = trim((string) ($notificacion['asunto'] ?? ''));
+                                $resumenMensaje = \App\Helpers\app_notificacion_resumen_mensaje($mensaje);
                                 ?>
                                 <tr>
                                     <td class="nowrap"><?= $marca ? date('d/m/Y H:i', $marca) : '' ?></td>
@@ -194,10 +239,13 @@ $queryParams = array_filter([
                                         </span>
                                     </td>
                                     <td class="notif-table-message">
-                                        <?php if (!empty($notificacion['asunto'])): ?>
-                                            <strong><?= htmlspecialchars((string) $notificacion['asunto'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                        <?php if ($asunto !== ''): ?>
+                                            <strong><?= htmlspecialchars($asunto, ENT_QUOTES, 'UTF-8') ?></strong>
                                         <?php endif; ?>
-                                        <span><?= htmlspecialchars((string) ($notificacion['mensaje'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                        <span class="notif-table-preview<?= $resumenMensaje['truncado'] ? ' notif-preview-trigger' : '' ?>"
+                                            <?= $resumenMensaje['truncado'] ? 'data-notif-preview="' . htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8') . '" data-notif-title="' . htmlspecialchars($asunto !== '' ? $asunto : NotificacionController::etiquetaTipo($tipo), ENT_QUOTES, 'UTF-8') . '" tabindex="0"' : '' ?>>
+                                            <?= htmlspecialchars($resumenMensaje['texto'], ENT_QUOTES, 'UTF-8') ?>
+                                        </span>
                                     </td>
                                     <td>
                                         <?php if (!empty($notificacion['id_informe'])): ?>

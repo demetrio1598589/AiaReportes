@@ -1,7 +1,7 @@
 -- Volcado de estructura actual de aiaingen_appusers (MariaDB 10.4).
 -- Instalacion limpia: importa este archivo en una base vacia; DROP TABLE
 -- reemplaza las tablas existentes. Solo se conservan roles, cuenta Admin y sede central.
--- Login de Admin: DNI 00000000; clave inicial: Kalel123.
+-- Cambie la clave de la cuenta Admin inicial despues del primer acceso.
 -- Las contrasenas se almacenan con password_hash compatible con PHP.
 
 /*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;
@@ -483,6 +483,29 @@ CREATE TABLE `schema_migrations` (
   UNIQUE KEY `uq_schema_migrations_migracion` (`migracion`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `historial_asignaciones_personal`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+SET character_set_client = utf8;
+CREATE TABLE `historial_asignaciones_personal` (
+  `id_historial` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `id_usuario` int(11) NOT NULL,
+  `usuario_nombre` varchar(201) NOT NULL,
+  `tipo_asignacion` enum('Area','Cargo','Proyecto','Rol') NOT NULL,
+  `accion` enum('Asignado','Liberado','Reasignado') NOT NULL,
+  `id_referencia_anterior` int(11) DEFAULT NULL,
+  `referencia_anterior_nombre` varchar(255) DEFAULT NULL,
+  `id_referencia_nueva` int(11) DEFAULT NULL,
+  `referencia_nueva_nombre` varchar(255) DEFAULT NULL,
+  `id_actor` int(11) DEFAULT NULL,
+  `actor_nombre` varchar(201) NOT NULL,
+  `fecha_evento` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id_historial`),
+  KEY `idx_historial_personal_fecha` (`id_usuario`,`fecha_evento`),
+  KEY `idx_historial_tipo_fecha` (`tipo_asignacion`,`fecha_evento`),
+  KEY `idx_historial_referencia_nueva` (`tipo_asignacion`,`id_referencia_nueva`),
+  KEY `idx_historial_referencia_anterior` (`tipo_asignacion`,`id_referencia_anterior`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `sessiones`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -586,152 +609,7 @@ CREATE TABLE `usuarios_horarios` (
   CONSTRAINT `usuarios_horarios_ibfk_2` FOREIGN KEY (`id_tipo_horario`) REFERENCES `tipos_horario` (`id_tipo_horario`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `vw_cumplimiento_observaciones`;
-/*!50001 DROP VIEW IF EXISTS `vw_cumplimiento_observaciones`*/;
-SET @saved_cs_client     = @@character_set_client;
-SET character_set_client = utf8;
-/*!50001 CREATE VIEW `vw_cumplimiento_observaciones` AS SELECT
- 1 AS `id_informe`,
-  1 AS `fecha_informe`,
-  1 AS `id_proyecto`,
-  1 AS `estado_informe`,
-  1 AS `total_observaciones`,
-  1 AS `subsanadas`,
-  1 AS `cerradas`,
-  1 AS `pendientes`,
-  1 AS `porcentaje_cumplimiento` */;
-SET character_set_client = @saved_cs_client;
-DROP TABLE IF EXISTS `vw_informes_revision`;
-/*!50001 DROP VIEW IF EXISTS `vw_informes_revision`*/;
-SET @saved_cs_client     = @@character_set_client;
-SET character_set_client = utf8;
-/*!50001 CREATE VIEW `vw_informes_revision` AS SELECT
- 1 AS `id_informe`,
-  1 AS `titulo_informe`,
-  1 AS `tipo_informe`,
-  1 AS `fecha_informe`,
-  1 AS `estado_informe`,
-  1 AS `id_usuario`,
-  1 AS `autor`,
-  1 AS `id_proyecto`,
-  1 AS `nombre_proyecto`,
-  1 AS `id_area`,
-  1 AS `nombre_area`,
-  1 AS `id_revisor_actual`,
-  1 AS `revisor`,
-  1 AS `version_actual`,
-  1 AS `observaciones_abiertas`,
-  1 AS `tipo_ultima_version`,
-  1 AS `fecha_ultima_version`,
-  1 AS `fecha_envio`,
-  1 AS `fecha_ultima_revision`,
-  1 AS `fecha_aprobacion` */;
-SET character_set_client = @saved_cs_client;
-DROP TABLE IF EXISTS `vw_observaciones_seguimiento`;
-/*!50001 DROP VIEW IF EXISTS `vw_observaciones_seguimiento`*/;
-SET @saved_cs_client     = @@character_set_client;
-SET character_set_client = utf8;
-/*!50001 CREATE VIEW `vw_observaciones_seguimiento` AS SELECT
- 1 AS `id_observacion`,
-  1 AS `id_informe`,
-  1 AS `fecha_informe`,
-  1 AS `estado_informe`,
-  1 AS `id_proyecto`,
-  1 AS `nombre_proyecto`,
-  1 AS `id_version`,
-  1 AS `numero_version`,
-  1 AS `tipo_version`,
-  1 AS `origen`,
-  1 AS `id_revisor`,
-  1 AS `revisor`,
-  1 AS `seccion`,
-  1 AS `id_detalle`,
-  1 AS `observacion`,
-  1 AS `prioridad`,
-  1 AS `estado_observacion`,
-  1 AS `id_version_subsanacion`,
-  1 AS `id_usuario_subsana`,
-  1 AS `comentario_subsanacion`,
-  1 AS `fecha_registro`,
-  1 AS `fecha_actualizacion`,
-  1 AS `fecha_subsanacion`,
-  1 AS `dias_abiertos` */;
-SET character_set_client = @saved_cs_client;
-DROP TABLE IF EXISTS `vw_versiones_informe`;
-/*!50001 DROP VIEW IF EXISTS `vw_versiones_informe`*/;
-SET @saved_cs_client     = @@character_set_client;
-SET character_set_client = utf8;
-/*!50001 CREATE VIEW `vw_versiones_informe` AS SELECT
- 1 AS `id_version`,
-  1 AS `id_informe`,
-  1 AS `fecha_informe`,
-  1 AS `titulo_informe`,
-  1 AS `id_proyecto`,
-  1 AS `nombre_proyecto`,
-  1 AS `numero_version`,
-  1 AS `id_autor`,
-  1 AS `autor`,
-  1 AS `tipo_version`,
-  1 AS `origen`,
-  1 AS `estado_version`,
-  1 AS `hash_contenido`,
-  1 AS `comentario_cambio`,
-  1 AS `id_version_origen`,
-  1 AS `fecha_creacion`,
-  1 AS `cambios_registrados` */;
-SET character_set_client = @saved_cs_client;
-/*!50001 DROP VIEW IF EXISTS `vw_cumplimiento_observaciones`*/;
-/*!50001 SET @saved_cs_client          = @@character_set_client */;
-/*!50001 SET @saved_cs_results         = @@character_set_results */;
-/*!50001 SET @saved_col_connection     = @@collation_connection */;
-/*!50001 SET character_set_client      = utf8mb4 */;
-/*!50001 SET character_set_results     = utf8mb4 */;
-/*!50001 SET collation_connection      = utf8mb4_general_ci */;
-/*!50001 CREATE ALGORITHM=UNDEFINED */
-/*!50013 SQL SECURITY INVOKER */
-/*!50001 VIEW `vw_cumplimiento_observaciones` AS select `i`.`id_informe` AS `id_informe`,`i`.`fecha_informe` AS `fecha_informe`,`i`.`id_proyecto` AS `id_proyecto`,`i`.`estado_informe` AS `estado_informe`,count(`o`.`id_observacion`) AS `total_observaciones`,coalesce(sum(`o`.`estado_observacion` = 'Subsanado'),0) AS `subsanadas`,coalesce(sum(`o`.`estado_observacion` = 'Cerrada'),0) AS `cerradas`,coalesce(sum(`o`.`estado_observacion` in ('Pendiente','En Proceso')),0) AS `pendientes`,case when count(`o`.`id_observacion`) = 0 then 0 else round(sum(`o`.`estado_observacion` in ('Subsanado','Cerrada')) / count(`o`.`id_observacion`) * 100,2) end AS `porcentaje_cumplimiento` from (`informes` `i` left join `informe_observaciones` `o` on(`o`.`id_informe` = `i`.`id_informe`)) group by `i`.`id_informe`,`i`.`fecha_informe`,`i`.`id_proyecto`,`i`.`estado_informe` */;
-/*!50001 SET character_set_client      = @saved_cs_client */;
-/*!50001 SET character_set_results     = @saved_cs_results */;
-/*!50001 SET collation_connection      = @saved_col_connection */;
-/*!50001 DROP VIEW IF EXISTS `vw_informes_revision`*/;
-/*!50001 SET @saved_cs_client          = @@character_set_client */;
-/*!50001 SET @saved_cs_results         = @@character_set_results */;
-/*!50001 SET @saved_col_connection     = @@collation_connection */;
-/*!50001 SET character_set_client      = utf8mb4 */;
-/*!50001 SET character_set_results     = utf8mb4 */;
-/*!50001 SET collation_connection      = utf8mb4_general_ci */;
-/*!50001 CREATE ALGORITHM=UNDEFINED */
-/*!50013 SQL SECURITY INVOKER */
-/*!50001 VIEW `vw_informes_revision` AS select `i`.`id_informe` AS `id_informe`,`i`.`titulo_informe` AS `titulo_informe`,`i`.`tipo_informe` AS `tipo_informe`,`i`.`fecha_informe` AS `fecha_informe`,`i`.`estado_informe` AS `estado_informe`,`i`.`id_usuario` AS `id_usuario`,concat_ws(' ',`u`.`nombres`,`u`.`apellidos`) AS `autor`,`i`.`id_proyecto` AS `id_proyecto`,`p`.`nombre_proyecto` AS `nombre_proyecto`,`i`.`id_area` AS `id_area`,`a`.`nombre_area` AS `nombre_area`,`i`.`id_revisor_actual` AS `id_revisor_actual`,concat_ws(' ',`r`.`nombres`,`r`.`apellidos`) AS `revisor`,`i`.`version_actual` AS `version_actual`,`i`.`observaciones_abiertas` AS `observaciones_abiertas`,`v`.`tipo_version` AS `tipo_ultima_version`,`v`.`fecha_creacion` AS `fecha_ultima_version`,`i`.`fecha_envio` AS `fecha_envio`,`i`.`fecha_ultima_revision` AS `fecha_ultima_revision`,`i`.`fecha_aprobacion` AS `fecha_aprobacion` from (((((`informes` `i` join `usuarios` `u` on(`u`.`id_usuario` = `i`.`id_usuario`)) left join `usuarios` `r` on(`r`.`id_usuario` = `i`.`id_revisor_actual`)) left join `proyectos` `p` on(`p`.`id_proyecto` = `i`.`id_proyecto`)) left join `areas_empresa` `a` on(`a`.`id_area` = `i`.`id_area`)) left join `informe_versiones` `v` on(`v`.`id_informe` = `i`.`id_informe` and `v`.`numero_version` = `i`.`version_actual`)) where `i`.`estado_informe` in ('Enviado','En Revision','Observado','En Correccion') */;
-/*!50001 SET character_set_client      = @saved_cs_client */;
-/*!50001 SET character_set_results     = @saved_cs_results */;
-/*!50001 SET collation_connection      = @saved_col_connection */;
-/*!50001 DROP VIEW IF EXISTS `vw_observaciones_seguimiento`*/;
-/*!50001 SET @saved_cs_client          = @@character_set_client */;
-/*!50001 SET @saved_cs_results         = @@character_set_results */;
-/*!50001 SET @saved_col_connection     = @@collation_connection */;
-/*!50001 SET character_set_client      = utf8mb4 */;
-/*!50001 SET character_set_results     = utf8mb4 */;
-/*!50001 SET collation_connection      = utf8mb4_general_ci */;
-/*!50001 CREATE ALGORITHM=UNDEFINED */
-/*!50013 SQL SECURITY INVOKER */
-/*!50001 VIEW `vw_observaciones_seguimiento` AS select `o`.`id_observacion` AS `id_observacion`,`o`.`id_informe` AS `id_informe`,`i`.`fecha_informe` AS `fecha_informe`,`i`.`estado_informe` AS `estado_informe`,`i`.`id_proyecto` AS `id_proyecto`,`p`.`nombre_proyecto` AS `nombre_proyecto`,`o`.`id_version` AS `id_version`,`v`.`numero_version` AS `numero_version`,`v`.`tipo_version` AS `tipo_version`,`v`.`origen` AS `origen`,`o`.`id_revisor` AS `id_revisor`,concat_ws(' ',`u`.`nombres`,`u`.`apellidos`) AS `revisor`,`o`.`seccion` AS `seccion`,`o`.`id_detalle` AS `id_detalle`,`o`.`observacion` AS `observacion`,`o`.`prioridad` AS `prioridad`,`o`.`estado_observacion` AS `estado_observacion`,`o`.`id_version_subsanacion` AS `id_version_subsanacion`,`o`.`id_usuario_subsana` AS `id_usuario_subsana`,`o`.`comentario_subsanacion` AS `comentario_subsanacion`,`o`.`fecha_registro` AS `fecha_registro`,`o`.`fecha_actualizacion` AS `fecha_actualizacion`,`o`.`fecha_subsanacion` AS `fecha_subsanacion`,case when `o`.`estado_observacion` in ('Pendiente','En Proceso') then to_days(curdate()) - to_days(cast(`o`.`fecha_registro` as date)) else 0 end AS `dias_abiertos` from ((((`informe_observaciones` `o` join `informes` `i` on(`i`.`id_informe` = `o`.`id_informe`)) join `usuarios` `u` on(`u`.`id_usuario` = `o`.`id_revisor`)) join `informe_versiones` `v` on(`v`.`id_version` = `o`.`id_version`)) left join `proyectos` `p` on(`p`.`id_proyecto` = `i`.`id_proyecto`)) */;
-/*!50001 SET character_set_client      = @saved_cs_client */;
-/*!50001 SET character_set_results     = @saved_cs_results */;
-/*!50001 SET collation_connection      = @saved_col_connection */;
-/*!50001 DROP VIEW IF EXISTS `vw_versiones_informe`*/;
-/*!50001 SET @saved_cs_client          = @@character_set_client */;
-/*!50001 SET @saved_cs_results         = @@character_set_results */;
-/*!50001 SET @saved_col_connection     = @@collation_connection */;
-/*!50001 SET character_set_client      = utf8mb4 */;
-/*!50001 SET character_set_results     = utf8mb4 */;
-/*!50001 SET collation_connection      = utf8mb4_general_ci */;
-/*!50001 CREATE ALGORITHM=UNDEFINED */
-/*!50013 SQL SECURITY INVOKER */
-/*!50001 VIEW `vw_versiones_informe` AS select `v`.`id_version` AS `id_version`,`v`.`id_informe` AS `id_informe`,`i`.`fecha_informe` AS `fecha_informe`,`i`.`titulo_informe` AS `titulo_informe`,`i`.`id_proyecto` AS `id_proyecto`,`p`.`nombre_proyecto` AS `nombre_proyecto`,`v`.`numero_version` AS `numero_version`,`v`.`id_autor` AS `id_autor`,concat_ws(' ',`u`.`nombres`,`u`.`apellidos`) AS `autor`,`v`.`tipo_version` AS `tipo_version`,`v`.`origen` AS `origen`,`v`.`estado_version` AS `estado_version`,`v`.`hash_contenido` AS `hash_contenido`,`v`.`comentario_cambio` AS `comentario_cambio`,`v`.`id_version_origen` AS `id_version_origen`,`v`.`fecha_creacion` AS `fecha_creacion`,(select count(0) from `informe_cambios` `c` where `c`.`id_version_nueva` = `v`.`id_version`) AS `cambios_registrados` from (((`informe_versiones` `v` join `informes` `i` on(`i`.`id_informe` = `v`.`id_informe`)) join `usuarios` `u` on(`u`.`id_usuario` = `v`.`id_autor`)) left join `proyectos` `p` on(`p`.`id_proyecto` = `i`.`id_proyecto`)) */;
-/*!50001 SET character_set_client      = @saved_cs_client */;
-/*!50001 SET character_set_results     = @saved_cs_results */;
-/*!50001 SET collation_connection      = @saved_col_connection */;
+-- Las vistas se omiten: la aplicacion no las consume y el hosting no permite CREATE VIEW.
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -772,26 +650,8 @@ INSERT INTO `asignaciones_proyecto` (`id_proyecto`, `id_usuario`, `es_responsabl
 VALUES (1, 1, 1);
 
 INSERT INTO `schema_migrations` (`migracion`, `checksum`, `fecha_aplicacion`) VALUES
-  ('001_alter_informes_estado_y_columnas.sql', 'ccda120e5f8722f57d5bf0529b7675f35d812b22a79deeba4a78ec57db408fec', '2026-12-01 00:00:00'),
-  ('002_add_indices_informes.sql', '20080f6731382981757a96855c36d41427978cd26b4ad8b5c701016e9855ab59', '2026-12-01 00:00:00'),
-  ('003_add_fk_informes_revisor_area.sql', '78f8841fa87c8de70e93d857f7235e1dc1c087ec82a193847e2c963787e2178f', '2026-12-01 00:00:00'),
-  ('004_create_informe_versiones.sql', '577ddcc53370c14435548c3c6848c6c9fa4422bc30a93bd5da716384cc230b9a', '2026-12-01 00:00:00'),
-  ('005_create_informe_observaciones.sql', 'ce3e3674434f4e11a22b1aa99cfa565d0e95c311f52dc30370f986e294e54fe9', '2026-12-01 00:00:00'),
-  ('006_create_informe_observacion_eventos.sql', '1ef4f5c04ca839682b5ee30ada19dc638065c0cba685aecffcf7791f9bbec5cc', '2026-12-01 00:00:00'),
-  ('007_create_informe_historial_estados.sql', '63618e10926103cca209527df9f886bb4d7705f0489c623c41a08c2b60f6e3a1', '2026-12-01 00:00:00'),
-  ('008_create_informe_cambios.sql', 'aeb380732ad1bfa3f6e3337ad2487cfe231fffe09317387ed7bc75333a1524ff', '2026-12-01 00:00:00'),
-  ('009_create_informe_adjuntos.sql', 'c8399c333a8a3208830f3ed660c522e1c2f1babe35a8bcf5b1047232e2f913dd', '2026-12-01 00:00:00'),
-  ('010_create_vistas_seguimiento.sql', 'd07b4a0055e05137c9c7583954d76a8a5a06ef84cb21242ba622ea71411c0b0e', '2026-12-01 00:00:00'),
-  ('011_add_campos_editor_secciones.sql', '7f1834a778d4394e657b23e91b5df5beb6385587023e3f2b905b70b04a1d2732', '2026-12-01 00:00:00'),
-  ('012_extend_observaciones_secciones.sql', 'd93d5389c4f39c365d2b470e551fcce7c4d0a0c9b887a9866a3f82c8c3f0c11', '2026-12-01 00:00:00'),
-  ('013_add_auditoria_generacion.sql', '149a7e0f7c488c8b682ced7e650c95be38e6df3256f56371170ce7c3b1172134', '2026-12-01 00:00:00'),
-  ('014_add_contenido_actualizado.sql', '98643905ac9e8a62d711af4263776f9dcab7707271e24cecc26040c654ec76f8', '2026-12-01 00:00:00'),
-  ('015_create_notificacion_informe.sql', '780866c607af84103837671a116c9ff1690f615a7bf1be5716ddf718103d1aa6', '2026-12-01 00:00:00'),
-  ('016_link_observaciones_derivadas.sql', '7c308d3ba299140d58e923f8b1eecbba3dbd2e2a58e89a823a54ca3cdaeedec1', '2026-12-01 00:00:00'),
-  ('017_recordatorios_informes.sql', '34d02107d12d4b8d69f778f53f23ca7346af214e0ecce216f16b4ee3434479c9', '2026-12-01 00:00:00'),
-  ('018_rango_vigencia_proyectos.sql', '0361f889ee213010597d4679b500a7afc8d947758b325b8bed0288bb440b1f36', '2026-12-01 00:00:00'),
-  ('019_semanales_por_proyecto.sql', '0ecd34ed63170a82d4dcb1129ec15d3e5b5194b880850eeb201addd1de3392b8', '2026-12-01 00:00:00'),
-  ('020_trazabilidad_archivo_informes.sql', '7e42492763a884cbd1bdeebb27fe061c073b556c199d64aeaa1bec1874113695', '2026-12-01 00:00:00');
+  ('000_baseline_informes.sql', 'b5f272d11a40aa335e347220d6e26bac2fddac9a6fb16a8131ff2d2c1c755691', '2026-12-01 00:00:00'),
+  ('001_create_historial_asignaciones_personal.sql', '5834453f6a165680b68aca1acc13b446f602e9d217e4fe5d7223cab4daaae985', '2026-12-01 00:00:00');
 
 COMMIT;
 

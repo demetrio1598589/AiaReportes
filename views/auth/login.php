@@ -33,7 +33,7 @@ if (basename($_SERVER['SCRIPT_NAME']) !== 'index.php') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AIA Ingenieros - Login</title>
-    <link rel="stylesheet" href="<?php echo BASE_PATH; ?>public/css/login.css">
+    <link rel="stylesheet" href="<?php echo BASE_PATH; ?>public/css/login.css?v=20261201">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 </head>
 
@@ -97,12 +97,10 @@ if (basename($_SERVER['SCRIPT_NAME']) !== 'index.php') {
         </form>
 
         <div class="login-footer">
-            <a href="<?php echo $script; ?>?uri=forgot_password.php" class="forgot-link">
-                <i class="fas fa-key"></i> ¿Olvidó su contraseña?
-            </a>
-            <a href="<?php echo $script; ?>?uri=register.php" class="register-link">
-                <i class="fas fa-user-plus"></i> ¿Registrarse?
-            </a>
+            <p class="login-support">
+                <i class="fas fa-circle-info" aria-hidden="true"></i>
+                <span>Para recuperar tu contraseña, comunícate con Gerencia o con los responsables de Sistemas.</span>
+            </p>
         </div>
     </div>
 

@@ -49,7 +49,7 @@ if ($asistencia_hoy) {
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/asistencia.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/asistencia.css?v=20261201">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
@@ -117,6 +117,14 @@ if ($asistencia_hoy) {
                                 </button>
                                 <span id="ubicacion-status" role="status" aria-live="polite">No se ha
                                     capturado ubicación.</span>
+                                <?php if (!empty($proyectos_asignados) && $id_tipo_horario && $clase_estado !== 'completed'): ?>
+                                    <button type="button" id="btn-show-emergency" class="btn-location-exception">
+                                        Marcar sin geolocalización
+                                    </button>
+                                    <small class="attendance-exception-hint">
+                                        Si la ubicación no está disponible o indica otro lugar, puedes marcar excepcionalmente y se avisará a los responsables.
+                                    </small>
+                                <?php endif; ?>
                             </div>
                             <?php else: ?>
                                 <p class="attendance-office-note">Tu asistencia de entrada se registra al iniciar sesión desde la sede central.</p>
@@ -138,6 +146,15 @@ if ($asistencia_hoy) {
                                 ?>
                             </button>
                             <p class="disclaimer">Se registrará la hora oficial del servidor y el proyecto verificado.</p>
+                            <?php if (!$solo_sede_central && $clase_estado === 'success-text'): ?>
+                                <section class="attendance-confirmation" id="earlyExitPanel" hidden>
+                                    <p id="earlyExitMessage" role="alert"></p>
+                                    <label for="confirmEarlyExit">
+                                        <input type="checkbox" id="confirmEarlyExit">
+                                        Confirmo que deseo marcar mi salida antes de cumplir el horario.
+                                    </label>
+                                </section>
+                            <?php endif; ?>
                             <?php if (!$id_tipo_horario): ?>
                                 <p class="attendance-disabled-note">No tienes un horario activo asignado. Contacta a tu administrador antes de marcar.</p>
                             <?php elseif (empty($proyectos_asignados)): ?>
@@ -148,8 +165,8 @@ if ($asistencia_hoy) {
                                 <section class="emergency-panel" id="emergencyPanel" hidden>
                                     <div>
                                         <span class="emergency-eyebrow">Alternativa excepcional</span>
-                                        <h3>No puedes usar la geolocalización</h3>
-                                        <p>La asistencia se registrará inmediatamente y se notificará a los responsables activos del proyecto.</p>
+                                        <h3>Marcar sin geolocalización</h3>
+                                        <p>La marcación quedará registrada sin coordenadas y se notificará a Gerencia y a los responsables del proyecto.</p>
                                     </div>
                                     <label for="emergencyProject">Proyecto asignado</label>
                                     <select id="emergencyProject" required>
@@ -160,13 +177,29 @@ if ($asistencia_hoy) {
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
-                                    <label for="emergencyReason">Motivo de la emergencia</label>
+                                    <label for="emergencyReason">Motivo para marcar sin geolocalización</label>
                                     <textarea id="emergencyReason" rows="3" minlength="10" maxlength="500" required
-                                        placeholder="Describe por qué no fue posible obtener tu ubicación (10 a 500 caracteres)."></textarea>
+                                        placeholder="Indica por qué necesitas marcar sin geolocalización (10 a 500 caracteres)."></textarea>
+                                    <label class="emergency-confirmation" for="confirmExceptionalMark">
+                                        <input type="checkbox" id="confirmExceptionalMark">
+                                        Confirmo que deseo marcar sin geolocalización y acepto que se notifique a los responsables.
+                                    </label>
                                     <button type="button" id="btn-emergency" class="btn-emergency">
                                         Registrar y notificar
                                     </button>
                                     <p class="emergency-status" id="emergencyStatus" role="status"></p>
+                                </section>
+                            <?php endif; ?>
+                            <?php if (!$solo_sede_central && $clase_estado === 'pending'): ?>
+                                <section class="attendance-confirmation" id="geofenceOverridePanel" hidden>
+                                    <p id="geofenceOverrideMessage" role="alert"></p>
+                                    <label for="confirmGeofenceOverride">
+                                        <input type="checkbox" id="confirmGeofenceOverride">
+                                        Confirmo que deseo marcar de todas maneras y acepto que se notifique a los responsables.
+                                    </label>
+                                    <button type="button" id="btn-geofence-override" class="btn-professional">
+                                        Marcar fuera del área y notificar
+                                    </button>
                                 </section>
                             <?php endif; ?>
                         </div>
@@ -403,12 +436,24 @@ if ($asistencia_hoy) {
                 const requiereGeolocalizacion = <?= $solo_sede_central ? 'false' : 'true' ?>;
                 const emergencyPanel = document.getElementById('emergencyPanel');
                 const emergencyStatus = document.getElementById('emergencyStatus');
+                const showEmergencyButton = document.getElementById('btn-show-emergency');
                 const locationButton = document.getElementById('btn-ubicacion');
+                const geofenceOverridePanel = document.getElementById('geofenceOverridePanel');
+                const earlyExitPanel = document.getElementById('earlyExitPanel');
 
                 function mostrarAlternativaEmergencia(mensaje) {
                     if (!emergencyPanel) return;
                     emergencyPanel.hidden = false;
                     if (emergencyStatus) emergencyStatus.textContent = mensaje;
+                    emergencyPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+
+                if (showEmergencyButton && emergencyPanel) {
+                    showEmergencyButton.addEventListener('click', function () {
+                        emergencyPanel.hidden = false;
+                        emergencyPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        document.getElementById('emergencyProject').focus();
+                    });
                 }
 
                 if (locationButton) {
@@ -442,7 +487,7 @@ if ($asistencia_hoy) {
                                 button.innerHTML = "📍 Intentar de nuevo";
                                 button.disabled = false;
                                 statusSpan.textContent = mensaje;
-                                mostrarAlternativaEmergencia(`${mensaje} Puedes intentar de nuevo o registrar una marcación de emergencia.`);
+                                mostrarAlternativaEmergencia(`${mensaje} Puedes intentar de nuevo o marcar sin geolocalización.`);
                             },
                             { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
                         );
@@ -463,6 +508,22 @@ if ($asistencia_hoy) {
                         });
                         const data = await response.json();
                         if (!response.ok || !data.success) {
+                            if (data.code === 'EARLY_EXIT_CONFIRMATION_REQUIRED' && earlyExitPanel) {
+                                earlyExitPanel.hidden = false;
+                                document.getElementById('earlyExitMessage').textContent = data.message;
+                                earlyExitPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                document.getElementById('confirmEarlyExit').focus();
+                                alert(data.message);
+                                return;
+                            }
+                            if (data.code === 'OUTSIDE_GEOFENCE' && geofenceOverridePanel) {
+                                geofenceOverridePanel.hidden = false;
+                                document.getElementById('geofenceOverrideMessage').textContent = data.message;
+                                geofenceOverridePanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                document.getElementById('confirmGeofenceOverride').focus();
+                                alert(data.message);
+                                return;
+                            }
                             if (data.emergency_available) {
                                 mostrarAlternativaEmergencia(data.message);
                             }
@@ -489,7 +550,7 @@ if ($asistencia_hoy) {
                     }
 
                     if (requiereGeolocalizacion && (userLat === null || userLng === null)) {
-                        mostrarAlternativaEmergencia('Obtén tu ubicación para validar la asistencia o usa la alternativa de emergencia.');
+                        mostrarAlternativaEmergencia('Obtén tu ubicación para validar la asistencia o elige marcar sin geolocalización.');
                         return;
                     }
 
@@ -497,6 +558,14 @@ if ($asistencia_hoy) {
                     if (userLat !== null && userLng !== null) {
                         payload.latitud = userLat;
                         payload.longitud = userLng;
+                    }
+                    const confirmEarlyExit = document.getElementById('confirmEarlyExit');
+                    if (confirmEarlyExit) {
+                        payload.confirmar_salida_temprana = confirmEarlyExit.checked;
+                    }
+                    const confirmGeofenceOverride = document.getElementById('confirmGeofenceOverride');
+                    if (confirmGeofenceOverride) {
+                        payload.confirmar_marcacion_excepcional = confirmGeofenceOverride.checked;
                     }
                     enviarMarcacion(payload, this);
                 });
@@ -506,15 +575,42 @@ if ($asistencia_hoy) {
                     emergencyButton.addEventListener('click', function () {
                         const projectId = document.getElementById('emergencyProject').value;
                         const reason = document.getElementById('emergencyReason').value.trim();
-                        if (!projectId || reason.length < 10 || reason.length > 500) {
-                            emergencyStatus.textContent = 'Selecciona un proyecto y escribe un motivo de 10 a 500 caracteres.';
+                        const confirmed = document.getElementById('confirmExceptionalMark').checked;
+                        if (!projectId || reason.length < 10 || reason.length > 500 || !confirmed) {
+                            emergencyStatus.textContent = 'Selecciona un proyecto, escribe un motivo de 10 a 500 caracteres y confirma que marcarás sin geolocalización.';
                             return;
                         }
 
                         enviarMarcacion({
                             marcacion_emergencia: true,
+                            confirmar_marcacion_excepcional: confirmed,
+                            confirmar_salida_temprana: document.getElementById('confirmEarlyExit')
+                                ? document.getElementById('confirmEarlyExit').checked
+                                : false,
                             id_proyecto: projectId,
                             motivo_emergencia: reason
+                        }, this);
+                    });
+                }
+
+                const geofenceOverrideButton = document.getElementById('btn-geofence-override');
+                if (geofenceOverrideButton) {
+                    geofenceOverrideButton.addEventListener('click', function () {
+                        const confirmed = document.getElementById('confirmGeofenceOverride').checked;
+                        if (!confirmed) {
+                            alert('Confirma que deseas marcar fuera del área; se notificará a los responsables.');
+                            document.getElementById('confirmGeofenceOverride').focus();
+                            return;
+                        }
+                        if (userLat === null || userLng === null) {
+                            alert('Obtén tu ubicación primero o usa la opción de marcar sin geolocalización.');
+                            return;
+                        }
+
+                        enviarMarcacion({
+                            latitud: userLat,
+                            longitud: userLng,
+                            confirmar_marcacion_excepcional: true
                         }, this);
                     });
                 }

@@ -49,6 +49,11 @@ $resumen = (new DashboardModel())->resumenGlobal();
                         </p>
                     </div>
                     <div class="panel-actions">
+                        <?php if (in_array($_SESSION['user_role'] ?? '', ['Admin', 'Gerente_General'], true)): ?>
+                            <a class="panel-btn panel-btn--ghost" href="<?= app_navigation_url('adminUsuarios/historialAsignaciones', 'adminUsuarios/gestionUsuarios') ?>">
+                                <i class="bi bi-clock-history" aria-hidden="true"></i> Historial
+                            </a>
+                        <?php endif; ?>
                         <a class="panel-btn panel-btn--ghost" href="<?= app_navigation_url('adminUsuarios/suspenderUsuarios', 'adminUsuarios/gestionUsuarios') ?>">
                             <i class="bi bi-person-dash" aria-hidden="true"></i> Suspensiones
                         </a>
@@ -67,30 +72,30 @@ $resumen = (new DashboardModel())->resumenGlobal();
                         </div>
                         <span class="stat-icon tone-blue"><i class="bi bi-people-fill" aria-hidden="true"></i></span>
                     </article>
-                    <article class="stat-card">
+                    <a class="stat-card stat-card--link" href="<?= app_navigation_url('adminUsuarios/crudUsuarios', 'adminUsuarios/gestionUsuarios') ?>&amp;pendiente=area">
                         <div>
                             <p class="stat-label">Sin área</p>
                             <p class="stat-value"><?= number_format((int) $resumen['sin_area']) ?></p>
                             <p class="stat-hint">Pendientes de asignación</p>
                         </div>
                         <span class="stat-icon tone-violet"><i class="bi bi-grid-1x2" aria-hidden="true"></i></span>
-                    </article>
-                    <article class="stat-card">
+                    </a>
+                    <a class="stat-card stat-card--link" href="<?= app_navigation_url('adminUsuarios/crudUsuarios', 'adminUsuarios/gestionUsuarios') ?>&amp;pendiente=cargo">
                         <div>
                             <p class="stat-label">Sin cargo</p>
                             <p class="stat-value"><?= number_format((int) $resumen['sin_cargo']) ?></p>
                             <p class="stat-hint">Pendientes de asignación</p>
                         </div>
                         <span class="stat-icon tone-orange"><i class="bi bi-briefcase" aria-hidden="true"></i></span>
-                    </article>
-                    <article class="stat-card">
+                    </a>
+                    <a class="stat-card stat-card--link" href="<?= app_navigation_url('adminUsuarios/crudUsuarios', 'adminUsuarios/gestionUsuarios') ?>&amp;pendiente=proyecto">
                         <div>
                             <p class="stat-label">Sin proyecto</p>
                             <p class="stat-value"><?= number_format((int) $resumen['sin_proyecto']) ?></p>
                             <p class="stat-hint">Pendientes de asignación</p>
                         </div>
                         <span class="stat-icon tone-green"><i class="bi bi-diagram-3" aria-hidden="true"></i></span>
-                    </article>
+                    </a>
                 </section>
 
                 <section class="panel-section">

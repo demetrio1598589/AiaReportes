@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 use App\Middleware\AuthMiddleware;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Gerente_General']);
+AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
 
 $usuario = $_SESSION['user'] ?? null;
 $proyectos = $proyectos ?? [];
@@ -26,6 +26,7 @@ $limit = 20;
 $offset = ($page - 1) * $limit;
 
 $total_proyectos = $proyectos['total'] ?? 0;
+$total_finalizados = (int) ($proyectos['finalizados'] ?? 0);
 $proyectos = $proyectos['data'] ?? [];
 $total_pages = ceil($total_proyectos / $limit);
 $desde = $total_proyectos > 0 ? $offset + 1 : 0;
@@ -41,14 +42,17 @@ $hasta = min($offset + $limit, $total_proyectos);
     <title>Gestión de Proyectos - Sistema de Asistencia</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/proyectos.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261201">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/proyectos.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/assignment-preview.js?v=20261201"></script>
     <script>
         window.BASE_PATH = <?= json_encode((defined('BASE_PATH') ? BASE_PATH : '/') . 'index.php?uri=adminEmpresa') ?>;
         window.APP_RETURN_TO = <?= json_encode($returnRoute, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
@@ -210,87 +214,112 @@ $hasta = min($offset + $limit, $total_proyectos);
                 </script>
             <?php endif; ?>
 
-            <!-- Tabla de Proyectos -->
-            <div class="table-container">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
-                    <h3 style="margin: 0; min-width: 150px;">Lista de Proyectos</h3>
-                    
-                    <div class="search-container" style="flex:1; max-width: 400px; min-width: 200px;">
-                        <form action="index.php" method="GET" style="display: flex; gap: 10px; width: 100%;">
-                            <input type="hidden" name="uri" value="adminEmpresa/crudProyectos">
-                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
-                            <input type="text" name="search" class="search-input" 
-                                   style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1;"
-                                   placeholder="Buscar por Nombre o Lugar..." 
-                                   value="<?= htmlspecialchars($search) ?>">
-                            <button type="submit" class="btn-primary" style="padding: 8px 15px; border: none; cursor: pointer;">🔍</button>
-                            <?php if (!empty($search)): ?>
-                                <button type="button" class="btn-primary" style="background:#6c757d; padding: 8px 15px; border: none; cursor: pointer;" onclick="window.location.href='<?= app_navigation_url('adminEmpresa/crudProyectos', $returnRoute) ?>'">✖</button>
-                            <?php endif; ?>
-                        </form>
-                    </div>
+            <section class="project-admin-toolbar" aria-label="Filtros de proyectos">
+                <form action="index.php" method="GET" class="project-admin-search">
+                    <input type="hidden" name="uri" value="adminEmpresa/crudProyectos">
+                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="search" name="search" class="search-input"
+                        placeholder="Buscar proyecto o ubicación"
+                        value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>">
+                    <button type="submit" class="btn-primary" aria-label="Buscar proyectos">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                    </button>
+                    <?php if ($search !== ''): ?>
+                        <a class="project-admin-clear" href="<?= app_navigation_url('adminEmpresa/crudProyectos', $returnRoute) ?>">
+                            Limpiar
+                        </a>
+                    <?php endif; ?>
+                </form>
+                <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>"
+                    class="btn-primary project-admin-create">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    Nuevo proyecto
+                </a>
+            </section>
 
-                    <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>" class="btn-primary"
-                        style="text-decoration: none; padding: 10px 15px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
-                        ➕ Nuevo Proyecto
-                    </a>
-                </div>
-                <div class="table-responsive">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th style="background: #030083; color: #fff;">#</th>
-                                <th style="background: #030083; color: #fff;">Nombre del Proyecto</th>
-                                <th style="background: #030083; color: #fff;">Dirección</th>
-                                <th style="background: #030083; color: #fff;">Tipo</th>
-                                <th style="background: #030083; color: #fff;">Radio (m)</th>
-                                <th style="background: #030083; color: #fff;">Estado</th>
-                                <th style="background: #030083; color: #fff;">Fecha Inicio</th>
-                                <th style="background: #030083; color: #fff;">Fecha Fin</th>
-                                <th style="background: #030083; color: #fff;">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($proyectos)): ?>
-                                <tr>
-                                    <td colspan="9" class="text-center">No hay proyectos registrados</td>
-                                </tr>
-                            <?php else: ?>
-                                <?php foreach ($proyectos as $idx => $proyecto): ?>
-                                    <tr>
-                                        <td><?= $offset + $idx + 1 ?></td>
-                                        <td><?= htmlspecialchars($proyecto['nombre_proyecto']) ?></td>
-                                        <td><?= htmlspecialchars($proyecto['ubicacion_nombre']) ?></td>
-                                        <td><?= htmlspecialchars($proyecto['tipo_lugar']) ?></td>
-                                        <td><?= htmlspecialchars($proyecto['radio_permitido_metros']) ?></td>
-                                        <td>
-                                            <span class="badge badge-<?= strtolower(str_replace(' ', '', trim($proyecto['estado_proyecto'] ?? ''))) ?>">
-                                                <?= htmlspecialchars(trim($proyecto['estado_proyecto'] ?? '')) ?>
-                                            </span>
-                                        </td>
-                                        <td><?= htmlspecialchars($proyecto['fecha_inicio'] ?? '-') ?></td>
-                                        <td><?= htmlspecialchars($proyecto['fecha_fin_estimada'] ?? '-') ?></td>
-                                        <td class="actions">
-                                            <button
-                                                onclick="window.location.href='<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>&id=<?= (int) $proyecto['id_proyecto'] ?>'"
-                                                class="btn-icon btn-edit" title="Editar">
-                                                ✏️
-                                            </button>
-                                            <button
-                                                onclick="confirmDelete(<?= $proyecto['id_proyecto'] ?>, '<?= htmlspecialchars($proyecto['nombre_proyecto']) ?>')"
-                                                class="btn-icon btn-delete" title="Eliminar">
-                                                🗑️
-                                            </button>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
+            <div class="project-admin-grid">
+                <?php if (empty($proyectos)): ?>
+                    <p class="project-admin-empty">No hay proyectos activos o pausados que coincidan con la búsqueda.</p>
+                <?php else: ?>
+                    <?php foreach ($proyectos as $proyecto): ?>
+                        <?php
+                        $projectUrl = app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos')
+                            . '&id=' . (int) $proyecto['id_proyecto'];
+                        $statusClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'] ?? '')));
+                        ?>
+                        <article class="project-admin-card">
+                            <a class="project-admin-card__main" href="<?= $projectUrl ?>">
+                                <span class="project-admin-card__topline">
+                                    <span class="project-admin-status project-admin-status--<?= htmlspecialchars($statusClass, ENT_QUOTES, 'UTF-8') ?>">
+                                        <?= htmlspecialchars($proyecto['estado_proyecto'] ?? '') ?>
+                                    </span>
+                                    <i class="bi bi-arrow-up-right project-admin-card__arrow" aria-hidden="true"></i>
+                                </span>
+                                <h3><?= htmlspecialchars($proyecto['nombre_proyecto'] ?? '') ?></h3>
+                                <p class="project-admin-card__location">
+                                    <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                                    <?= htmlspecialchars($proyecto['ubicacion_nombre'] ?: 'Ubicación no especificada') ?>
+                                </p>
+                                <p class="project-admin-card__lead<?= empty($proyecto['jefe_proyecto']) ? ' project-admin-card__lead--missing' : '' ?>">
+                                    <i class="bi bi-person-badge" aria-hidden="true"></i>
+                                    <?= !empty($proyecto['jefe_proyecto'])
+                                        ? 'Jefe: ' . htmlspecialchars($proyecto['jefe_proyecto'])
+                                        : 'Sin jefe: asígnelo antes de incorporar personal' ?>
+                                </p>
+                                <div class="project-admin-card__metrics">
+                                    <span><strong><?= (int) ($proyecto['personas_asignadas'] ?? 0) ?></strong> equipo</span>
+                                    <span><strong><?= (int) ($proyecto['asistencias_hoy'] ?? 0) ?></strong> asistencias hoy</span>
+                                    <span><strong><?= (int) ($proyecto['informes_total'] ?? 0) ?></strong> informes</span>
+                                </div>
+                                <span class="project-admin-card__dates">
+                                    <?= htmlspecialchars($proyecto['fecha_inicio'] ?? '-') ?>
+                                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                    <?= !empty($proyecto['fecha_fin_indeterminada'])
+                                        ? 'Sin fecha de fin'
+                                        : htmlspecialchars($proyecto['fecha_fin_estimada'] ?? '-') ?>
+                                </span>
+                            </a>
+                            <div class="project-admin-card__actions">
+                                <a href="<?= $projectUrl ?>">Administrar proyecto</a>
+                                <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>"
+                                    aria-label="Editar <?= htmlspecialchars($proyecto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <i class="bi bi-pencil" aria-hidden="true"></i> Editar
+                                </a>
+                                <a href="<?= app_navigation_url('adminEmpresa/proyectos/delete/' . (int) $proyecto['id_proyecto'], 'adminEmpresa/crudProyectos') ?>"
+                                    onclick="return confirm(<?= htmlspecialchars(json_encode('¿Eliminar el proyecto ' . $proyecto['nombre_proyecto'] . '?'), ENT_QUOTES, 'UTF-8') ?>)">
+                                    <i class="bi bi-trash" aria-hidden="true"></i> Eliminar
+                                </a>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+
+                <a class="project-admin-archive-card"
+                    href="<?= app_navigation_url('adminEmpresa/proyectosFinalizados', 'adminEmpresa/crudProyectos') ?>">
+                    <span class="project-admin-archive-card__icon"><i class="bi bi-archive" aria-hidden="true"></i></span>
+                    <span>
+                        <strong>Proyectos finalizados</strong>
+                        <small><?= $total_finalizados ?> proyectos · consultar historial</small>
+                    </span>
+                    <i class="bi bi-arrow-right project-admin-card__arrow" aria-hidden="true"></i>
+                </a>
             </div>
+
+            <?php if ($total_pages > 1): ?>
+                <nav class="pagination project-admin-pagination" aria-label="Paginación de proyectos">
+                    <?php for ($i = 1; $i <= $total_pages; $i++): ?>
+                        <a href="<?= app_navigation_url('adminEmpresa/crudProyectos', $returnRoute) ?>&amp;search=<?= urlencode($search) ?>&amp;page=<?= $i ?>"
+                            class="page-link <?= $page === $i ? 'active' : '' ?>"><?= $i ?></a>
+                    <?php endfor; ?>
+                </nav>
+            <?php endif; ?>
+            <p class="project-admin-summary">
+                Mostrando <strong><?= $desde ?></strong> a <strong><?= $hasta ?></strong> de
+                <strong><?= $total_proyectos ?></strong> proyectos activos o pausados.
+            </p>
         </main>
     </div>
+    <?php require __DIR__ . '/../layout/assignmentPreviewDialog.php'; ?>
     <?php if ($total_pages > 1): ?>
                 <div class="pagination">
                     <?php for ($i = 1; $i <= $total_pages; $i++): ?>

@@ -16,7 +16,6 @@ if (!$usuario) {
 $idUsuario = (int) ($usuario['id_usuario'] ?? 0);
 $nombre = trim((string) ($usuario['nombres'] ?? 'Usuario'));
 $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
-$esGerente = $rolActual === 'gerente_general';
 
 $dashboard = new DashboardModel();
 $metricas = $dashboard->resumenOficina();
@@ -133,18 +132,18 @@ $cobertura = (int) round(100 * ($totalAsignaciones - (int) $metricas['sin_asigna
                             </div>
 
                             <div class="stat-grid" style="gap:10px;">
-                                <div class="panel-card__body" style="padding:14px 16px;border:1px solid var(--panel-line);border-radius:12px;">
+                                <a class="panel-card__body assignment-shortcut" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=area">
                                     <p class="stat-label">Sin área</p>
                                     <p class="stat-value" style="font-size:1.4rem;"><?= number_format((int) $metricas['sin_area']) ?></p>
-                                </div>
-                                <div class="panel-card__body" style="padding:14px 16px;border:1px solid var(--panel-line);border-radius:12px;">
+                                </a>
+                                <a class="panel-card__body assignment-shortcut" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=cargo">
                                     <p class="stat-label">Sin cargo</p>
                                     <p class="stat-value" style="font-size:1.4rem;"><?= number_format((int) $metricas['sin_cargo']) ?></p>
-                                </div>
-                                <div class="panel-card__body" style="padding:14px 16px;border:1px solid var(--panel-line);border-radius:12px;">
+                                </a>
+                                <a class="panel-card__body assignment-shortcut" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=proyecto">
                                     <p class="stat-label">Sin proyecto</p>
                                     <p class="stat-value" style="font-size:1.4rem;"><?= number_format((int) $metricas['sin_proyecto']) ?></p>
-                                </div>
+                                </a>
                             </div>
                         </div>
                     </section>

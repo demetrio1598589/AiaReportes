@@ -97,10 +97,10 @@ CREATE TEMPORARY TABLE `_seed_personal` (
 INSERT INTO `_seed_personal`
   (`dni`, `nombres`, `apellidos`, `genero`, `rol`, `cargo`, `area`, `proyecto`, `horario`, `es_responsable`)
 VALUES
-  ('99999901', 'Ana Lucia', 'Salcedo Quispe', 'Femenino', 'Gerente_General', 'Gerente', 'Gerencia General', 'Proyecto de agua potable - Puno', 'Completo', 1),
-  ('99999902', 'Luis Alberto', 'Mamani Choque', 'Masculino', 'Gerente_General', 'Gerente', 'Gerencia General', 'Mejoramiento vial - Juliaca', 'Completo', 1),
-  ('88888801', 'Carla Milagros', 'Apaza Yana', 'Femenino', 'Jefe_Proyectos', 'Jefe de Proyectos', 'Ejecución de Proyectos', 'Proyecto de agua potable - Puno', 'Completo', 1),
-  ('88888802', 'Jorge Daniel', 'Huanca Chambi', 'Masculino', 'Jefe_Proyectos', 'Jefe de Proyectos', 'Ejecución de Proyectos', 'Mejoramiento vial - Juliaca', 'Completo', 1),
+  ('99999901', 'Ana Lucia', 'Salcedo Quispe', 'Femenino', 'Gerente_General', 'Gerente', 'Gerencia General', 'Sede Central AIA - Puno', 'Completo', 0),
+  ('99999902', 'Luis Alberto', 'Mamani Choque', 'Masculino', 'Gerente_General', 'Gerente', 'Gerencia General', 'Sede Central AIA - Puno', 'Completo', 0),
+  ('88888801', 'Carla Milagros', 'Apaza Yana', 'Femenino', 'Jefe_Proyectos', 'Jefe de Proyectos', 'Ejecución de Proyectos', 'Proyecto de agua potable - Puno', 'Completo', 0),
+  ('88888802', 'Jorge Daniel', 'Huanca Chambi', 'Masculino', 'Jefe_Proyectos', 'Jefe de Proyectos', 'Ejecución de Proyectos', 'Mejoramiento vial - Juliaca', 'Completo', 0),
   ('77777701', 'Rafael', 'Choque Condori', 'Masculino', 'Residente_Obra', 'Residente de Obra', 'Área Técnica', 'Proyecto de agua potable - Puno', 'Completo', 1),
   ('77777702', 'Miriam', 'Ccama Quispe', 'Femenino', 'Residente_Obra', 'Residente de Obra', 'Área Técnica', 'Mejoramiento vial - Juliaca', 'Completo', 1),
   ('77777703', 'Edson', 'Condori Luque', 'Masculino', 'Residente_Obra', 'Residente de Obra', 'Área Técnica', 'Infraestructura educativa - Ilave', 'Completo', 1),
@@ -128,6 +128,18 @@ VALUES
   ('33333303', 'Lucia', 'Quispe Poma', 'Femenino', 'Practicante', 'Practicante de Ingeniería', 'Elaboración de Expedientes', 'Infraestructura educativa - Ilave', 'Completo', 0),
   ('33333304', 'Oscar', 'Luque Yana', 'Masculino', 'Practicante', 'Practicante de Ingeniería', 'Elaboración de Expedientes', 'Rehabilitacion vecinal - Huancane', 'Completo', 0);
 
+CREATE TEMPORARY TABLE `_seed_project_leads` (
+  `proyecto` VARCHAR(150) NOT NULL PRIMARY KEY,
+  `dni_jefe` CHAR(8) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `_seed_project_leads` (`proyecto`, `dni_jefe`)
+VALUES
+  ('Proyecto de agua potable - Puno', '88888801'),
+  ('Mejoramiento vial - Juliaca', '88888802'),
+  ('Infraestructura educativa - Ilave', '88888801'),
+  ('Rehabilitacion vecinal - Huancane', '88888801');
+
 INSERT INTO `usuarios`
   (`id_rol`, `nombres`, `apellidos`, `genero`, `dni`, `password_hash`, `profesion`,
    `correo`, `foto_perfil`, `estado`, `fecha_registro`)
@@ -148,7 +160,7 @@ SELECT p.dni, p.nombres, p.apellidos, p.rol, p.cargo, p.area, p.proyecto,
        p.horario, p.es_responsable, u.id_usuario, r.id_rol, c.id_cargo,
        a.id_area, a.nombre_area, pr.id_proyecto, pr.nombre_proyecto,
        pr.latitud_centro, pr.longitud_centro,
-       h.id_tipo_horario, COALESCE(ru.id_usuario, 1) AS id_revisor
+       h.id_tipo_horario, COALESCE(jefe.id_usuario, 1) AS id_revisor
 FROM `_seed_personal` p
 JOIN `usuarios` u
   ON CONVERT(u.dni USING utf8mb4) COLLATE utf8mb4_unicode_ci = p.dni COLLATE utf8mb4_unicode_ci
@@ -166,17 +178,12 @@ JOIN `proyectos` pr
 JOIN `tipos_horario` h
   ON LOWER(TRIM(CONVERT(h.nombre USING utf8mb4))) COLLATE utf8mb4_unicode_ci
    = LOWER(TRIM(p.horario)) COLLATE utf8mb4_unicode_ci
-LEFT JOIN `_seed_personal` rp
-  ON rp.proyecto = p.proyecto
- AND rp.rol = CASE
-       WHEN p.rol IN ('Empleado', 'Practicante') THEN 'Supervisor_Campo'
-       WHEN p.rol = 'Supervisor_Campo' THEN 'Residente_Obra'
-       WHEN p.rol = 'Residente_Obra' THEN 'Jefe_Proyectos'
-       WHEN p.rol = 'Jefe_Proyectos' THEN 'Gerente_General'
-       ELSE NULL
-     END
-LEFT JOIN `usuarios` ru
-  ON CONVERT(ru.dni USING utf8mb4) COLLATE utf8mb4_unicode_ci = rp.dni COLLATE utf8mb4_unicode_ci;
+LEFT JOIN `_seed_project_leads` pl
+  ON LOWER(TRIM(CONVERT(pl.proyecto USING utf8mb4))) COLLATE utf8mb4_unicode_ci
+   = LOWER(TRIM(p.proyecto)) COLLATE utf8mb4_unicode_ci
+LEFT JOIN `usuarios` jefe
+  ON CONVERT(jefe.dni USING utf8mb4) COLLATE utf8mb4_unicode_ci
+   = pl.dni_jefe COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO `usuarios_cargos` (`id_usuario`, `id_cargo`, `estado_cargo`)
 SELECT e.id_usuario, e.id_cargo, 'Activo'
@@ -209,6 +216,59 @@ WHERE NOT EXISTS (
   SELECT 1 FROM `asignaciones_proyecto` ap
   WHERE ap.id_proyecto = e.id_proyecto AND ap.id_usuario = e.id_usuario
 );
+
+DELETE ap
+FROM `asignaciones_proyecto` ap
+JOIN `usuarios` u ON u.id_usuario = ap.id_usuario
+JOIN `roles` r ON r.id_rol = u.id_rol AND r.nombre_rol = 'Jefe_Proyectos'
+JOIN `proyectos` p ON p.id_proyecto = ap.id_proyecto
+JOIN `_seed_project_leads` pl
+  ON LOWER(TRIM(CONVERT(pl.proyecto USING utf8mb4))) COLLATE utf8mb4_unicode_ci
+   = LOWER(TRIM(CONVERT(p.nombre_proyecto USING utf8mb4))) COLLATE utf8mb4_unicode_ci
+WHERE CONVERT(u.dni USING utf8mb4) COLLATE utf8mb4_unicode_ci
+   <> pl.dni_jefe COLLATE utf8mb4_unicode_ci;
+
+INSERT INTO `asignaciones_proyecto` (`id_proyecto`, `id_usuario`, `es_responsable`)
+SELECT p.id_proyecto, u.id_usuario, 0
+FROM `_seed_project_leads` pl
+JOIN `usuarios` u
+  ON CONVERT(u.dni USING utf8mb4) COLLATE utf8mb4_unicode_ci
+   = pl.dni_jefe COLLATE utf8mb4_unicode_ci
+JOIN `proyectos` p
+  ON LOWER(TRIM(CONVERT(p.nombre_proyecto USING utf8mb4))) COLLATE utf8mb4_unicode_ci
+   = LOWER(TRIM(pl.proyecto)) COLLATE utf8mb4_unicode_ci
+WHERE NOT EXISTS (
+  SELECT 1 FROM `asignaciones_proyecto` ap
+  WHERE ap.id_proyecto = p.id_proyecto AND ap.id_usuario = u.id_usuario
+);
+
+UPDATE `asignaciones_proyecto` ap
+JOIN `usuarios` u ON u.id_usuario = ap.id_usuario
+JOIN `roles` r ON r.id_rol = u.id_rol AND r.nombre_rol = 'Jefe_Proyectos'
+SET ap.es_responsable = 0;
+
+INSERT INTO `asignaciones_proyecto` (`id_proyecto`, `id_usuario`, `es_responsable`)
+SELECT central.id_proyecto, u.id_usuario, 0
+FROM `usuarios` u
+JOIN `roles` r ON r.id_rol = u.id_rol AND r.nombre_rol IN ('Admin', 'Gerente_General')
+JOIN `proyectos` central ON central.id_proyecto = 1
+WHERE u.estado = 'Activo'
+  AND NOT EXISTS (
+    SELECT 1 FROM `asignaciones_proyecto` ap
+    WHERE ap.id_proyecto = central.id_proyecto AND ap.id_usuario = u.id_usuario
+  );
+
+UPDATE `asignaciones_proyecto` ap
+JOIN `usuarios` u ON u.id_usuario = ap.id_usuario
+JOIN `roles` r ON r.id_rol = u.id_rol AND r.nombre_rol IN ('Admin', 'Gerente_General')
+SET ap.es_responsable = 0
+WHERE ap.id_proyecto = 1;
+
+DELETE ap
+FROM `asignaciones_proyecto` ap
+JOIN `usuarios` u ON u.id_usuario = ap.id_usuario
+JOIN `roles` r ON r.id_rol = u.id_rol AND r.nombre_rol IN ('Admin', 'Gerente_General')
+WHERE ap.id_proyecto <> 1;
 
 CREATE TEMPORARY TABLE `_seed_dias` (`fecha` DATE NOT NULL PRIMARY KEY) ENGINE=InnoDB;
 INSERT INTO `_seed_dias` (`fecha`)
@@ -983,6 +1043,243 @@ WHERE e.dni = '77777701' AND i.tipo_informe = 'Semanal' AND i.semana_inicio = '2
       AND c.campo = 'evidencia_semanal'
   );
 
+CREATE TEMPORARY TABLE `_seed_revision_cases` (
+  `dni` CHAR(8) NOT NULL PRIMARY KEY,
+  `semana_inicio` DATE NOT NULL,
+  `version_final` TINYINT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `_seed_revision_cases` (`dni`, `semana_inicio`, `version_final`)
+VALUES
+  ('77777702', '2026-11-23', 3),
+  ('77777703', '2026-11-23', 2);
+
+SET @seed_revision_observado_html =
+  '<h2>Informe semanal observado</h2><p>Se solicita adjuntar el registro de control de calidad y separar el avance por frente de trabajo.</p>';
+SET @seed_revision_corregido_html =
+  '<h2>Informe semanal corregido</h2><p>Se incorporó el registro de calidad, el avance por frente y los pendientes del periodo.</p>';
+
+UPDATE `informe_versiones` v1
+JOIN `informes` i ON i.id_informe = v1.id_informe
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+SET v1.estado_version = 'Enviado',
+    v1.contenido_json = JSON_SET(v1.contenido_json,
+      '$.meta.version_actual', 1,
+      '$.meta.estado_informe', 'Enviado'),
+    v1.hash_contenido = SHA2(JSON_SET(v1.contenido_json,
+      '$.meta.version_actual', 1,
+      '$.meta.estado_informe', 'Enviado'), 256),
+    v1.comentario_cambio = 'Primera entrega enviada por el autor para revision.'
+WHERE i.tipo_informe = 'Semanal'
+  AND v1.numero_version = 1;
+
+INSERT INTO `informe_versiones`
+  (`id_informe`, `numero_version`, `id_autor`, `tipo_version`, `origen`,
+   `estado_version`, `contenido_json`, `hash_contenido`, `comentario_cambio`,
+   `id_version_origen`, `fecha_creacion`)
+SELECT i.id_informe, 2, e.id_revisor, 'Revision', 'Revisor', 'Observado',
+       JSON_SET(v1.contenido_json,
+         '$.meta.version_actual', 2,
+         '$.meta.estado_informe', 'Observado',
+         '$.contenido_html', @seed_revision_observado_html,
+         '$.revision.observaciones',
+         JSON_ARRAY(JSON_OBJECT('seccion', 'Actividades', 'estado_observacion', 'Pendiente'))),
+       SHA2(JSON_SET(v1.contenido_json,
+         '$.meta.version_actual', 2,
+         '$.meta.estado_informe', 'Observado',
+         '$.contenido_html', @seed_revision_observado_html,
+         '$.revision.observaciones',
+         JSON_ARRAY(JSON_OBJECT('seccion', 'Actividades', 'estado_observacion', 'Pendiente'))), 256),
+       'Revision: completar evidencia de calidad y desglosar el avance por frente.',
+       v1.id_version, '2026-11-30 10:30:00'
+FROM `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+JOIN `informe_versiones` v1 ON v1.id_informe = i.id_informe AND v1.numero_version = 1
+WHERE i.tipo_informe = 'Semanal'
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_versiones` v
+    WHERE v.id_informe = i.id_informe AND v.numero_version = 2
+  );
+
+INSERT INTO `informe_versiones`
+  (`id_informe`, `numero_version`, `id_autor`, `tipo_version`, `origen`,
+   `estado_version`, `contenido_json`, `hash_contenido`, `comentario_cambio`,
+   `id_version_origen`, `fecha_creacion`)
+SELECT i.id_informe, 3, i.id_usuario, 'Correccion', 'Autor', 'En Correccion',
+       JSON_SET(v2.contenido_json,
+         '$.meta.version_actual', 3,
+         '$.meta.estado_informe', 'En Correccion',
+         '$.contenido_html', @seed_revision_corregido_html,
+         '$.revision.observaciones[0].estado_observacion', 'En Proceso'),
+       SHA2(JSON_SET(v2.contenido_json,
+         '$.meta.version_actual', 3,
+         '$.meta.estado_informe', 'En Correccion',
+         '$.contenido_html', @seed_revision_corregido_html,
+         '$.revision.observaciones[0].estado_observacion', 'En Proceso'), 256),
+       'Correccion: se incorporaron evidencias; queda pendiente la validacion final.',
+       v2.id_version, '2026-12-01 08:15:00'
+FROM `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+JOIN `informe_versiones` v2 ON v2.id_informe = i.id_informe AND v2.numero_version = 2
+WHERE i.tipo_informe = 'Semanal'
+  AND c.version_final = 3
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_versiones` v
+    WHERE v.id_informe = i.id_informe AND v.numero_version = 3
+  );
+
+UPDATE `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+JOIN `informe_versiones` v ON v.id_informe = i.id_informe AND v.numero_version = c.version_final
+SET i.version_actual = c.version_final,
+    i.estado_informe = v.estado_version,
+    i.id_revisor_actual = e.id_revisor,
+    i.fecha_envio = '2026-11-30 08:30:00',
+    i.fecha_ultima_revision = '2026-11-30 10:30:00',
+    i.fecha_aprobacion = NULL,
+    i.observaciones_abiertas = 1,
+    i.contenido_html = JSON_UNQUOTE(JSON_EXTRACT(v.contenido_json, '$.contenido_html')),
+    i.hash_contenido = v.hash_contenido
+WHERE i.tipo_informe = 'Semanal';
+
+INSERT INTO `informe_historial_estados`
+  (`id_informe`, `estado_anterior`, `estado_nuevo`, `id_usuario`, `motivo`, `fecha_cambio`)
+SELECT i.id_informe, 'Borrador', 'Enviado', i.id_usuario,
+       'El autor envio el informe semanal para revision.',
+       '2026-11-30 08:30:00'
+FROM `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+WHERE i.tipo_informe = 'Semanal'
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_historial_estados` h
+    WHERE h.id_informe = i.id_informe AND h.estado_nuevo = 'Enviado'
+  );
+
+INSERT INTO `informe_historial_estados`
+  (`id_informe`, `estado_anterior`, `estado_nuevo`, `id_usuario`, `motivo`, `fecha_cambio`)
+SELECT i.id_informe, 'Enviado', 'En Revision', e.id_revisor,
+       'La jefatura inicio la revision del informe semanal.',
+       '2026-11-30 09:00:00'
+FROM `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+WHERE i.tipo_informe = 'Semanal'
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_historial_estados` h
+    WHERE h.id_informe = i.id_informe AND h.estado_nuevo = 'En Revision'
+  );
+
+INSERT INTO `informe_historial_estados`
+  (`id_informe`, `estado_anterior`, `estado_nuevo`, `id_usuario`, `motivo`, `fecha_cambio`)
+SELECT i.id_informe, 'En Revision', 'Observado', e.id_revisor,
+       'Se solicitaron evidencias de calidad y el desglose del avance por frente.',
+       '2026-11-30 10:30:00'
+FROM `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+WHERE i.tipo_informe = 'Semanal'
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_historial_estados` h
+    WHERE h.id_informe = i.id_informe AND h.estado_nuevo = 'Observado'
+  );
+
+INSERT INTO `informe_historial_estados`
+  (`id_informe`, `estado_anterior`, `estado_nuevo`, `id_usuario`, `motivo`, `fecha_cambio`)
+SELECT i.id_informe, 'Observado', 'En Correccion', i.id_usuario,
+       'El autor envio una version corregida para nueva revision.',
+       '2026-12-01 08:15:00'
+FROM `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+WHERE i.tipo_informe = 'Semanal'
+  AND c.version_final = 3
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_historial_estados` h
+    WHERE h.id_informe = i.id_informe AND h.estado_nuevo = 'En Correccion'
+  );
+
+INSERT INTO `informe_observaciones`
+  (`id_informe`, `id_version`, `id_revisor`, `seccion`, `observacion`, `prioridad`,
+   `estado_observacion`, `id_version_subsanacion`, `id_usuario_subsana`,
+   `comentario_subsanacion`, `fecha_registro`, `fecha_subsanacion`)
+SELECT i.id_informe, v2.id_version, e.id_revisor, 'Actividades',
+       'Adjuntar el registro de control de calidad y separar el avance por frente de trabajo.',
+       'Alta',
+       CASE WHEN c.version_final = 3 THEN 'En Proceso' ELSE 'Pendiente' END,
+       v3.id_version,
+       CASE WHEN c.version_final = 3 THEN i.id_usuario ELSE NULL END,
+       CASE WHEN c.version_final = 3 THEN 'Se agregaron las evidencias disponibles; queda pendiente la validacion final.' ELSE NULL END,
+       '2026-11-30 10:35:00',
+       CASE WHEN c.version_final = 3 THEN '2026-12-01 08:15:00' ELSE NULL END
+FROM `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario AND e.id_proyecto = i.id_proyecto
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+JOIN `informe_versiones` v2 ON v2.id_informe = i.id_informe AND v2.numero_version = 2
+LEFT JOIN `informe_versiones` v3 ON v3.id_informe = i.id_informe AND v3.numero_version = 3
+WHERE i.tipo_informe = 'Semanal'
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_observaciones` o
+    WHERE o.id_informe = i.id_informe
+      AND o.id_version = v2.id_version
+      AND o.seccion = 'Actividades'
+  );
+
+INSERT INTO `informe_observacion_eventos`
+  (`id_observacion`, `id_usuario`, `accion`, `detalle`, `fecha_evento`)
+SELECT o.id_observacion, o.id_revisor, 'Creada',
+       'La jefatura solicita completar evidencia de calidad y desglose de actividades.',
+       '2026-11-30 10:35:00'
+FROM `informe_observaciones` o
+JOIN `informes` i ON i.id_informe = o.id_informe
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+WHERE NOT EXISTS (
+  SELECT 1 FROM `informe_observacion_eventos` ev
+  WHERE ev.id_observacion = o.id_observacion AND ev.accion = 'Creada'
+);
+
+INSERT INTO `informe_observacion_eventos`
+  (`id_observacion`, `id_usuario`, `accion`, `detalle`, `fecha_evento`)
+SELECT o.id_observacion, i.id_usuario, 'Marcada_Subsanada',
+       'El autor adjunto las evidencias disponibles y envio una nueva version.',
+       '2026-12-01 08:15:00'
+FROM `informe_observaciones` o
+JOIN `informes` i ON i.id_informe = o.id_informe
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+WHERE c.version_final = 3
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_observacion_eventos` ev
+    WHERE ev.id_observacion = o.id_observacion AND ev.accion = 'Marcada_Subsanada'
+  );
+
+INSERT INTO `informe_cambios`
+  (`id_observacion`, `id_version_anterior`, `id_version_nueva`, `seccion`,
+   `campo`, `valor_anterior`, `valor_nuevo`, `fecha_cambio`)
+SELECT o.id_observacion, v2.id_version, v3.id_version, 'Actividades',
+       'evidencia_control_calidad',
+       'No se adjunto registro de control de calidad ni avance separado por frente.',
+       'Se incorporaron evidencias de calidad y el avance se organizo por frente.',
+       '2026-12-01 08:15:00'
+FROM `informes` i
+JOIN `_seed_equipo` e ON e.id_usuario = i.id_usuario
+JOIN `_seed_revision_cases` c ON c.dni = e.dni AND c.semana_inicio = i.semana_inicio
+JOIN `informe_versiones` v2 ON v2.id_informe = i.id_informe AND v2.numero_version = 2
+JOIN `informe_versiones` v3 ON v3.id_informe = i.id_informe AND v3.numero_version = 3
+JOIN `informe_observaciones` o ON o.id_informe = i.id_informe AND o.id_version = v2.id_version
+WHERE c.version_final = 3
+  AND NOT EXISTS (
+    SELECT 1 FROM `informe_cambios` cambios
+    WHERE cambios.id_version_anterior = v2.id_version
+      AND cambios.id_version_nueva = v3.id_version
+      AND cambios.campo = 'evidencia_control_calidad'
+  );
+
 -- Aviso de envio semanal a Gerencia General y al Residente del proyecto.
 INSERT INTO `notificacion_informe`
   (`id_destinatario`, `id_origen`, `id_informe`, `id_proyecto`, `tipo`, `categoria`,
@@ -1013,7 +1310,13 @@ JOIN (
   JOIN `roles` r ON r.id_rol = u.id_rol
   WHERE semanal.tipo_informe = 'Semanal'
     AND hs.estado_nuevo = 'Enviado'
-    AND r.nombre_rol IN ('Gerente_General', 'Residente_Obra')
+    AND (
+      r.nombre_rol = 'Jefe_Proyectos'
+      OR (
+        ap.es_responsable = 1
+        AND r.nombre_rol IN ('Residente_Obra', 'Supervisor_Campo')
+      )
+    )
   UNION
   SELECT hs.id_historial, gerente.id_usuario AS id_destinatario
   FROM `informe_historial_estados` hs
@@ -1134,7 +1437,13 @@ JOIN (
   JOIN `usuarios` u ON u.id_usuario = ap.id_usuario AND u.estado = 'Activo'
   JOIN `roles` r ON r.id_rol = u.id_rol
   WHERE ev2.accion = 'Marcada_Subsanada'
-    AND r.nombre_rol IN ('Gerente_General', 'Residente_Obra')
+    AND (
+      r.nombre_rol = 'Jefe_Proyectos'
+      OR (
+        ap.es_responsable = 1
+        AND r.nombre_rol IN ('Residente_Obra', 'Supervisor_Campo')
+      )
+    )
   UNION
   SELECT ev2.id_evento, gerente.id_usuario AS id_destinatario
   FROM `informe_observacion_eventos` ev2
@@ -1241,6 +1550,8 @@ GROUP BY n.tipo, n.leida
 ORDER BY n.tipo, n.leida;
 
 DROP TEMPORARY TABLE IF EXISTS `_seed_snapshots`;
+DROP TEMPORARY TABLE IF EXISTS `_seed_revision_cases`;
 DROP TEMPORARY TABLE IF EXISTS `_seed_dias`;
 DROP TEMPORARY TABLE IF EXISTS `_seed_equipo`;
+DROP TEMPORARY TABLE IF EXISTS `_seed_project_leads`;
 DROP TEMPORARY TABLE IF EXISTS `_seed_personal`;

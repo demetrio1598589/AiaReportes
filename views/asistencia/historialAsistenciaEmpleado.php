@@ -23,6 +23,7 @@ $dni = $_GET['dni'] ?? null;
 $range = $_GET['range'] ?? null;
 $from = $_GET['from'] ?? null;
 $to = $_GET['to'] ?? null;
+$proyectoSolicitado = max(0, (int) ($_GET['proyecto'] ?? 0));
 
 // Determinar el modo de visualización: 'equipo' (por defecto) o 'global'
 $modo_solicitado = $_GET['modo'] ?? 'equipo';
@@ -33,9 +34,17 @@ $parametros = [
     'range' => $range,
     'from' => $from,
     'to' => $to,
+    'id_proyecto' => $proyectoSolicitado,
 ];
 
 $data = $asistenciaCtrl->obtenerDatosHistorial($parametros, $usuario);
+$idProyectoFiltro = ($data['modo_efectivo'] ?? '') === 'global'
+    ? (int) ($data['filtros']['id_proyecto'] ?? 0)
+    : 0;
+$proyectoFiltro = $idProyectoFiltro > 0
+    ? (new \App\Models\ProyectoModel())->getById($idProyectoFiltro)
+    : null;
+$parametroProyecto = $idProyectoFiltro > 0 ? '&proyecto=' . $idProyectoFiltro : '';
 
 $registros = $data['registros'] ?? [];
 $stats = $data['stats'] ?? ['total' => 0, 'puntuales' => 0, 'tardanzas' => 0, 'faltas' => 0];
@@ -599,7 +608,13 @@ foreach ($registros as $r) {
                     <div>
                         <span class="label"><?= $modo_solicitado === 'global' ? 'REPORTE CORPORATIVO' : 'REPORTE DE PROYECTO' ?></span>
                         <h2><?= $modo_solicitado === 'global' ? 'Historial Global de Asistencia' : 'Historial de Asistencia del Equipo' ?></h2>
-                        <p><?= $modo_solicitado === 'global' ? 'Seguimiento de todo el personal de la empresa' : 'Seguimiento de empleados y practicantes asignados a tu proyecto' ?></p>
+                        <p><?= $proyectoFiltro
+                            ? 'Seguimiento de asistencias de ' . htmlspecialchars((string) $proyectoFiltro['nombre_proyecto'], ENT_QUOTES, 'UTF-8')
+                            : ($modo_solicitado === 'global' ? 'Seguimiento de todo el personal de la empresa' : 'Seguimiento de empleados y practicantes asignados a tu proyecto') ?></p>
+                        <?php if ($proyectoFiltro): ?>
+                            <a class="fbtn" style="margin-top:8px;"
+                                href="<?= BASE_PATH ?>index.php?uri=asistencia/historialAsistenciaEmpleado&amp;modo=global">Ver toda la empresa</a>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -610,6 +625,9 @@ foreach ($registros as $r) {
                     <form class="search-box" id="searchForm" method="GET" action="">
                         <input type="hidden" name="uri" value="asistencia/historialAsistenciaEmpleado">
                         <input type="hidden" name="modo" value="<?= htmlspecialchars($modo_solicitado) ?>">
+                        <?php if ($idProyectoFiltro > 0): ?>
+                            <input type="hidden" name="proyecto" value="<?= $idProyectoFiltro ?>">
+                        <?php endif; ?>
                         <svg width="15" height="15" fill="none" stroke="#64748b" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -622,14 +640,17 @@ foreach ($registros as $r) {
                     <div class="tsep"></div>
                     <span class="filter-label">Período:</span>
 
-                    <a href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>index.php?uri=asistencia/historialAsistenciaEmpleado&modo=<?= htmlspecialchars($modo_solicitado) ?>&range=week"
+                    <a href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>index.php?uri=asistencia/historialAsistenciaEmpleado&modo=<?= htmlspecialchars($modo_solicitado) ?>&range=week<?= htmlspecialchars($parametroProyecto, ENT_QUOTES, 'UTF-8') ?>"
                         class="fbtn <?= $range === 'week' ? 'active' : '' ?>">Esta semana</a>
-                    <a href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>index.php?uri=asistencia/historialAsistenciaEmpleado&modo=<?= htmlspecialchars($modo_solicitado) ?>&range=month"
+                    <a href="<?= defined('BASE_PATH') ? BASE_PATH : '' ?>index.php?uri=asistencia/historialAsistenciaEmpleado&modo=<?= htmlspecialchars($modo_solicitado) ?>&range=month<?= htmlspecialchars($parametroProyecto, ENT_QUOTES, 'UTF-8') ?>"
                         class="fbtn <?= $range === 'month' ? 'active' : '' ?>">Este mes</a>
 
                     <form class="date-range-form" id="dateFilterForm" method="GET" action="">
                         <input type="hidden" name="uri" value="asistencia/historialAsistenciaEmpleado">
                         <input type="hidden" name="modo" value="<?= htmlspecialchars($modo_solicitado) ?>">
+                        <?php if ($idProyectoFiltro > 0): ?>
+                            <input type="hidden" name="proyecto" value="<?= $idProyectoFiltro ?>">
+                        <?php endif; ?>
                         <?php if ($dni): ?>
                             <input type="hidden" name="dni" value="<?= htmlspecialchars($dni) ?>">
                         <?php endif; ?>

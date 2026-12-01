@@ -61,6 +61,11 @@ unset($_SESSION['notif_success'], $_SESSION['notif_error']);
                 <?php if ($mensajeError): ?>
                     <div class="notif-alert notif-alert-error"><?= htmlspecialchars($mensajeError, ENT_QUOTES, 'UTF-8') ?></div>
                 <?php endif; ?>
+                <?php if (!$puedeEnviar): ?>
+                    <div class="notif-alert">
+                        No puedes enviar notificaciones manuales. El sistema enviará automáticamente los avisos de revisión que correspondan.
+                    </div>
+                <?php endif; ?>
 
                 <?php
                 $tarjetasNotif = [

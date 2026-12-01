@@ -3,12 +3,11 @@
  * Ejecutor de migraciones de AiaReportes (consola).
  *
  * Uso:
- *   php migrations/migration.php              Aplica las migraciones SQL pendientes y ejecuta el backfill de datos.
+ *   php migrations/migration.php              Aplica las migraciones SQL pendientes.
  *   php migrations/migration.php --status     Muestra el estado de cada migración.
  *   php migrations/migration.php --dry-run    Muestra lo que se ejecutaría sin tocar la base.
  *   php migrations/migration.php --baseline   Marca las migraciones existentes como aplicadas sin ejecutarlas.
  *   php migrations/migration.php --force      Continúa aunque el checksum de una migración aplicada haya cambiado.
- *   php migrations/migration.php --no-data    No ejecuta los scripts de datos (backfill).
  *
  * Las migraciones SQL se registran en la tabla `schema_migrations`, de modo que
  * solo se ejecutan una vez por base de datos. La misma lógica se reutiliza en
@@ -36,12 +35,11 @@ if (isset($flags['help']) || isset($flags['h'])) {
 Ejecutor de migraciones de AiaReportes
 
 Uso:
-  php migrations/migration.php              Aplica migraciones pendientes y ejecuta el backfill.
+  php migrations/migration.php              Aplica migraciones pendientes.
   php migrations/migration.php --status     Muestra el estado de las migraciones.
   php migrations/migration.php --dry-run    Simula la ejecución sin cambios.
   php migrations/migration.php --baseline   Marca las migraciones existentes como aplicadas.
   php migrations/migration.php --force      Ignora cambios de checksum.
-  php migrations/migration.php --no-data    Omite los scripts de datos.
 
 TEXT;
     exit(0);
@@ -80,13 +78,6 @@ try {
     $code = $runner->run();
     if ($code !== 0) {
         exit($code);
-    }
-
-    if (!isset($flags['no-data'])) {
-        $code = $runner->runDataScripts();
-        if ($code !== 0) {
-            exit($code);
-        }
     }
 
     exit(0);

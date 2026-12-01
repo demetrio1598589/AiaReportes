@@ -87,7 +87,14 @@ class UsuarioModel {
         $stmt->bindValue(':foto_perfil', !empty($data['foto_perfil']) ? $data['foto_perfil'] : 'default_user.png');
 
         if ($stmt->execute()) {
-            return $this->conn->lastInsertId();
+            $idUsuario = (int) $this->conn->lastInsertId();
+            (new HistorialAsignacionModel($this->conn))->registrarCambio(
+                $idUsuario,
+                'Rol',
+                null,
+                (int) $data['id_rol']
+            );
+            return $idUsuario;
         }
         return false;
     }
@@ -96,6 +103,13 @@ class UsuarioModel {
      * Actualizar usuario (si se envía password, se actualiza)
      */
     public function update(int $id, array $data): bool {
+        $stmtRol = $this->conn->prepare('SELECT id_rol FROM usuarios WHERE id_usuario = :id');
+        $stmtRol->execute([':id' => $id]);
+        $rolAnterior = $stmtRol->fetchColumn();
+        if ($rolAnterior === false) {
+            return false;
+        }
+
         $sql = "UPDATE {$this->table} 
                 SET nombres = :nombres, apellidos = :apellidos, dni = :dni, 
                     id_rol = :id_rol, estado = :estado";
@@ -115,7 +129,16 @@ class UsuarioModel {
             $stmt->bindValue(':password_hash', $passwordHash);
     }
         $stmt->bindValue(':id', $id, PDO::PARAM_INT);
-        return $stmt->execute();
+    $ok = $stmt->execute();
+    if ($ok && (int) $rolAnterior !== (int) $data['id_rol']) {
+        (new HistorialAsignacionModel($this->conn))->registrarCambio(
+            $id,
+            'Rol',
+            (int) $rolAnterior,
+            (int) $data['id_rol']
+        );
+    }
+    return $ok;
     }
 
     /**
@@ -288,11 +311,12 @@ WHERE r.nombre_rol != 'Admin'";
     /**
      * Contar usuarios paginados (para CRUD de usuarios)
      */
-    public function contarUsuariosPaginado(string $search = ''): int {
+    public function contarUsuariosPaginado(string $search = '', string $pendiente = ''): int {
         $sql = "SELECT COUNT(*) as total 
                 FROM usuarios u 
                 LEFT JOIN roles r ON u.id_rol = r.id_rol 
                 WHERE r.nombre_rol != 'Admin'";
+        $sql .= $this->condicionPendienteAsignacion($pendiente);
         if (!empty($search)) {
             $sql .= " AND (u.dni LIKE :search 
                          OR u.nombres LIKE :search 
@@ -312,7 +336,12 @@ WHERE r.nombre_rol != 'Admin'";
      * NUEVO: Listar usuarios con cargo activo y área principal
      * Usado por crudUsuarios.php para una gestión completa
      */
-    public function listarUsuariosPaginadoGestion(string $search = '', int $limit = 20, int $offset = 0): array {
+    public function listarUsuariosPaginadoGestion(
+        string $search = '',
+        int $limit = 20,
+        int $offset = 0,
+        string $pendiente = ''
+    ): array {
         $sql = "SELECT u.*, r.nombre_rol,
                 (SELECT c.nombre_cargo 
                  FROM usuarios_cargos uc 
@@ -323,10 +352,17 @@ WHERE r.nombre_rol != 'Admin'";
                  FROM usuarios_areas ua 
                  LEFT JOIN areas_empresa a ON ua.id_area = a.id_area 
                  WHERE ua.id_usuario = u.id_usuario AND ua.es_principal = 1 
-                 LIMIT 1) as area_actual
+                 LIMIT 1) as area_actual,
+                (SELECT p.nombre_proyecto
+                 FROM asignaciones_proyecto ap
+                 INNER JOIN proyectos p ON p.id_proyecto = ap.id_proyecto
+                 WHERE ap.id_usuario = u.id_usuario
+                 ORDER BY ap.fecha_asignacion DESC, ap.id_asignacion DESC
+                 LIMIT 1) as proyecto_actual
                 FROM usuarios u 
                 LEFT JOIN roles r ON u.id_rol = r.id_rol 
                 WHERE r.nombre_rol != 'Admin'";
+        $sql .= $this->condicionPendienteAsignacion($pendiente);
         if (!empty($search)) {
             $sql .= " AND (u.dni LIKE :search 
                          OR u.nombres LIKE :search 
@@ -343,6 +379,23 @@ WHERE r.nombre_rol != 'Admin'";
         $stmt->bindParam(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function condicionPendienteAsignacion(string $pendiente): string
+    {
+        return match ($pendiente) {
+            'area' => " AND NOT EXISTS (
+                SELECT 1 FROM usuarios_areas ua WHERE ua.id_usuario = u.id_usuario
+            )",
+            'cargo' => " AND NOT EXISTS (
+                SELECT 1 FROM usuarios_cargos uc
+                WHERE uc.id_usuario = u.id_usuario AND uc.estado_cargo = 'Activo'
+            )",
+            'proyecto' => " AND NOT EXISTS (
+                SELECT 1 FROM asignaciones_proyecto ap WHERE ap.id_usuario = u.id_usuario
+            )",
+            default => '',
+        };
     }
 
     /**
@@ -462,6 +515,113 @@ WHERE r.nombre_rol != 'Admin'";
     public function getConnection(): PDO
     {
         return $this->conn;
+    }
+
+    public function actualizarAsignacionRapida(
+        int $idUsuario,
+        string $tipo,
+        int $idAsignacion = 0,
+        int $esPrincipal = 1
+    ): void {
+        $this->conn->beginTransaction();
+
+        try {
+            $rol = $this->obtenerNombreRolUsuario($idUsuario);
+            if ($rol === null || $rol === 'Admin') {
+                throw new \RuntimeException('Colaborador no válido.');
+            }
+
+            if ($tipo === 'area') {
+                if ($idAsignacion > 0) {
+                    (new EmpresaModel($this->conn))->asignarUsuarioAAreaTx(
+                        $idUsuario,
+                        $idAsignacion,
+                        $esPrincipal
+                    );
+                } else {
+                    $stmt = $this->conn->prepare(
+                        'SELECT id_area FROM usuarios_areas WHERE id_usuario = :id'
+                    );
+                    $stmt->execute([':id' => $idUsuario]);
+                    $historial = new HistorialAsignacionModel($this->conn);
+                    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $idArea) {
+                        $historial->registrarCambio(
+                            $idUsuario,
+                            'Area',
+                            (int) $idArea,
+                            null
+                        );
+                    }
+                    $stmt = $this->conn->prepare('DELETE FROM usuarios_areas WHERE id_usuario = :id');
+                    $stmt->execute([':id' => $idUsuario]);
+                }
+            } elseif ($tipo === 'cargo') {
+                if ($idAsignacion > 0) {
+                    (new EmpresaModel($this->conn))->asignarUsuarioACargoTx($idUsuario, $idAsignacion, 'Activo');
+                } else {
+                    $stmtActual = $this->conn->prepare(
+                        "SELECT id_cargo FROM usuarios_cargos
+                         WHERE id_usuario = :id AND estado_cargo = 'Activo'"
+                    );
+                    $stmtActual->execute([':id' => $idUsuario]);
+                    $cargoActual = $stmtActual->fetchColumn();
+                    $stmt = $this->conn->prepare(
+                        "UPDATE usuarios_cargos SET estado_cargo = 'Inactivo'
+                         WHERE id_usuario = :id AND estado_cargo = 'Activo'"
+                    );
+                    $stmt->execute([':id' => $idUsuario]);
+                    if ($cargoActual !== false) {
+                        (new HistorialAsignacionModel($this->conn))->registrarCambio(
+                            $idUsuario,
+                            'Cargo',
+                            (int) $cargoActual,
+                            null
+                        );
+                    }
+                }
+            } elseif ($tipo === 'proyecto') {
+                $stmt = $this->conn->prepare(
+                    'SELECT id_proyecto FROM asignaciones_proyecto WHERE id_usuario = :id'
+                );
+                $stmt->execute([':id' => $idUsuario]);
+                $actuales = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+                $retirar = array_values(array_diff($actuales, $idAsignacion > 0 ? [$idAsignacion] : []));
+                $this->validarRetiroProyectosJefe($idUsuario, $rol, $retirar);
+
+                if ($retirar) {
+                    $historial = new HistorialAsignacionModel($this->conn);
+                    foreach ($retirar as $idProyecto) {
+                        $historial->registrarCambio(
+                            $idUsuario,
+                            'Proyecto',
+                            (int) $idProyecto,
+                            null
+                        );
+                    }
+                    $marcadores = implode(',', array_fill(0, count($retirar), '?'));
+                    $stmt = $this->conn->prepare(
+                        "DELETE FROM asignaciones_proyecto
+                         WHERE id_usuario = ? AND id_proyecto IN ($marcadores)"
+                    );
+                    $stmt->execute(array_merge([$idUsuario], $retirar));
+                }
+
+                if ($idAsignacion > 0) {
+                    (new \App\Models\ProyectoModel($this->conn))
+                        ->asignarProyectoAUsuarioTx($idUsuario, $idAsignacion);
+                }
+            } else {
+                throw new \InvalidArgumentException('Tipo de asignación no válido.');
+            }
+
+            $this->conn->commit();
+        } catch (\Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -586,8 +746,9 @@ WHERE r.nombre_rol != 'Admin'";
         $this->conn->beginTransaction();
 
         try {
+            $rolAnterior = $this->obtenerNombreRolUsuario($id);
             $this->actualizarUsuarioCompleto($id, $data);
-            $this->aplicarAsignaciones($id, $data, false);
+            $this->aplicarAsignaciones($id, $data, false, $rolAnterior);
             $this->conn->commit();
             return true;
         } catch (\Throwable $e) {
@@ -622,11 +783,25 @@ WHERE r.nombre_rol != 'Admin'";
         $stmt->bindValue(':foto_perfil', ($data['foto_perfil'] ?? '') ?: 'default_user.png');
         $stmt->execute();
 
-        return (int) $this->conn->lastInsertId();
+        $idUsuario = (int) $this->conn->lastInsertId();
+        (new HistorialAsignacionModel($this->conn))->registrarCambio(
+            $idUsuario,
+            'Rol',
+            null,
+            (int) $data['id_rol']
+        );
+        return $idUsuario;
     }
 
     private function actualizarUsuarioCompleto(int $id, array $data): void
     {
+        $stmtRol = $this->conn->prepare('SELECT id_rol FROM usuarios WHERE id_usuario = :id');
+        $stmtRol->execute([':id' => $id]);
+        $rolAnterior = $stmtRol->fetchColumn();
+        if ($rolAnterior === false) {
+            throw new \RuntimeException('El usuario que intenta actualizar no existe.');
+        }
+
         $sql = "UPDATE {$this->table}
                 SET nombres = :nombres,
                     apellidos = :apellidos,
@@ -665,9 +840,24 @@ WHERE r.nombre_rol != 'Admin'";
 
         $stmt->bindValue(':id', $id, PDO::PARAM_INT);
         $stmt->execute();
+
+        $idRolNuevo = (int) $data['id_rol'];
+        if ((int) $rolAnterior !== $idRolNuevo) {
+            (new HistorialAsignacionModel($this->conn))->registrarCambio(
+                $id,
+                'Rol',
+                (int) $rolAnterior,
+                $idRolNuevo
+            );
+        }
     }
 
-    private function aplicarAsignaciones(int $idUsuario, array $data, bool $esNuevo): void
+    private function aplicarAsignaciones(
+        int $idUsuario,
+        array $data,
+        bool $esNuevo,
+        ?string $rolAnterior = null
+    ): void
     {
         $empresa = new EmpresaModel($this->conn);
         $asistencia = new AsistenciaModel($this->conn);
@@ -677,11 +867,25 @@ WHERE r.nombre_rol != 'Admin'";
         if ($idCargo > 0) {
             $empresa->asignarUsuarioACargoTx($idUsuario, $idCargo, 'Activo');
         } elseif (!$esNuevo) {
+            $stmtActual = $this->conn->prepare(
+                "SELECT id_cargo FROM usuarios_cargos
+                 WHERE id_usuario = :id AND estado_cargo = 'Activo'"
+            );
+            $stmtActual->execute([':id' => $idUsuario]);
+            $cargoAnterior = $stmtActual->fetchColumn();
             $stmt = $this->conn->prepare(
                 "UPDATE usuarios_cargos SET estado_cargo = 'Inactivo'
                  WHERE id_usuario = :id AND estado_cargo = 'Activo'"
             );
             $stmt->execute([':id' => $idUsuario]);
+            if ($cargoAnterior !== false) {
+                (new HistorialAsignacionModel($this->conn))->registrarCambio(
+                    $idUsuario,
+                    'Cargo',
+                    (int) $cargoAnterior,
+                    null
+                );
+            }
         }
 
         // --- Área principal ---
@@ -689,8 +893,22 @@ WHERE r.nombre_rol != 'Admin'";
         if ($idArea > 0) {
             $empresa->asignarUsuarioAAreaTx($idUsuario, $idArea, 1);
         } elseif (!$esNuevo) {
+            $stmtActual = $this->conn->prepare(
+                'SELECT id_area FROM usuarios_areas
+                 WHERE id_usuario = :id AND es_principal = 1'
+            );
+            $stmtActual->execute([':id' => $idUsuario]);
+            $areaAnterior = $stmtActual->fetchColumn();
             $stmt = $this->conn->prepare("UPDATE usuarios_areas SET es_principal = 0 WHERE id_usuario = :id");
             $stmt->execute([':id' => $idUsuario]);
+            if ($areaAnterior !== false) {
+                (new HistorialAsignacionModel($this->conn))->registrarCambio(
+                    $idUsuario,
+                    'Area',
+                    (int) $areaAnterior,
+                    null
+                );
+            }
         }
 
         // --- Áreas secundarias ---
@@ -701,6 +919,25 @@ WHERE r.nombre_rol != 'Admin'";
         }
 
         if (!$esNuevo) {
+            $sqlRetiradas = 'SELECT id_area FROM usuarios_areas
+                             WHERE id_usuario = :id AND es_principal = 0';
+            $paramsRetiradas = [':id' => $idUsuario];
+            if (!empty($secundarias)) {
+                $marcadoresRetiradas = [];
+                foreach ($secundarias as $index => $area) {
+                    $key = ':area_' . $index;
+                    $marcadoresRetiradas[] = $key;
+                    $paramsRetiradas[$key] = $area;
+                }
+                $sqlRetiradas .= ' AND id_area NOT IN (' . implode(', ', $marcadoresRetiradas) . ')';
+            }
+            $stmtRetiradas = $this->conn->prepare($sqlRetiradas);
+            $stmtRetiradas->execute($paramsRetiradas);
+            $historial = new HistorialAsignacionModel($this->conn);
+            foreach ($stmtRetiradas->fetchAll(PDO::FETCH_COLUMN) as $idArea) {
+                $historial->registrarCambio($idUsuario, 'Area', (int) $idArea, null);
+            }
+
             $sql = "DELETE FROM usuarios_areas WHERE id_usuario = :id AND es_principal = 0";
             $params = [':id' => $idUsuario];
             if (!empty($secundarias)) {
@@ -767,7 +1004,23 @@ WHERE r.nombre_rol != 'Admin'";
             $actuales = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
             $retirar = array_diff($actuales, $seleccionados);
+            $proyectoModel = new \App\Models\ProyectoModel($this->conn);
+            foreach ($seleccionados as $idProyecto) {
+                $proyectoModel->asignarProyectoAUsuarioTx($idUsuario, $idProyecto);
+            }
+
+            $this->validarRetiroProyectosJefe($idUsuario, $rolAnterior, $retirar);
+
             if ($retirar) {
+                $historial = new HistorialAsignacionModel($this->conn);
+                foreach ($retirar as $idProyecto) {
+                    $historial->registrarCambio(
+                        $idUsuario,
+                        'Proyecto',
+                        (int) $idProyecto,
+                        null
+                    );
+                }
                 $marcadores = implode(',', array_fill(0, count($retirar), '?'));
                 $stmt = $this->conn->prepare(
                     "DELETE FROM asignaciones_proyecto
@@ -775,16 +1028,60 @@ WHERE r.nombre_rol != 'Admin'";
                 );
                 $stmt->execute(array_merge([$idUsuario], array_values($retirar)));
             }
+        }
+    }
 
-            $agregar = array_diff($seleccionados, $actuales);
-            if ($agregar) {
-                $stmt = $this->conn->prepare(
-                    'INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable)
-                     VALUES (:proyecto, :id, 0)'
+    private function obtenerNombreRolUsuario(int $idUsuario): ?string
+    {
+        $stmt = $this->conn->prepare(
+            'SELECT r.nombre_rol
+             FROM usuarios u
+             JOIN roles r ON r.id_rol = u.id_rol
+             WHERE u.id_usuario = :id_usuario'
+        );
+        $stmt->execute([':id_usuario' => $idUsuario]);
+        $rol = $stmt->fetchColumn();
+        return $rol === false ? null : (string) $rol;
+    }
+
+    private function validarRetiroProyectosJefe(int $idUsuario, ?string $rol, array $proyectos): void
+    {
+        if ($rol !== 'Jefe_Proyectos' || !$proyectos) {
+            return;
+        }
+
+        $stmtEstadoProyecto = $this->conn->prepare(
+            'SELECT estado_proyecto FROM proyectos WHERE id_proyecto = :id_proyecto'
+        );
+        $stmtOtroJefe = $this->conn->prepare(
+            "SELECT 1
+             FROM asignaciones_proyecto ap
+             JOIN usuarios u ON u.id_usuario = ap.id_usuario AND u.estado = 'Activo'
+             JOIN roles r ON r.id_rol = u.id_rol AND r.nombre_rol = 'Jefe_Proyectos'
+             WHERE ap.id_proyecto = :id_proyecto
+               AND ap.id_usuario <> :id_usuario
+             LIMIT 1"
+        );
+
+        foreach ($proyectos as $idProyecto) {
+            $idProyecto = (int) $idProyecto;
+            if ($idProyecto === \App\Models\ProyectoModel::CENTRAL_OFFICE_PROJECT_ID) {
+                continue;
+            }
+
+            $stmtEstadoProyecto->execute([':id_proyecto' => $idProyecto]);
+            if ($stmtEstadoProyecto->fetchColumn() === 'Finalizado') {
+                continue;
+            }
+
+            $stmtOtroJefe->execute([
+                ':id_proyecto' => $idProyecto,
+                ':id_usuario' => $idUsuario,
+            ]);
+            if (!$stmtOtroJefe->fetchColumn()) {
+                throw new \RuntimeException(
+                    'Asigne primero un nuevo Jefe de Proyecto antes de retirar al responsable actual.'
                 );
-                foreach ($agregar as $idProyecto) {
-                    $stmt->execute([':proyecto' => $idProyecto, ':id' => $idUsuario]);
-                }
             }
         }
     }

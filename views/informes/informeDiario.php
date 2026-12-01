@@ -28,6 +28,10 @@ if (!$contextoProyecto['proyecto']) {
 }
 $proyectoContexto = $contextoProyecto['proyecto'];
 $idProyectoContexto = (int) $proyectoContexto['id_proyecto'];
+if (!app_puede_redactar_informe_en_proyecto($idProyectoContexto, (string) ($_SESSION['user_role'] ?? ''))) {
+    http_response_code(403);
+    exit('Gerencia y administración solo pueden redactar informes en la sede central.');
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $controller->guardar($_POST, $_FILES);

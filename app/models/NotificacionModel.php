@@ -12,13 +12,17 @@ use RuntimeException;
  * Notificaciones internas del sistema.
  *
  * Cada fila pertenece a un único destinatario. Los avisos de informes se
- * generan para el Gerente General y el Residente de Obra del proyecto; el rol
- * Admin queda fuera de esos avisos automáticos y solo recibe los mensajes
- * dirigidos expresamente a él.
+ * generan para Gerencia y los responsables asignados al proyecto; Admin queda
+ * fuera de esos avisos automáticos y solo recibe mensajes dirigidos a él.
  */
 class NotificacionModel
 {
-    public const ROLES_REVISORES = ['Jefe_Proyectos', 'Residente_Obra', 'Administrador_Oficina'];
+    public const ROLES_REVISORES = [
+        'Jefe_Proyectos',
+        'Residente_Obra',
+        'Supervisor_Campo',
+        'Administrador_Oficina',
+    ];
     public const ROLES_GERENTES = ['Gerente_General'];
     public const ROLES_ADMIN = ['Admin'];
 
@@ -260,12 +264,18 @@ class NotificacionModel
      * @param array<string, mixed> $filtros
      * @return array<int, array<string, mixed>>
      */
-    public function listarHistorial(array $filtros, int $limit = 30, int $offset = 0): array
+    public function listarHistorial(
+        array $filtros,
+        int $limit = 30,
+        int $offset = 0,
+        int $idUsuario = 0,
+        string $rol = ''
+    ): array
     {
         $limit = max(1, min(100, $limit));
         $offset = max(0, $offset);
 
-        [$where, $params] = $this->construirFiltrosHistorial($filtros);
+        [$where, $params] = $this->construirFiltrosHistorial($filtros, $idUsuario, $rol);
 
         $sql = "SELECT n.*,
                        CONCAT_WS(' ', d.nombres, d.apellidos) AS destinatario_nombre,
@@ -295,9 +305,9 @@ class NotificacionModel
     /**
      * @param array<string, mixed> $filtros
      */
-    public function contarHistorial(array $filtros): int
+    public function contarHistorial(array $filtros, int $idUsuario = 0, string $rol = ''): int
     {
-        [$where, $params] = $this->construirFiltrosHistorial($filtros);
+        [$where, $params] = $this->construirFiltrosHistorial($filtros, $idUsuario, $rol);
 
         $sql = "SELECT COUNT(*)
                 FROM notificacion_informe n
@@ -316,8 +326,40 @@ class NotificacionModel
      *
      * @return array<int, array<string, mixed>>
      */
-    public function listarUsuariosNotificables(): array
+    public function listarUsuariosNotificables(int $idEmisor = 0, string $rolEmisor = ''): array
     {
+        if (strcasecmp($rolEmisor, 'Jefe_Proyectos') === 0 && $idEmisor > 0) {
+            $sql = "SELECT u.id_usuario, u.nombres, u.apellidos, r.nombre_rol,
+                           CASE WHEN r.nombre_rol = 'Gerente_General' THEN 1 ELSE 0 END AS destinatario_global,
+                           GROUP_CONCAT(DISTINCT ap_dest.id_proyecto ORDER BY ap_dest.id_proyecto) AS proyectos_destinatario
+                    FROM usuarios u
+                    JOIN roles r ON r.id_rol = u.id_rol
+                    LEFT JOIN asignaciones_proyecto ap_dest
+                      ON ap_dest.id_usuario = u.id_usuario
+                     AND ap_dest.id_proyecto IN (
+                         SELECT ap_jefe.id_proyecto
+                         FROM asignaciones_proyecto ap_jefe
+                         JOIN usuarios jefe ON jefe.id_usuario = ap_jefe.id_usuario AND jefe.estado = 'Activo'
+                         JOIN roles rol_jefe ON rol_jefe.id_rol = jefe.id_rol
+                                             AND rol_jefe.nombre_rol = 'Jefe_Proyectos'
+                         WHERE ap_jefe.id_usuario = :id_emisor
+                           AND ap_jefe.id_proyecto <> :sede_central
+                     )
+                    WHERE u.estado = 'Activo'
+                      AND (r.nombre_rol = 'Gerente_General' OR ap_dest.id_usuario IS NOT NULL)
+                    GROUP BY u.id_usuario, u.nombres, u.apellidos, r.nombre_rol
+                    ORDER BY FIELD(r.nombre_rol, 'Gerente_General', 'Jefe_Proyectos',
+                                  'Residente_Obra', 'Supervisor_Campo', 'Administrador_Oficina',
+                                  'Empleado', 'Practicante', 'Admin'),
+                             u.apellidos ASC, u.nombres ASC";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->execute([
+                ':id_emisor' => $idEmisor,
+                ':sede_central' => \App\Models\ProyectoModel::CENTRAL_OFFICE_PROJECT_ID,
+            ]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+
         $sql = "SELECT u.id_usuario, u.nombres, u.apellidos, r.nombre_rol
                 FROM usuarios u
                 JOIN roles r ON r.id_rol = u.id_rol
@@ -332,9 +374,135 @@ class NotificacionModel
     }
 
     /**
-     * Destinatarios de un informe semanal: Gerente General y Residente de Obra
-     * del mismo proyecto. Si el proyecto no tiene un gerente asignado se usan
-     * los gerentes activos para no perder el aviso.
+     * Projects visible in notification filters and, for project leads, eligible for sending.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function proyectosEnAlcance(int $idUsuario, string $rol, bool $paraEnvio = false): array
+    {
+        if (in_array($rol, ['Admin', 'Gerente_General'], true)) {
+            $stmt = $this->conn->query(
+                'SELECT id_proyecto, nombre_proyecto
+                 FROM proyectos
+                 ORDER BY nombre_proyecto ASC'
+            );
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        if (strcasecmp($rol, 'Jefe_Proyectos') !== 0 || $idUsuario <= 0) {
+            return [];
+        }
+
+        $sql = "SELECT DISTINCT p.id_proyecto, p.nombre_proyecto
+                FROM asignaciones_proyecto ap
+                JOIN proyectos p ON p.id_proyecto = ap.id_proyecto
+                JOIN usuarios u ON u.id_usuario = ap.id_usuario AND u.estado = 'Activo'
+                JOIN roles r ON r.id_rol = u.id_rol AND r.nombre_rol = 'Jefe_Proyectos'
+                WHERE ap.id_usuario = :id_usuario
+                  AND p.id_proyecto <> :sede_central";
+        if ($paraEnvio) {
+            $sql .= " AND p.estado_proyecto <> 'Finalizado'";
+        }
+        $sql .= ' ORDER BY p.nombre_proyecto ASC';
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            ':id_usuario' => $idUsuario,
+            ':sede_central' => \App\Models\ProyectoModel::CENTRAL_OFFICE_PROJECT_ID,
+        ]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Active members assigned to a project led by the sender.
+     *
+     * @return array<int, int>
+     */
+    public function destinatariosProyecto(int $idProyecto, int $idEmisor): array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT DISTINCT equipo.id_usuario
+             FROM asignaciones_proyecto jefatura
+             JOIN usuarios jefe ON jefe.id_usuario = jefatura.id_usuario AND jefe.estado = 'Activo'
+             JOIN roles rol_jefe ON rol_jefe.id_rol = jefe.id_rol
+                                 AND rol_jefe.nombre_rol = 'Jefe_Proyectos'
+             JOIN asignaciones_proyecto equipo ON equipo.id_proyecto = jefatura.id_proyecto
+             JOIN usuarios miembro ON miembro.id_usuario = equipo.id_usuario AND miembro.estado = 'Activo'
+             WHERE jefatura.id_usuario = :id_emisor
+               AND jefatura.id_proyecto = :id_proyecto
+               AND jefatura.id_proyecto <> :sede_central"
+        );
+        $stmt->execute([
+            ':id_emisor' => $idEmisor,
+            ':id_proyecto' => $idProyecto,
+            ':sede_central' => \App\Models\ProyectoModel::CENTRAL_OFFICE_PROJECT_ID,
+        ]);
+
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * Recipient options available in the global notification history.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function destinatariosEnAlcance(int $idUsuario, string $rol, int $idProyecto = 0): array
+    {
+        if (in_array($rol, ['Admin', 'Gerente_General'], true)) {
+            return $this->conn->query(
+                "SELECT u.id_usuario, u.nombres, u.apellidos, r.nombre_rol
+                 FROM usuarios u
+                 JOIN roles r ON r.id_rol = u.id_rol
+                 WHERE u.estado = 'Activo'
+                 ORDER BY u.apellidos, u.nombres"
+            )->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        if (strcasecmp($rol, 'Jefe_Proyectos') !== 0) {
+            return [];
+        }
+
+        $proyectos = $this->proyectosEnAlcance($idUsuario, $rol);
+        if ($idProyecto > 0 && !in_array(
+            $idProyecto,
+            array_map(static fn(array $p): int => (int) $p['id_proyecto'], $proyectos),
+            true
+        )) {
+            return [];
+        }
+
+        $sql = "SELECT DISTINCT u.id_usuario, u.nombres, u.apellidos, r.nombre_rol
+                FROM usuarios u
+                JOIN roles r ON r.id_rol = u.id_rol
+                WHERE u.estado = 'Activo'
+                  AND (
+                    r.nombre_rol = 'Gerente_General'
+                    OR EXISTS (
+                        SELECT 1
+                        FROM asignaciones_proyecto equipo
+                        JOIN asignaciones_proyecto jefatura
+                          ON jefatura.id_proyecto = equipo.id_proyecto
+                        JOIN usuarios jefe ON jefe.id_usuario = jefatura.id_usuario AND jefe.estado = 'Activo'
+                        JOIN roles rol_jefe ON rol_jefe.id_rol = jefe.id_rol
+                                            AND rol_jefe.nombre_rol = 'Jefe_Proyectos'
+                        WHERE equipo.id_usuario = u.id_usuario
+                          AND jefatura.id_usuario = :id_usuario";
+        $params = [':id_usuario' => $idUsuario];
+        if ($idProyecto > 0) {
+            $sql .= ' AND jefatura.id_proyecto = :id_proyecto';
+            $params[':id_proyecto'] = $idProyecto;
+        }
+        $sql .= ' ) )
+                ORDER BY u.apellidos, u.nombres';
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Destinatarios de un informe: Gerencia global y responsables asignados al
+     * proyecto. Los apoyos deben estar marcados como responsables.
      *
      * @param array<int, int> $excluir
      * @return array<int, int>
@@ -352,32 +520,30 @@ class NotificacionModel
              JOIN asignaciones_proyecto ap
                ON ap.id_usuario = u.id_usuario AND ap.id_proyecto = :proyecto
              WHERE u.estado = 'Activo'
-               AND r.nombre_rol IN ('Gerente_General', 'Residente_Obra')"
+               AND (
+                    r.nombre_rol = 'Jefe_Proyectos'
+                    OR (
+                        ap.es_responsable = 1
+                        AND r.nombre_rol IN ('Residente_Obra', 'Supervisor_Campo')
+                    )
+               )"
         );
         $stmt->execute([':proyecto' => $idProyecto]);
         $asignados = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $destinatarios = [];
-        $tieneGerente = false;
         foreach ($asignados as $fila) {
             $destinatarios[(int) $fila['id_usuario']] = (int) $fila['id_usuario'];
-            if ($fila['nombre_rol'] === 'Gerente_General') {
-                $tieneGerente = true;
-            }
         }
 
-        // Gerente General es un rol de alcance global: si no está asignado al
-        // proyecto, igualmente debe enterarse del informe semanal.
-        if (!$tieneGerente) {
-            $gerentes = $this->conn->query(
-                "SELECT u.id_usuario
-                 FROM usuarios u
-                 JOIN roles r ON r.id_rol = u.id_rol
-                 WHERE u.estado = 'Activo' AND r.nombre_rol = 'Gerente_General'"
-            )->fetchAll(PDO::FETCH_COLUMN);
-            foreach ($gerentes as $id) {
-                $destinatarios[(int) $id] = (int) $id;
-            }
+        $gerentes = $this->conn->query(
+            "SELECT u.id_usuario
+             FROM usuarios u
+             JOIN roles r ON r.id_rol = u.id_rol
+             WHERE u.estado = 'Activo' AND r.nombre_rol = 'Gerente_General'"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($gerentes as $id) {
+            $destinatarios[(int) $id] = (int) $id;
         }
 
         foreach ($excluir as $id) {
@@ -487,7 +653,7 @@ class NotificacionModel
      * @param array<string, mixed> $filtros
      * @return array{0: string, 1: array<string, mixed>}
      */
-    private function construirFiltrosHistorial(array $filtros): array
+    private function construirFiltrosHistorial(array $filtros, int $idUsuario = 0, string $rol = ''): array
     {
         $where = "WHERE 1 = 1";
         $params = [];
@@ -496,6 +662,8 @@ class NotificacionModel
         if ($destinatario > 0) {
             $where .= " AND n.id_destinatario = :id_destinatario";
             $params[':id_destinatario'] = $destinatario;
+        } elseif ($destinatario < 0) {
+            $where .= ' AND 1 = 0';
         }
 
         $tipo = trim((string) ($filtros['tipo'] ?? ''));
@@ -508,6 +676,42 @@ class NotificacionModel
         if ($proyecto > 0) {
             $where .= " AND n.id_proyecto = :id_proyecto";
             $params[':id_proyecto'] = $proyecto;
+        } elseif ($proyecto < 0) {
+            $where .= ' AND 1 = 0';
+        }
+
+        if (strcasecmp($rol, 'Jefe_Proyectos') === 0) {
+            if ($idUsuario <= 0) {
+                $where .= ' AND 1 = 0';
+            } else {
+                $where .= " AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM usuarios gerente
+                        JOIN roles rol_gerente ON rol_gerente.id_rol = gerente.id_rol
+                                              AND rol_gerente.nombre_rol = 'Gerente_General'
+                        WHERE gerente.id_usuario = n.id_destinatario
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM asignaciones_proyecto equipo
+                        WHERE equipo.id_usuario = n.id_destinatario
+                          AND equipo.id_proyecto = n.id_proyecto
+                          AND equipo.id_proyecto IN (
+                              SELECT jefatura.id_proyecto
+                              FROM asignaciones_proyecto jefatura
+                              JOIN usuarios jefe ON jefe.id_usuario = jefatura.id_usuario
+                                                 AND jefe.estado = 'Activo'
+                              JOIN roles rol_jefe ON rol_jefe.id_rol = jefe.id_rol
+                                                  AND rol_jefe.nombre_rol = 'Jefe_Proyectos'
+                              WHERE jefatura.id_usuario = :scope_destinatarios
+                                AND jefatura.id_proyecto <> :scope_central
+                          )
+                    )
+                )";
+                $params[':scope_destinatarios'] = $idUsuario;
+                $params[':scope_central'] = \App\Models\ProyectoModel::CENTRAL_OFFICE_PROJECT_ID;
+            }
         }
 
         $dias = (int) ($filtros['dias'] ?? 0);

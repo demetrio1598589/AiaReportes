@@ -9,7 +9,7 @@ use App\Middleware\AuthMiddleware;
 use App\Models\EmpresaModel;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Gerente_General']);
+AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
 
 $empresaModel = new EmpresaModel();
 $mensaje = "";
@@ -68,9 +68,11 @@ $hasta = min($offset + $limit, $total_areas);
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261201">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
+    <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/assignment-preview.js?v=20261201"></script>
     <style>
         .full-card {
             background: #fff;
@@ -232,7 +234,7 @@ $hasta = min($offset + $limit, $total_areas);
         <main class="content">
             <div class="title">
                 <h2>Gestión de Áreas</h2>
-                <p>Configura las divisiones estructurales de la empresa.</p>
+                <p>Haz clic en el nombre o la descripción para ver quiénes están asignados y en qué proyectos.</p>
             </div>
 
             <?php if ($mensaje): ?>
@@ -271,22 +273,43 @@ $hasta = min($offset + $limit, $total_areas);
                                 <th style="width: 50px;">#</th>
                                 <th style="width: 30%;">Nombre del Área</th>
                                 <th>Descripción</th>
+                                <th style="width: 140px;">Usuarios activos</th>
                                 <th style="width: 120px; text-align: center;">Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($areas)): ?>
                                 <tr>
-                                    <td colspan="4" style="text-align: center; color: #94a3b8; padding: 40px;">No se
+                                    <td colspan="5" style="text-align: center; color: #94a3b8; padding: 40px;">No se
                                         encontraron áreas vinculadas.</td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($areas as $index => $area): ?>
                                     <tr>
                                         <td style="color: #94a3b8; font-weight: 600;"><?= $offset + $index + 1 ?></td>
-                                        <td><strong><?= htmlspecialchars($area['nombre_area']) ?></strong></td>
+                                        <td>
+                                            <button type="button" class="company-assignment-trigger"
+                                                data-company-assignment-trigger data-type="area"
+                                                data-id="<?= (int) $area['id_area'] ?>"
+                                                aria-haspopup="dialog"
+                                                data-title="Personal del área: <?= htmlspecialchars($area['nombre_area'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <strong><?= htmlspecialchars($area['nombre_area']) ?></strong>
+                                                <i class="bi bi-people" aria-hidden="true"></i>
+                                            </button>
+                                        </td>
                                         <td style="color: #64748b; font-size: 0.95rem;">
-                                            <?= htmlspecialchars($area['descripcion_area_empresa']) ?>
+                                            <button type="button" class="company-assignment-trigger company-assignment-trigger--description"
+                                                data-company-assignment-trigger data-type="area"
+                                                data-id="<?= (int) $area['id_area'] ?>"
+                                                aria-haspopup="dialog"
+                                                data-title="Personal del área: <?= htmlspecialchars($area['nombre_area'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <?= htmlspecialchars($area['descripcion_area_empresa']) ?>
+                                            </button>
+                                        </td>
+                                        <td>
+                                            <span class="company-user-count">
+                                                <?= (int) ($area['cantidad_usuarios'] ?? 0) ?>
+                                            </span>
                                         </td>
                                         <td style="text-align: center;">
                                             <div class="action-btns">
@@ -323,6 +346,7 @@ $hasta = min($offset + $limit, $total_areas);
         </main>
     </div>
 
+    <?php require __DIR__ . '/../layout/assignmentPreviewDialog.php'; ?>
     <?php require __DIR__ . '/../layout/footer.php'; ?>
 </body>
 

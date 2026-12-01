@@ -1,10 +1,12 @@
 <?php
+require_once __DIR__ . '/../../autoload.php';
 require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
+use App\Models\ProyectoModel;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Gerente_General']);
+AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
 
 $usuario = $_SESSION['user'] ?? null;
 $proyectos = $proyectos ?? [];
@@ -12,6 +14,7 @@ $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestion
 
 // Obtenemos el ID si estamos en modo edición
 $edit_id = $_GET['id'] ?? '';
+$jefesDisponibles = $edit_id === '' ? (new ProyectoModel())->getJefesDisponibles(0) : [];
 
 // Mensajes de sesión
 $message = $_SESSION['message'] ?? null;
@@ -36,7 +39,8 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/proyectos.css">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/proyectos.css?v=20261201">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261201">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
@@ -104,7 +108,6 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
                             <label for="estado_proyecto">Estado *</label>
                             <select id="estado_proyecto" name="estado_proyecto" required>
                                 <option value="Activo">Activo</option>
-                                <option value="Finalizado">Finalizado</option>
                                 <option value="Pausado">Pausado</option>
                             </select>
                         </div>
@@ -115,6 +118,27 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
                                 step="10" required onchange="updateRadiusCircle()">
                         </div>
                     </div>
+
+                    <?php if ($edit_id === ''): ?>
+                        <div class="form-group">
+                            <label for="id_jefe_proyecto">Jefe de Proyecto *</label>
+                            <?php if (!empty($jefesDisponibles)): ?>
+                                <select id="id_jefe_proyecto" name="id_jefe_proyecto" required>
+                                    <option value="">Seleccione un jefe</option>
+                                    <?php foreach ($jefesDisponibles as $jefe): ?>
+                                        <option value="<?= (int) $jefe['id_usuario'] ?>">
+                                            <?= htmlspecialchars($jefe['apellidos'] . ', ' . $jefe['nombres'], ENT_QUOTES, 'UTF-8') ?>
+                                            (<?= (int) $jefe['proyectos_activos'] ?>/3 proyectos)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php else: ?>
+                                <p class="project-detail-warning">
+                                    No hay Jefes de Proyecto activos con cupo disponible. Asigne uno antes de crear un proyecto.
+                                </p>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
 
                     <div class="form-row">
                         <div class="form-group">
@@ -175,7 +199,7 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
                     </div>
 
                     <div class="form-actions">
-                        <button type="submit" class="btn-primary">Guardar Proyecto</button>
+                        <button type="submit" class="btn-primary" <?= $edit_id === '' && empty($jefesDisponibles) ? 'disabled' : '' ?>>Guardar Proyecto</button>
                         <button type="button" onclick="clearForm()" class="btn-secondary">Limpiar Formulario</button>
                     </div>
                 </form>

@@ -178,21 +178,27 @@ button:hover{
 .login-footer {
     margin-top: 20px;
     display: flex;
-    justify-content: space-between;
+    justify-content: center;
     font-size: 0.9rem;
 }
 
-.forgot-link, .register-link {
-    color: #fff;
-    text-decoration: none;
+.login-support {
     display: flex;
-    align-items: center;
-    gap: 5px;
-    transition: color 0.3s;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 8px;
+    max-width: 440px;
+    margin: 0;
+    color: #fff !important;
+    font-weight: 700;
+    line-height: 1.5;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .9);
+    text-align: center;
 }
 
-.forgot-link:hover, .register-link:hover {
-    color: #ff7a00;
+.login-support i {
+    flex: 0 0 auto;
+    margin-top: 3px;
 }
 
 /* Dashboard Styles */

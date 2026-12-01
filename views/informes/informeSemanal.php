@@ -27,6 +27,10 @@ if (!$contextoProyecto['proyecto']) {
     exit(htmlspecialchars($contextoProyecto['error'], ENT_QUOTES, 'UTF-8'));
 }
 $idProyectoContexto = (int) $contextoProyecto['proyecto']['id_proyecto'];
+if (!app_puede_redactar_informe_en_proyecto($idProyectoContexto, (string) ($_SESSION['user_role'] ?? ''))) {
+    http_response_code(403);
+    exit('Gerencia y administración solo pueden redactar informes en la sede central.');
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $controller->guardarSemanal($_POST);

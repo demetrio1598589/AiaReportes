@@ -36,6 +36,11 @@ if ($contextoProyecto['error'] !== '' && !empty($contextoProyecto['proyectos']))
 }
 $proyectoContexto = $contextoProyecto['proyecto'];
 $idProyectoContexto = $proyectoContexto ? (int) $proyectoContexto['id_proyecto'] : null;
+if ($idProyectoContexto !== null
+    && !app_puede_redactar_informe_en_proyecto($idProyectoContexto, (string) ($_SESSION['user_role'] ?? ''))) {
+    http_response_code(403);
+    exit('Gerencia y administración solo pueden acceder al calendario de redacción de la sede central.');
+}
 $parametroProyecto = $idProyectoContexto ? '&proyecto=' . $idProyectoContexto : '';
 
 // Mes consultado (YYYY-MM). Sin parámetro se usa el mes actual.

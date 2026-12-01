@@ -29,7 +29,7 @@ if (in_array($currentRole, ['admin', 'gerente_general'], true)) {
 }
 
 $rolesUsuarios = ['admin', 'gerente_general', 'administrador_oficina'];
-$esGerente = $currentRole === 'gerente_general';
+$puedeAdministrarEmpresa = in_array($currentRole, ['admin', 'gerente_general'], true);
 
 $rolEtiqueta = [
     'admin' => 'Administrador',
@@ -72,6 +72,7 @@ $rutasBreadcrumb = [
     'perfil/cambiarPassword' => 'Cambiar contraseña',
     'adminUsuarios/gestionUsuarios' => 'Usuarios',
     'adminUsuarios/crudUsuarios' => 'Listado y asignaciones',
+    'adminUsuarios/historialAsignaciones' => 'Historial de asignaciones',
     'adminUsuarios/altaUsuario' => 'Alta o edición de usuario',
     'adminUsuarios/agregarUsuario' => 'Nuevo usuario',
     'adminUsuarios/suspenderUsuarios' => 'Suspensiones',
@@ -94,6 +95,7 @@ $rutasBreadcrumb = [
     'asistencia/historialAsistenciaJefe' => 'Mi historial',
     'asistencia/historialAsistenciaEmpleado' => 'Historial de asistencia',
     'asistencia/HistorialAsistenciaMiEquipo' => 'Historial del equipo',
+    'asistencia/marcacionesSinGeolocalizacion' => 'Marcaciones sin geolocalización',
     'asistencia/justificarAsistencia' => 'Justificaciones',
     'asistencia/RegistrarAsistencia' => 'Registro de equipo',
     'informes/gestionInformes' => 'Gestión de informes',
@@ -162,7 +164,7 @@ $breadcrumbPagina = $rutasBreadcrumb[$rutaActual] ?? null;
                         class="menu-text">Usuarios</span></a></li>
         <?php endif; ?>
 
-        <?php if ($esGerente): ?>
+        <?php if ($puedeAdministrarEmpresa): ?>
             <li><a href="<?= $baseUrl ?>adminEmpresa/gestionEmpresa" <?= $linkState(['/adminEmpresa']) ?>>
                     <span class="menu-icon"><i class="bi bi-buildings-fill" aria-hidden="true"></i></span><span
                         class="menu-text">Empresa</span></a></li>

@@ -15,12 +15,46 @@ if (!$usuario) {
     exit;
 }
 
-$contextoProyecto = app_resolver_proyecto_informe(
-    (int) ($usuario['id_usuario'] ?? 0),
-    (int) ($_GET['proyecto'] ?? 0)
-);
+$rol = strtolower((string) ($_SESSION['user_role'] ?? ''));
+$idUsuario = (int) ($usuario['id_usuario'] ?? 0);
+$esAlcanceGlobal = in_array($rol, ['admin', 'gerente_general'], true);
+if ($esAlcanceGlobal) {
+    $proyectosActivos = (new \App\Models\ProyectoModel())->getActivos();
+    $proyectoSolicitado = (int) ($_GET['proyecto'] ?? 0);
+    $proyectoContexto = null;
+    foreach ($proyectosActivos as $proyectoActivo) {
+        if ((int) $proyectoActivo['id_proyecto'] === $proyectoSolicitado) {
+            $proyectoContexto = $proyectoActivo;
+            break;
+        }
+    }
+
+    $contextoProyecto = [
+        'proyectos' => $proyectosActivos,
+        'proyecto' => $proyectoContexto,
+        'requiere_seleccion' => $proyectoSolicitado <= 0
+            && (count($proyectosActivos) > 1 || $proyectosActivos === []),
+        'error' => $proyectoSolicitado > 0 && !$proyectoContexto
+            ? 'El proyecto solicitado no está activo o no está disponible para consulta.'
+            : '',
+    ];
+    if ($proyectoSolicitado <= 0 && count($proyectosActivos) === 1) {
+        $contextoProyecto['proyecto'] = $proyectosActivos[0];
+    }
+} else {
+    $contextoProyecto = app_resolver_proyecto_informe(
+        $idUsuario,
+        (int) ($_GET['proyecto'] ?? 0)
+    );
+}
 $mostrarSelectorProyectos = $contextoProyecto['requiere_seleccion'];
 $proyectoContexto = $contextoProyecto['proyecto'];
+$soloRevisionProyecto = $esAlcanceGlobal
+    && $proyectoContexto
+    && !app_puede_redactar_informe_en_proyecto(
+        (int) $proyectoContexto['id_proyecto'],
+        $rol
+    );
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -30,7 +64,7 @@ $proyectoContexto = $contextoProyecto['proyecto'];
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Asistencia - Gestion de Informes</title>
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261201">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
@@ -48,7 +82,7 @@ $proyectoContexto = $contextoProyecto['proyecto'];
         <main class="content">
             <?php
             $rol = strtolower((string) ($_SESSION['user_role'] ?? ''));
-            $modulosInforme = [
+            $modulosRedaccion = [
                 [
                     'ruta' => 'informes/informeDiario',
                     'titulo' => 'Informe diario',
@@ -62,39 +96,40 @@ $proyectoContexto = $contextoProyecto['proyecto'];
                     'icono' => 'M7 3v4 M17 3v4 M4 9h16 M5 5h14v16H5z M8 13h3 M13 13h3 M8 17h3',
                 ],
                 [
-                    'ruta' => 'informes/misInformes',
-                    'titulo' => 'Mis informes',
-                    'descripcion' => 'Consulta tus informes, estados y versiones.',
-                    'icono' => 'M4 5h16v15H4z M8 9h8 M8 13h8 M8 17h5',
-                ],
-                [
                     'ruta' => 'informes/calendarioInformes',
                     'titulo' => 'Calendario',
                     'descripcion' => 'Revisa tus informes y asistencias por fecha.',
                     'icono' => 'M7 3v4 M17 3v4 M4 9h16 M5 5h14v16H5z M8 13h2 M14 13h2 M8 17h2',
                 ],
+                [
+                    'ruta' => 'informes/misInformes',
+                    'titulo' => 'Mis informes',
+                    'descripcion' => 'Consulta el estado y las versiones de tus informes.',
+                    'icono' => 'M4 5h16v15H4z M8 9h8 M8 13h8 M8 17h5',
+                ],
             ];
+            $modulosGestion = [];
             if (in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'administrador_oficina'], true)) {
-                array_splice($modulosInforme, 2, 0, [[
+                $modulosGestion[] = [
                     'ruta' => 'informes/validarInforme',
                     'titulo' => 'Revisar informes',
-                    'descripcion' => 'Revisa observaciones, versiones y aprobaciones.',
+                    'descripcion' => 'Gestiona informes pendientes: revisa su contenido, registra observaciones o aprueba.',
                     'icono' => 'M6 3h12v18H6z M9 8h6 M9 12h3 M9 16l2 2 4-5',
-                ]]);
+                ];
             }
             if (in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'administrador_oficina'], true)) {
-                $modulosInforme[] = [
+                $modulosGestion[] = [
                     'ruta' => 'informes/informesPorProyecto',
                     'titulo' => 'Informes por proyecto',
-                    'descripcion' => 'Consulta semanales, estados y versiones dentro de cada proyecto.',
+                    'descripcion' => 'Consulta el historial semanal agrupado por proyecto y filtra por colaborador; no es la bandeja de aprobación.',
                     'icono' => 'M4 6h7v6H4z M13 6h7v6h-7z M4 14h7v6H4z M13 14h7v6h-7z',
                 ];
             }
             if (in_array($rol, ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'administrador_oficina'], true)) {
-                $modulosInforme[] = [
+                $modulosGestion[] = [
                     'ruta' => 'informes/generados',
                     'titulo' => 'Informes generados',
-                    'descripcion' => 'Consulta los informes creados por el sistema o por justificación.',
+                    'descripcion' => 'Consulta informes creados automáticamente o a partir de justificaciones.',
                     'icono' => 'M6 2h9l5 5v15H6z M15 2v6h6 M9 13h8 M9 17h5 M12 11v6 M9 14h6',
                 ];
             }
@@ -104,7 +139,9 @@ $proyectoContexto = $contextoProyecto['proyecto'];
                     <div>
                         <h2><?= $mostrarSelectorProyectos ? 'Selecciona un proyecto' : 'Informes' ?></h2>
                         <p><?= $mostrarSelectorProyectos
-                            ? 'Elige el proyecto para abrir sus informes diarios, semanales y calendario.'
+                            ? ($esAlcanceGlobal
+                                ? 'Elige un proyecto activo para revisar sus informes.'
+                                : 'Elige el proyecto para abrir sus informes diarios, semanales y calendario.')
                             : 'Accede a las tareas disponibles para tu rol y mantén el seguimiento del trabajo en un solo lugar.' ?></p>
                     </div>
                 </header>
@@ -114,8 +151,14 @@ $proyectoContexto = $contextoProyecto['proyecto'];
                     </div>
                 <?php endif; ?>
                 <?php if ($mostrarSelectorProyectos): ?>
-                    <div class="report-hub-grid">
-                        <?php foreach ($contextoProyecto['proyectos'] as $proyecto): ?>
+                    <?php if ($contextoProyecto['proyectos'] === []): ?>
+                        <div class="report-empty-state">
+                            <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                            <p>No hay proyectos activos disponibles para revisar.</p>
+                        </div>
+                    <?php else: ?>
+                        <div class="report-hub-grid">
+                            <?php foreach ($contextoProyecto['proyectos'] as $proyecto): ?>
                             <a class="report-hub-card" href="<?= BASE_PATH ?>index.php?uri=informes/gestionInformes&proyecto=<?= (int) $proyecto['id_proyecto'] ?>">
                                 <span class="report-hub-icon" aria-hidden="true">
                                     <svg viewBox="0 0 24 24" focusable="false">
@@ -126,9 +169,11 @@ $proyectoContexto = $contextoProyecto['proyecto'];
                                     <h3><?= htmlspecialchars($proyecto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></h3>
                                     <p><?= htmlspecialchars($proyecto['estado_proyecto'], ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($proyecto['tipo_lugar'], ENT_QUOTES, 'UTF-8') ?></p>
                                 </span>
+                                <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
                             </a>
-                        <?php endforeach; ?>
-                    </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
                 <?php else: ?>
                     <?php if ($proyectoContexto): ?>
                         <?php if (count($contextoProyecto['proyectos']) > 1): ?>
@@ -136,21 +181,53 @@ $proyectoContexto = $contextoProyecto['proyecto'];
                         <?php endif; ?>
                         <p class="report-hub-project"><?= htmlspecialchars($proyectoContexto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></p>
                     <?php endif; ?>
-                    <div class="report-hub-grid">
-                    <?php foreach ($modulosInforme as $moduloInforme): ?>
-                        <a class="report-hub-card" href="<?= BASE_PATH ?>index.php?uri=<?= htmlspecialchars($moduloInforme['ruta'], ENT_QUOTES, 'UTF-8') ?><?= $proyectoContexto ? '&proyecto=' . (int) $proyectoContexto['id_proyecto'] : '' ?>">
-                            <span class="report-hub-icon" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" focusable="false">
-                                    <path d="<?= htmlspecialchars($moduloInforme['icono'], ENT_QUOTES, 'UTF-8') ?>"></path>
-                                </svg>
-                            </span>
-                            <span class="report-hub-copy">
-                                <h3><?= htmlspecialchars($moduloInforme['titulo'], ENT_QUOTES, 'UTF-8') ?></h3>
-                                <p><?= htmlspecialchars($moduloInforme['descripcion'], ENT_QUOTES, 'UTF-8') ?></p>
-                            </span>
-                        </a>
-                    <?php endforeach; ?>
-                    </div>
+                        <?php if ($soloRevisionProyecto): ?>
+                            <div class="aia-alert aia-alert-info">
+                                En proyectos fuera de la sede central, Gerencia y Admin pueden consultar y revisar informes, pero no redactarlos.
+                            </div>
+                        <?php endif; ?>
+                        <?php if (!$soloRevisionProyecto): ?>
+                    <section class="report-hub-group" aria-labelledby="report-writing-heading">
+                        <h3 class="report-hub-group-title" id="report-writing-heading">Redacción y consulta</h3>
+                        <div class="report-hub-grid">
+                            <?php foreach ($modulosRedaccion as $moduloInforme): ?>
+                                <a class="report-hub-card" href="<?= BASE_PATH ?>index.php?uri=<?= htmlspecialchars($moduloInforme['ruta'], ENT_QUOTES, 'UTF-8') ?><?= $proyectoContexto ? '&proyecto=' . (int) $proyectoContexto['id_proyecto'] : '' ?>">
+                                    <span class="report-hub-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" focusable="false">
+                                            <path d="<?= htmlspecialchars($moduloInforme['icono'], ENT_QUOTES, 'UTF-8') ?>"></path>
+                                        </svg>
+                                    </span>
+                                    <span class="report-hub-copy">
+                                        <h3><?= htmlspecialchars($moduloInforme['titulo'], ENT_QUOTES, 'UTF-8') ?></h3>
+                                        <p><?= htmlspecialchars($moduloInforme['descripcion'], ENT_QUOTES, 'UTF-8') ?></p>
+                                    </span>
+                                    <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    </section>
+                    <?php endif; ?>
+                    <?php if ($modulosGestion !== []): ?>
+                        <section class="report-hub-group" aria-labelledby="report-management-heading">
+                            <h3 class="report-hub-group-title" id="report-management-heading">Revisión y consulta de gestión</h3>
+                            <div class="report-hub-grid">
+                                <?php foreach ($modulosGestion as $moduloInforme): ?>
+                                    <a class="report-hub-card" href="<?= BASE_PATH ?>index.php?uri=<?= htmlspecialchars($moduloInforme['ruta'], ENT_QUOTES, 'UTF-8') ?><?= $proyectoContexto ? '&proyecto=' . (int) $proyectoContexto['id_proyecto'] : '' ?>">
+                                        <span class="report-hub-icon" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" focusable="false">
+                                                <path d="<?= htmlspecialchars($moduloInforme['icono'], ENT_QUOTES, 'UTF-8') ?>"></path>
+                                            </svg>
+                                        </span>
+                                        <span class="report-hub-copy">
+                                            <h3><?= htmlspecialchars($moduloInforme['titulo'], ENT_QUOTES, 'UTF-8') ?></h3>
+                                            <p><?= htmlspecialchars($moduloInforme['descripcion'], ENT_QUOTES, 'UTF-8') ?></p>
+                                        </span>
+                                        <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
+                                    </a>
+                                <?php endforeach; ?>
+                            </div>
+                        </section>
+                    <?php endif; ?>
                 <?php endif; ?>
             </section>
         </main>

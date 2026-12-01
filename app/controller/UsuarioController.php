@@ -136,45 +136,41 @@ class UsuarioController
                             break;
                         }
 
-                        if ($accion === 'asignar_area') {
-                            $idArea = (int) ($_POST['id_area'] ?? 0);
-                            if ($idArea <= 0) {
-                                $response = ['success' => false, 'mensaje' => 'Selecciona un área.'];
-                                break;
-                            }
-                            $esPrincipal = (int) ($_POST['es_principal'] ?? 1) === 1 ? 1 : 0;
-                            $ok = (new EmpresaModel())->asignarUsuarioAArea($id, $idArea, $esPrincipal);
-                            $response = [
-                                'success' => $ok,
-                                'mensaje' => $ok ? 'Área asignada correctamente.' : 'No se pudo asignar el área.'
-                            ];
-                        } elseif ($accion === 'asignar_cargo') {
-                            $idCargo = (int) ($_POST['id_cargo'] ?? 0);
-                            if ($idCargo <= 0) {
-                                $response = ['success' => false, 'mensaje' => 'Selecciona un cargo.'];
-                                break;
-                            }
-                            $ok = (new EmpresaModel())->asignarUsuarioACargo($id, $idCargo, 'Activo');
-                            $response = [
-                                'success' => $ok,
-                                'mensaje' => $ok ? 'Cargo asignado correctamente.' : 'No se pudo asignar el cargo.'
-                            ];
-                        } else {
-                            $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
-                            if ($idProyecto <= 0) {
-                                $response = ['success' => false, 'mensaje' => 'Selecciona un proyecto.'];
-                                break;
-                            }
-                            try {
-                                $ok = (new ProyectoModel())->asignarProyectoAUsuario($id, $idProyecto);
-                                $response = [
-                                    'success' => (bool) $ok,
-                                    'mensaje' => $ok ? 'Proyecto asignado correctamente.' : 'No se pudo asignar el proyecto.'
-                                ];
-                            } catch (\Throwable $e) {
-                                $response = ['success' => false, 'mensaje' => 'No se pudo asignar el proyecto: ' . $e->getMessage()];
-                            }
+                        $tipo = substr($accion, strlen('asignar_'));
+                        $campo = 'id_' . $tipo;
+                        $seleccion = trim((string) ($_POST[$campo] ?? ''));
+                        $liberar = $seleccion === '__liberar__';
+                        if (!$liberar && (!ctype_digit($seleccion) || (int) $seleccion <= 0)) {
+                            $etiqueta = [
+                                'area' => 'un área',
+                                'cargo' => 'un cargo',
+                                'proyecto' => 'un proyecto',
+                            ][$tipo] ?? 'una asignación';
+                            $response = ['success' => false, 'mensaje' => 'Selecciona ' . $etiqueta . ' o libera la asignación actual.'];
+                            break;
                         }
+
+                        $idAsignacion = $liberar ? 0 : (int) $seleccion;
+                        $esPrincipal = (int) ($_POST['es_principal'] ?? 1) === 1 ? 1 : 0;
+                        $this->usuarioModel->actualizarAsignacionRapida($id, $tipo, $idAsignacion, $esPrincipal);
+
+                        $nombresTipo = [
+                            'area' => 'Área',
+                            'cargo' => 'Cargo',
+                            'proyecto' => 'Proyecto',
+                        ];
+                        $mensajesLiberacion = [
+                            'area' => 'Área liberada correctamente.',
+                            'cargo' => 'Cargo liberado correctamente.',
+                            'proyecto' => 'Proyecto liberado correctamente.',
+                        ];
+                        $nombreTipo = $nombresTipo[$tipo] ?? 'Asignación';
+                        $response = [
+                            'success' => true,
+                            'mensaje' => $liberar
+                                ? ($mensajesLiberacion[$tipo] ?? 'Asignación liberada correctamente.')
+                                : $nombreTipo . ' asignado correctamente.',
+                        ];
                         break;
 
                 }

@@ -16,8 +16,7 @@ if (!$usuario) {
 $idUsuario = (int) ($usuario['id_usuario'] ?? 0);
 $nombre = trim((string) ($usuario['nombres'] ?? 'Usuario'));
 $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
-$esGerente = $rolActual === 'gerente_general';
-$rolEtiqueta = $esGerente ? 'Gerente general' : 'Administrador';
+$rolEtiqueta = $rolActual === 'gerente_general' ? 'Gerente general' : 'Administrador';
 
 $dashboard = new DashboardModel();
 $metricas = $dashboard->resumenGlobal();
@@ -120,6 +119,33 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                     </article>
                 </section>
 
+                <section class="stat-grid" aria-label="Asignaciones pendientes">
+                    <a class="stat-card stat-card--link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=area">
+                        <div>
+                            <p class="stat-label">Sin área</p>
+                            <p class="stat-value"><?= number_format((int) $metricas['sin_area']) ?></p>
+                            <p class="stat-hint">Asignar área</p>
+                        </div>
+                        <span class="stat-icon tone-violet"><i class="bi bi-grid-1x2" aria-hidden="true"></i></span>
+                    </a>
+                    <a class="stat-card stat-card--link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=cargo">
+                        <div>
+                            <p class="stat-label">Sin cargo</p>
+                            <p class="stat-value"><?= number_format((int) $metricas['sin_cargo']) ?></p>
+                            <p class="stat-hint">Asignar cargo</p>
+                        </div>
+                        <span class="stat-icon tone-orange"><i class="bi bi-briefcase" aria-hidden="true"></i></span>
+                    </a>
+                    <a class="stat-card stat-card--link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=proyecto">
+                        <div>
+                            <p class="stat-label">Sin proyecto</p>
+                            <p class="stat-value"><?= number_format((int) $metricas['sin_proyecto']) ?></p>
+                            <p class="stat-hint">Asignar proyecto</p>
+                        </div>
+                        <span class="stat-icon tone-green"><i class="bi bi-diagram-3" aria-hidden="true"></i></span>
+                    </a>
+                </section>
+
                 <section class="panel-section" aria-label="Accesos rápidos">
                     <div class="panel-section-head">
                         <div>
@@ -153,7 +179,6 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                             <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
                         </a>
 
-                        <?php if ($esGerente): ?>
                             <a class="module-card" href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/gestionEmpresa">
                                 <span class="module-icon tone-violet"><i class="bi bi-buildings-fill" aria-hidden="true"></i></span>
                                 <h3 class="module-title">Empresa</h3>
@@ -169,8 +194,6 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                                 <span class="module-meta"><?= number_format((int) $metricas['proyectos_activos']) ?> proyectos activos</span>
                                 <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
                             </a>
-                        <?php endif; ?>
-
                         <a class="module-card" href="<?= BASE_PATH ?>index.php?uri=notificaciones/gestionNotificaciones">
                             <span class="module-icon tone-red"><i class="bi bi-bell-fill" aria-hidden="true"></i></span>
                             <h3 class="module-title">Notificaciones</h3>
@@ -267,9 +290,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                                     <h2>Proyectos activos</h2>
                                     <p>Obras y sedes en operación.</p>
                                 </div>
-                                <?php if ($esGerente): ?>
-                                    <a class="panel-link" href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudProyectos">Ver todos</a>
-                                <?php endif; ?>
+                                <a class="panel-link" href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudProyectos">Ver todos</a>
                             </div>
 
                             <?php if (empty($proyectos)): ?>

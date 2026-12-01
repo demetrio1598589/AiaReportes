@@ -13,7 +13,6 @@ use RuntimeException;
  *
  * El snapshot reúne la cabecera, los textos, los objetivos, las actividades,
  * sus fotos y observaciones; los semanales también incluyen sus informes diarios.
- * La versión inicial de los informes existentes se genera con el backfill.
  */
 class InformeVersionModel
 {

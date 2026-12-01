@@ -9,7 +9,7 @@ use App\Middleware\AuthMiddleware;
 use App\Models\EmpresaModel;
 
 // Verificar sesión y rol
-AuthMiddleware::checkRole(['Gerente_General']);
+AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
 
 $empresaModel = new EmpresaModel();
 $mensaje = "";

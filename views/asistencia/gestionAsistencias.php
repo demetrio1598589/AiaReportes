@@ -176,6 +176,22 @@ if (!$usuario) {
                                 </article>
                             </a>
                         <?php endif; ?>
+                        <?php if (in_array($rol_gestion, ['gerente_general', 'jefe_proyectos'], true)): ?>
+                            <a class="attendance-dashboard-link" href="<?= app_navigation_url('asistencia/marcacionesSinGeolocalizacion', 'asistencia/gestionAsistencias') ?>">
+                                <article class="card">
+                                    <span class="attendance-card-icon tone-orange" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M12 3v9m0 5v.1M5.64 5.64l12.72 12.72M4 20 20 4" />
+                                            <circle cx="12" cy="12" r="9" />
+                                        </svg>
+                                    </span>
+                                    <div class="card-info">
+                                        <h3>Marcaciones sin geolocalización</h3>
+                                        <p>Revisa las marcaciones excepcionales de tus proyectos.</p>
+                                    </div>
+                                </article>
+                            </a>
+                        <?php endif; ?>
                     </div>
                 </section>
             <?php endif; ?>

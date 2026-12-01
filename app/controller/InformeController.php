@@ -9,6 +9,8 @@ use App\Models\ProyectoModel;
 use App\Utils\HtmlSanitizer;
 use PDO;
 
+require_once __DIR__ . '/../helpers/report_project_context.php';
+
 class InformeController
 {
     private $informeModel;
@@ -323,6 +325,16 @@ class InformeController
 
         $fechaInforme = (string) $informeActual['fecha_informe'];
         $idProyectoInforme = (int) $informeActual['id_proyecto'];
+        if (!\app_puede_redactar_informe_en_proyecto(
+            $idProyectoInforme,
+            (string) ($_SESSION['user_role'] ?? '')
+        )) {
+            $this->redirigirDiarioConError(
+                $fechaInforme,
+                $idProyectoInforme,
+                'Gerencia y administración solo pueden redactar informes en la sede central.'
+            );
+        }
         if ($this->superaLimiteEdicion($fechaInforme)) {
             $this->redirigirDiarioConError(
                 $fechaInforme,
@@ -1117,6 +1129,16 @@ class InformeController
             $this->redirigirSemanalConError($fecha_uso, $idProyecto, $contextoProyecto['mensaje']);
         }
         $idProyecto = (int) $contextoProyecto['proyecto']['id_proyecto'];
+        if (!\app_puede_redactar_informe_en_proyecto(
+            $idProyecto,
+            (string) ($_SESSION['user_role'] ?? '')
+        )) {
+            $this->redirigirSemanalConError(
+                $fecha_uso,
+                $idProyecto,
+                'Gerencia y administración solo pueden redactar informes en la sede central.'
+            );
+        }
 
         $fechaValida = \DateTime::createFromFormat('Y-m-d', (string) $fecha_uso);
         if (!$fechaValida || $fechaValida->format('Y-m-d') !== $fecha_uso || $fecha_uso > date('Y-m-d')) {
@@ -1485,6 +1507,9 @@ class InformeController
             if ($idProyecto <= 0) {
                 throw new \RuntimeException('Seleccione el proyecto u obra del informe.');
             }
+            if (!\app_puede_redactar_informe_en_proyecto($idProyecto, $rol)) {
+                throw new \RuntimeException('Gerencia y administración solo pueden redactar informes en la sede central.');
+            }
 
             $motivo = trim((string) ($_POST['motivo'] ?? ''));
             if ($motivo === '') {
@@ -1634,6 +1659,9 @@ class InformeController
             }
 
             $idProyecto = (int) $asistencia['id_proyecto'];
+            if (!\app_puede_redactar_informe_en_proyecto($idProyecto, $rol)) {
+                throw new \RuntimeException('Gerencia y administración solo pueden redactar informes en la sede central.');
+            }
             if (!$this->proyectoModel->usuarioAsignado($idUsuario, $idProyecto)) {
                 throw new \RuntimeException('El usuario ya no está asignado al proyecto de la asistencia.');
             }
@@ -1692,10 +1720,17 @@ class InformeController
         $alcanceGlobal = in_array($rol, ['admin', 'gerente_general'], true);
 
         if ($alcanceGlobal) {
+            $proyectosActivos = array_map(
+                'intval',
+                array_column($this->proyectoModel->getActivos(), 'id_proyecto')
+            );
             if ($proyectoSolicitado > 0) {
-                $proyectoId = $proyectoSolicitado;
+                $proyectoNoPermitido = !in_array($proyectoSolicitado, $proyectosActivos, true);
+                $proyectoId = $proyectoNoPermitido ? [] : $proyectoSolicitado;
             } elseif ($usuarioSolicitado > 0) {
                 $usuarioRequiereProyecto = true;
+            } else {
+                $proyectoId = $proyectosActivos;
             }
         } else {
             $stmtProyectos = $this->informeModel->getConnection()->prepare(

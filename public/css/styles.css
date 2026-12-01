@@ -1957,9 +1957,58 @@ body.menu-collapsed .app-footer {
 }
 
 .notif-page-text {
+    display: -webkit-box;
+    overflow: hidden;
     font-size: .85rem;
     color: var(--aia-text-soft);
     line-height: 1.45;
+    white-space: pre-line;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.notif-preview-trigger {
+    cursor: help;
+}
+
+.notif-preview-trigger:focus-visible {
+    border-radius: 3px;
+    outline: 2px solid var(--aia-primary-500);
+    outline-offset: 2px;
+}
+
+.notif-hover-card {
+    position: fixed;
+    z-index: 10000;
+    box-sizing: border-box;
+    width: min(380px, calc(100vw - 24px));
+    max-height: min(260px, calc(100vh - 24px));
+    overflow: auto;
+    padding: 14px 16px;
+    border: 1px solid var(--aia-border-strong);
+    border-radius: var(--aia-radius-md);
+    background: var(--aia-surface);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .2);
+    color: var(--aia-text);
+    pointer-events: auto;
+}
+
+.notif-hover-card-title,
+.notif-hover-card-text {
+    display: block;
+}
+
+.notif-hover-card-title {
+    margin-bottom: 6px;
+    color: var(--panel-ink, #17233d);
+    font-size: .86rem;
+    font-weight: 750;
+}
+
+.notif-hover-card-text {
+    color: var(--aia-text-soft);
+    font-size: .84rem;
+    line-height: 1.5;
     white-space: pre-line;
 }
 
@@ -2295,8 +2344,14 @@ body.menu-collapsed .app-footer {
     margin-bottom: 2px;
 }
 
-.notif-table-message span {
+.notif-table-message .notif-table-preview {
+    display: -webkit-box;
+    overflow: hidden;
     color: var(--aia-text-soft);
+    line-height: 1.45;
+    white-space: pre-line;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
 }
 
 .notif-cell-small {

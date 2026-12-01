@@ -6,7 +6,7 @@ use PDO;
 
 class AsistenciaModel
 {
-    public const SEDE_CENTRAL_PROYECTO_ID = 1;
+    public const SEDE_CENTRAL_PROYECTO_ID = ProyectoModel::CENTRAL_OFFICE_PROJECT_ID;
 
     private $conn;
 
@@ -213,8 +213,8 @@ class AsistenciaModel
     public function obtenerDatosProyecto($id_proyecto)
     {
         $query = "
-            SELECT latitud_centro, longitud_centro, radio_permitido_metros 
-            FROM proyectos 
+            SELECT id_proyecto, nombre_proyecto, latitud_centro, longitud_centro, radio_permitido_metros
+            FROM proyectos
             WHERE id_proyecto = :id
         ";
         $stmt = $this->conn->prepare($query);
@@ -278,6 +278,109 @@ class AsistenciaModel
         $stmt = $this->conn->prepare($query);
         $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Marcaciones excepcionales realizadas sin geolocalización.
+     *
+     * @param array<string, mixed> $filtros
+     * @return array<int, array<string, mixed>>
+     */
+    public function obtenerMarcacionesSinGeolocalizacion(array $filtros, int $limit = 20, int $offset = 0): array
+    {
+        $limit = max(1, min(100, $limit));
+        $offset = max(0, $offset);
+        $params = [];
+        $where = $this->condicionesMarcacionesSinGeolocalizacion($filtros, $params);
+
+        $sql = "SELECT a.id_asistencia, a.id_proyecto, a.fecha, a.hora_entrada, a.hora_salida,
+                       a.estado_asistencia, a.latitud_entrada, a.longitud_entrada,
+                       a.latitud_salida, a.longitud_salida, a.observaciones,
+                       u.id_usuario, u.nombres, u.apellidos, u.dni,
+                       r.nombre_rol, p.nombre_proyecto
+                FROM asistencias a
+                JOIN usuarios u ON u.id_usuario = a.id_usuario
+                JOIN roles r ON r.id_rol = u.id_rol
+                LEFT JOIN proyectos p ON p.id_proyecto = a.id_proyecto
+                {$where}
+                ORDER BY a.fecha DESC, a.hora_entrada DESC, a.id_asistencia DESC
+                LIMIT {$limit} OFFSET {$offset}";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * @param array<string, mixed> $filtros
+     */
+    public function contarMarcacionesSinGeolocalizacion(array $filtros): int
+    {
+        $params = [];
+        $where = $this->condicionesMarcacionesSinGeolocalizacion($filtros, $params);
+        $sql = "SELECT COUNT(*)
+                FROM asistencias a
+                JOIN usuarios u ON u.id_usuario = a.id_usuario
+                {$where}";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * @param array<string, mixed> $filtros
+     * @param array<string, mixed> $params
+     */
+    private function condicionesMarcacionesSinGeolocalizacion(array $filtros, array &$params): string
+    {
+        $where = "WHERE a.observaciones LIKE :marca_sin_geolocalizacion";
+        $params[':marca_sin_geolocalizacion'] = '%MARCACIÓN SIN GEOLOCALIZACIÓN%';
+
+        $idsProyectos = array_values(array_unique(array_filter(
+            array_map('intval', (array) ($filtros['ids_proyectos'] ?? [])),
+            static fn(int $id): bool => $id > 0
+        )));
+        if ($idsProyectos === []) {
+            $where .= ' AND 1 = 0';
+        } else {
+            $marcadores = [];
+            foreach ($idsProyectos as $indice => $idProyecto) {
+                $marcador = ':proyecto_alcance_' . $indice;
+                $marcadores[] = $marcador;
+                $params[$marcador] = $idProyecto;
+            }
+            $where .= ' AND a.id_proyecto IN (' . implode(', ', $marcadores) . ')';
+        }
+
+        $idProyecto = (int) ($filtros['id_proyecto'] ?? 0);
+        if ($idProyecto > 0) {
+            $where .= ' AND a.id_proyecto = :proyecto_filtro';
+            $params[':proyecto_filtro'] = $idProyecto;
+        } elseif ($idProyecto < 0) {
+            $where .= ' AND 1 = 0';
+        }
+
+        $buscar = trim((string) ($filtros['buscar'] ?? ''));
+        if ($buscar !== '') {
+            $where .= ' AND (u.dni LIKE :buscar_dni
+                             OR u.nombres LIKE :buscar_nombres
+                             OR u.apellidos LIKE :buscar_apellidos)';
+            $valorBuscar = '%' . $buscar . '%';
+            $params[':buscar_dni'] = $valorBuscar;
+            $params[':buscar_nombres'] = $valorBuscar;
+            $params[':buscar_apellidos'] = $valorBuscar;
+        }
+
+        foreach (['desde' => '>=', 'hasta' => '<='] as $campo => $operador) {
+            $fecha = trim((string) ($filtros[$campo] ?? ''));
+            if ($fecha !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+                $where .= " AND a.fecha {$operador} :fecha_{$campo}";
+                $params[":fecha_{$campo}"] = $fecha;
+            }
+        }
+
+        return $where;
     }
 
     // ============================================
@@ -378,6 +481,10 @@ class AsistenciaModel
     // Evaluar y actualizar estados (Jefe/Admin)
     public function evaluarJustificacion($id_justificacion, $estado, $id_revisor)
     {
+        if (!$this->puedeEvaluarJustificacion((int) $id_justificacion, (int) $id_revisor)) {
+            throw new \RuntimeException('Solo la jefatura asignada, sus responsables de apoyo o Gerencia/Admin pueden evaluar esta justificación.');
+        }
+
         $query = "
             UPDATE justificaciones_asistencia 
             SET estado_aprobacion = :estado, revisado_por = :revisor
@@ -402,6 +509,41 @@ class AsistenciaModel
         }
         return true;
     }
+
+    public function puedeEvaluarJustificacion(int $idJustificacion, int $idRevisor): bool
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT 1
+             FROM justificaciones_asistencia j
+             JOIN asistencias a ON a.id_asistencia = j.id_asistencia
+             JOIN usuarios u ON u.id_usuario = :id_revisor AND u.estado = 'Activo'
+             JOIN roles r ON r.id_rol = u.id_rol
+             LEFT JOIN asignaciones_proyecto ap
+                    ON ap.id_usuario = u.id_usuario
+                   AND ap.id_proyecto = a.id_proyecto
+             WHERE j.id_justificacion = :id_justificacion
+               AND (
+                    r.nombre_rol IN ('Admin', 'Gerente_General')
+                    OR (
+                        ap.id_usuario IS NOT NULL
+                        AND (
+                            r.nombre_rol IN ('Jefe_Proyectos', 'Administrador_Oficina')
+                            OR (
+                                r.nombre_rol IN ('Residente_Obra', 'Supervisor_Campo')
+                                AND ap.es_responsable = 1
+                            )
+                        )
+                    )
+               )
+             LIMIT 1"
+        );
+        $stmt->execute([
+            ':id_revisor' => $idRevisor,
+            ':id_justificacion' => $idJustificacion,
+        ]);
+        return (bool) $stmt->fetchColumn();
+    }
+
     public function tieneRegistroHoy($id_usuario)
     {
         $query = "
@@ -568,8 +710,7 @@ class AsistenciaModel
             if ($this->conn->inTransaction()) {
                 $this->conn->rollBack();
             }
-            error_log("Error en asignarTodo: " . $e->getMessage());
-            return false;
+            throw $e;
         }
     }
 
@@ -599,24 +740,10 @@ class AsistenciaModel
 
         // 2. Agregar el proyecto indicado sin retirar otras asignaciones.
         if (!empty($id_proyecto)) {
-            $stmtExiste = $this->conn->prepare(
-                "SELECT 1 FROM asignaciones_proyecto
-                 WHERE id_usuario = :id_usuario AND id_proyecto = :id_proyecto LIMIT 1"
+            (new ProyectoModel($this->conn))->asignarProyectoAUsuarioTx(
+                (int) $id_usuario,
+                (int) $id_proyecto
             );
-            $stmtExiste->execute([
-                ':id_usuario' => $id_usuario,
-                ':id_proyecto' => $id_proyecto,
-            ]);
-            if (!$stmtExiste->fetchColumn()) {
-                $stmt4 = $this->conn->prepare(
-                "INSERT INTO asignaciones_proyecto (id_proyecto, id_usuario, es_responsable) 
-                 VALUES (:id_proyecto, :id_usuario, 0)"
-                );
-                $stmt4->execute([
-                    ':id_proyecto' => $id_proyecto,
-                    ':id_usuario' => $id_usuario
-                ]);
-            }
         }
 
         return true;

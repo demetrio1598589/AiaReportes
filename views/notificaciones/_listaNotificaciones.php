@@ -6,6 +6,8 @@
  * - $notificaciones: filas de NotificacionModel::listarPorUsuario()
  * - $notifMensajeVacio: texto para el estado vacío
  */
+require_once __DIR__ . '/../../app/helpers/notificaciones.php';
+
 $notifMensajeVacio = $notifMensajeVacio ?? 'No hay notificaciones para mostrar.';
 $notifGruposPagina = [];
 foreach ($notificaciones as $notificacionPagina) {
@@ -49,9 +51,12 @@ foreach ($notificaciones as $notificacionPagina) {
                         $noLeida = (int) ($notificacion['leida'] ?? 0) === 0;
                         $nuevaPestana = (int) ($notificacion['abrir_nueva_pestana'] ?? 0) === 1;
                         $asunto = trim((string) ($notificacion['asunto'] ?? ''));
+                        $mensaje = (string) ($notificacion['mensaje'] ?? '');
+                        $resumenMensaje = \App\Helpers\app_notificacion_resumen_mensaje($mensaje);
                         ?>
-                        <a class="notif-page-item<?= $noLeida ? ' unread' : '' ?>"
+                        <a class="notif-page-item<?= $noLeida ? ' unread' : '' ?><?= $resumenMensaje['truncado'] ? ' notif-preview-trigger' : '' ?>"
                             href="<?= BASE_PATH ?>index.php?uri=notificaciones/abrir&id=<?= (int) $notificacion['id_notificacion'] ?>"
+                            <?= $resumenMensaje['truncado'] ? 'data-notif-preview="' . htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8') . '" data-notif-title="' . htmlspecialchars($asunto !== '' ? $asunto : \App\Controller\NotificacionController::etiquetaTipo($tipo), ENT_QUOTES, 'UTF-8') . '"' : '' ?>
                             <?= $nuevaPestana ? 'target="_blank" rel="noopener noreferrer"' : '' ?>>
                             <span class="notif-page-icon"
                                 aria-hidden="true"><?= \App\Controller\NotificacionController::iconoTipo($tipo) ?></span>
@@ -66,7 +71,9 @@ foreach ($notificaciones as $notificacionPagina) {
                                 <?php if ($asunto !== ''): ?>
                                     <span class="notif-page-asunto"><?= htmlspecialchars($asunto, ENT_QUOTES, 'UTF-8') ?></span>
                                 <?php endif; ?>
-                                <span class="notif-page-text"><?= htmlspecialchars((string) ($notificacion['mensaje'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="notif-page-text">
+                                    <?= htmlspecialchars($resumenMensaje['texto'], ENT_QUOTES, 'UTF-8') ?>
+                                </span>
                                 <span class="notif-page-meta">
                                     <?= $marca ? date('d/m/Y H:i', $marca) : '' ?>
                                     <?php if (!empty($notificacion['origen_rol'])): ?>

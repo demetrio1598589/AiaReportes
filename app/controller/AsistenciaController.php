@@ -111,15 +111,43 @@ class AsistenciaController
                 return;
             }
 
+            $fecha = date('Y-m-d');
+            $hora = date('H:i:s');
+            $asistencia = $this->model->buscarAsistenciaHoy($id_usuario, $fecha);
+            if ($asistencia && !is_null($asistencia['hora_salida'])) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Ya completaste tu asistencia hoy.'
+                ]);
+                return;
+            }
+
             $esEmergencia = filter_var(
                 $input['marcacion_emergencia'] ?? false,
                 FILTER_VALIDATE_BOOLEAN
             );
+            $confirmarMarcacionExcepcional = filter_var(
+                $input['confirmar_marcacion_excepcional'] ?? false,
+                FILTER_VALIDATE_BOOLEAN
+            );
+            $confirmarSalidaTemprana = filter_var(
+                $input['confirmar_salida_temprana'] ?? false,
+                FILTER_VALIDATE_BOOLEAN
+            );
+            if ($esEmergencia && (!$confirmarMarcacionExcepcional || !empty($datosVista['solo_sede_central']))) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Confirma la marcación sin geolocalización desde un proyecto fuera de la sede central.'
+                ]);
+                return;
+            }
+
             $id_proyecto = null;
             $latitud_usuario = null;
             $longitud_usuario = null;
             $proyectoSeleccionado = null;
             $motivoEmergencia = '';
+            $marcacionFueraDeRango = false;
 
             if ($esEmergencia) {
                 $id_proyecto_input = filter_var($input['id_proyecto'] ?? null, FILTER_VALIDATE_INT);
@@ -151,6 +179,19 @@ class AsistenciaController
             } elseif (!empty($datosVista['solo_sede_central'])) {
                 $proyectoSeleccionado = $proyectos[0];
                 $id_proyecto = (int) $proyectoSeleccionado['id_proyecto'];
+            } elseif ($asistencia) {
+                $id_proyecto = (int) $asistencia['id_proyecto'];
+                $datosProyecto = $this->model->obtenerDatosProyecto($id_proyecto);
+                if (!$datosProyecto) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => 'No se encontró el proyecto asociado a tu entrada de hoy.'
+                    ]);
+                    return;
+                }
+                $proyectoSeleccionado = array_merge($datosProyecto, [
+                    'id_proyecto' => $id_proyecto,
+                ]);
             } else {
                 $latitud_input = $input['latitud'] ?? null;
                 $longitud_input = $input['longitud'] ?? null;
@@ -160,7 +201,7 @@ class AsistenciaController
                         'success' => false,
                         'code' => 'GEOLOCATION_REQUIRED',
                         'emergency_available' => true,
-                        'message' => 'Debes permitir la geolocalización para marcar en un proyecto. Si no puedes obtenerla, usa la marcación de emergencia.'
+                        'message' => 'Debes permitir la geolocalización para validar tu ubicación o elegir la opción de marcar sin geolocalización.'
                     ]);
                     return;
                 }
@@ -204,36 +245,38 @@ class AsistenciaController
                         $latitudProyecto,
                         $longitudProyecto
                     );
-                    $radio = max(1, (int) ($proyecto['radio_permitido_metros'] ?? 100));
-
-                    if ($distancia <= $radio && ($distanciaMasCorta === null || $distancia < $distanciaMasCorta)) {
+                    if ($distanciaMasCorta === null || $distancia < $distanciaMasCorta) {
                         $proyectoMasCercano = $proyecto;
                         $distanciaMasCorta = $distancia;
                     }
                 }
 
-                if (!$proyectoMasCercano) {
-                    if (!$hayGeocercaConfigurada) {
-                        echo json_encode([
-                            'success' => false,
-                            'code' => 'PROJECT_GEOFENCE_UNAVAILABLE',
-                            'emergency_available' => true,
-                            'message' => 'Tus proyectos aún no tienen coordenadas válidas. Puedes usar la marcación de emergencia y avisaremos a los responsables.'
-                        ]);
-                        return;
-                    }
-
+                if (!$hayGeocercaConfigurada) {
+                    echo json_encode([
+                        'success' => false,
+                        'code' => 'PROJECT_GEOFENCE_UNAVAILABLE',
+                        'emergency_available' => true,
+                        'message' => 'Tus proyectos aún no tienen coordenadas válidas. Puedes marcar sin geolocalización y avisaremos a los responsables.'
+                    ]);
+                    return;
+                } elseif ($distanciaMasCorta !== null
+                    && $distanciaMasCorta <= max(1, (int) ($proyectoMasCercano['radio_permitido_metros'] ?? 100))) {
+                    $proyectoSeleccionado = $proyectoMasCercano;
+                    $id_proyecto = (int) $proyectoMasCercano['id_proyecto'];
+                } elseif ($confirmarMarcacionExcepcional
+                    && empty($datosVista['asistencia'])
+                    && $proyectoMasCercano) {
+                    $proyectoSeleccionado = $proyectoMasCercano;
+                    $id_proyecto = (int) $proyectoMasCercano['id_proyecto'];
+                    $marcacionFueraDeRango = true;
+                } else {
                     echo json_encode([
                         'success' => false,
                         'code' => 'OUTSIDE_GEOFENCE',
-                        'emergency_available' => false,
-                        'message' => 'Estás fuera de la zona permitida de tus proyectos asignados. Acércate a uno de ellos para marcar.'
+                        'message' => 'No estás dentro del área permitida de tus proyectos asignados. Puedes confirmar la marcación excepcional y se notificará a los responsables.'
                     ]);
                     return;
                 }
-
-                $proyectoSeleccionado = $proyectoMasCercano;
-                $id_proyecto = (int) $proyectoMasCercano['id_proyecto'];
             }
 
             if (!$id_proyecto || !$proyectoSeleccionado) {
@@ -244,37 +287,57 @@ class AsistenciaController
                 return;
             }
 
-            $fecha = date('Y-m-d');
-            $hora = date('H:i:s');
-            $asistencia = $this->model->buscarAsistenciaHoy($id_usuario, $fecha);
-            if ($asistencia && !is_null($asistencia['hora_salida'])) {
-                echo json_encode([
-                    'success' => false,
-                    'message' => 'Ya completaste tu asistencia hoy.'
-                ]);
-                return;
+            $observacionSalidaAnticipada = null;
+            if ($asistencia && empty($datosVista['solo_sede_central'])) {
+                $horarioUsuario = $this->model->obtenerHorarioUsuario($id_usuario);
+                $horaSalidaEsperada = $horarioUsuario['hora_salida_esperada'] ?? null;
+                if ($horaSalidaEsperada && $hora < $horaSalidaEsperada) {
+                    if (!$confirmarSalidaTemprana) {
+                        echo json_encode([
+                            'success' => false,
+                            'code' => 'EARLY_EXIT_CONFIRMATION_REQUIRED',
+                            'hora_salida_esperada' => substr($horaSalidaEsperada, 0, 5),
+                            'message' => 'Aún no has cumplido tu horario. Tu salida está programada para las '
+                                . substr($horaSalidaEsperada, 0, 5)
+                                . '. Confirma si deseas marcar la salida de todas maneras.'
+                        ], JSON_UNESCAPED_UNICODE);
+                        return;
+                    }
+
+                    $observacionSalidaAnticipada = 'SALIDA ANTICIPADA CONFIRMADA. Horario de salida: '
+                        . substr($horaSalidaEsperada, 0, 5);
+                }
             }
 
             $destinatariosEmergencia = [];
             $observacionEmergencia = null;
-            if ($esEmergencia) {
+            $requiereNotificacion = $esEmergencia || $marcacionFueraDeRango;
+            if ($requiereNotificacion) {
                 $nombreUsuario = trim(
                     (string) ($_SESSION['user']['nombres'] ?? '') . ' '
                     . (string) ($_SESSION['user']['apellidos'] ?? '')
                 );
                 $evento = $asistencia ? 'salida' : 'entrada';
-                $observacionEmergencia = sprintf(
-                    'MARCACIÓN DE EMERGENCIA (%s). Proyecto declarado: %s. Motivo: %s',
-                    $evento,
-                    $proyectoSeleccionado['nombre_proyecto'],
-                    $motivoEmergencia
-                );
+                if ($esEmergencia) {
+                    $observacionEmergencia = sprintf(
+                        'MARCACIÓN SIN GEOLOCALIZACIÓN (%s). Proyecto declarado: %s. Motivo: %s',
+                        $evento,
+                        $proyectoSeleccionado['nombre_proyecto'],
+                        $motivoEmergencia
+                    );
+                } else {
+                    $observacionEmergencia = sprintf(
+                        'MARCACIÓN FUERA DE GEOCERCA CONFIRMADA (%s). Proyecto: %s.',
+                        $evento,
+                        $proyectoSeleccionado['nombre_proyecto']
+                    );
+                }
                 $destinatariosEmergencia = (new \App\Models\NotificacionModel())
                     ->destinatariosMarcacionEmergencia($id_proyecto, $id_usuario);
                 if (empty($destinatariosEmergencia)) {
                     echo json_encode([
                         'success' => false,
-                        'message' => 'No hay un Gerente General o responsable activo para recibir el aviso. Contacta a administración antes de usar la marcación de emergencia.'
+                        'message' => 'No hay un Gerente General o responsable activo para recibir el aviso de marcación sin geolocalización. Contacta a administración.'
                     ]);
                     return;
                 }
@@ -283,7 +346,7 @@ class AsistenciaController
             $conexion = $this->model->getConnection();
             $escrituraExitosa = false;
             $id_asistencia = $asistencia['id_asistencia'] ?? null;
-            if ($esEmergencia) {
+            if ($requiereNotificacion) {
                 $conexion->beginTransaction();
             }
 
@@ -309,7 +372,10 @@ class AsistenciaController
                         $hora,
                         $latitud_usuario,
                         $longitud_usuario,
-                        $observacionEmergencia
+                        trim(implode("\n", array_filter([
+                            $observacionEmergencia,
+                            $observacionSalidaAnticipada,
+                        ]))) ?: null
                     );
                 }
 
@@ -318,7 +384,7 @@ class AsistenciaController
                 }
 
                 $cantidadNotificaciones = 0;
-                if ($esEmergencia) {
+                if ($requiereNotificacion) {
                     $notificacionModel = new \App\Models\NotificacionModel($conexion);
                     $cantidadNotificaciones = $notificacionModel->crearParaDestinatarios(
                         $destinatariosEmergencia,
@@ -327,36 +393,49 @@ class AsistenciaController
                             'id_proyecto' => $id_proyecto,
                             'tipo' => 'sistema',
                             'categoria' => 'Asistencia',
-                            'asunto' => 'Marcación de asistencia de emergencia',
-                            'mensaje' => sprintf(
-                                '%s registró una %s de emergencia el %s a las %s en %s. Motivo: %s',
-                                $nombreUsuario,
-                                $evento,
-                                date('d/m/Y'),
-                                $hora,
-                                $proyectoSeleccionado['nombre_proyecto'],
-                                $motivoEmergencia
-                            ),
+                            'asunto' => $esEmergencia
+                                ? 'Marcación sin geolocalización'
+                                : 'Marcación fuera de geocerca',
+                            'mensaje' => $esEmergencia
+                                ? sprintf(
+                                    '%s registró una %s sin geolocalización el %s a las %s en %s. Motivo: %s',
+                                    $nombreUsuario,
+                                    $evento,
+                                    date('d/m/Y'),
+                                    $hora,
+                                    $proyectoSeleccionado['nombre_proyecto'],
+                                    $motivoEmergencia
+                                )
+                                : sprintf(
+                                    '%s registró una %s fuera del rango geográfico permitido el %s a las %s en %s.',
+                                    $nombreUsuario,
+                                    $evento,
+                                    date('d/m/Y'),
+                                    $hora,
+                                    $proyectoSeleccionado['nombre_proyecto']
+                                ),
                             'enlace' => 'index.php?uri=asistencia/HistorialAsistenciaMiEquipo',
                         ]
                     );
 
                     if ($cantidadNotificaciones === 0) {
-                        throw new \RuntimeException('No se pudo enviar el aviso de emergencia.');
+                        throw new \RuntimeException('No se pudo enviar el aviso de marcación sin geolocalización.');
                     }
 
                     $conexion->commit();
                 }
             } catch (\Throwable $e) {
-                if ($esEmergencia && $conexion->inTransaction()) {
+                if ($requiereNotificacion && $conexion->inTransaction()) {
                     $conexion->rollBack();
                 }
                 throw $e;
             }
 
             $tipoRegistro = $asistencia ? 'Salida registrada' : "Entrada registrada ($estado)";
-            $mensaje = $esEmergencia
-                ? "Marcación de emergencia registrada. Se notificó a $cantidadNotificaciones responsable(s)."
+            $mensaje = $requiereNotificacion
+                ? ($esEmergencia
+                    ? "Marcación sin geolocalización registrada. Se notificó a $cantidadNotificaciones responsable(s)."
+                    : "Marcación excepcional registrada. Se notificó a $cantidadNotificaciones responsable(s).")
                 : "$tipoRegistro en {$proyectoSeleccionado['nombre_proyecto']}.";
 
             if (!$asistencia && (int) date('N', strtotime($fecha)) <= 5) {
@@ -433,6 +512,12 @@ class AsistenciaController
             // Administrador: Visualiza todo
             if (!empty($getParams['dni'])) {
                 $filtros['search'] = trim($getParams['dni']);
+            }
+            if (!empty($getParams['id_proyecto'])) {
+                $idProyecto = (int) $getParams['id_proyecto'];
+                if ($idProyecto > 0) {
+                    $filtros['id_proyecto'] = $idProyecto;
+                }
             }
             $modo_efectivo = 'global';
         }

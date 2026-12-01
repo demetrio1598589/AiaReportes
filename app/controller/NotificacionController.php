@@ -4,6 +4,8 @@ namespace App\Controller;
 
 use App\Models\NotificacionModel;
 
+require_once __DIR__ . '/../helpers/notificaciones.php';
+
 /**
  * Endpoints y acciones del módulo de notificaciones.
  */
@@ -17,7 +19,7 @@ class NotificacionController
         'Administrador_Oficina',
     ];
 
-    private const ROLES_HISTORIAL = ['Admin', 'Gerente_General'];
+    private const ROLES_HISTORIAL = ['Admin', 'Gerente_General', 'Jefe_Proyectos'];
 
     private NotificacionModel $model;
 
@@ -172,6 +174,31 @@ class NotificacionController
         }
 
         $idOrigen = (int) ($_SESSION['user']['id_usuario'] ?? 0);
+        $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
+        $esJefe = strcasecmp($rol, 'Jefe_Proyectos') === 0;
+        $destinatariosPermitidos = [];
+        if ($esJefe) {
+            $proyectosDisponibles = array_map(
+                static fn(array $proyecto): int => (int) $proyecto['id_proyecto'],
+                $this->model->proyectosEnAlcance($idOrigen, $rol, true)
+            );
+            if ($idProyecto <= 0 || !in_array($idProyecto, $proyectosDisponibles, true)) {
+                $_SESSION['notif_error'] = 'Seleccione uno de sus proyectos activos o pausados.';
+                $this->redirigir('index.php?uri=notificaciones/enviarNotificacion');
+            }
+
+            $destinatariosPermitidos = array_merge(
+                $this->model->destinatariosPorGrupo('gerentes'),
+                $this->model->destinatariosProyecto($idProyecto, $idOrigen)
+            );
+        } else {
+            $destinatariosPermitidos = array_map(
+                'intval',
+                array_column($this->model->listarUsuariosNotificables($idOrigen, $rol), 'id_usuario')
+            );
+        }
+        $destinatariosPermitidos = array_fill_keys($destinatariosPermitidos, true);
+
         $mensaje = trim((string) ($_POST['mensaje'] ?? ''));
         $asunto = trim((string) ($_POST['asunto'] ?? ''));
 
@@ -183,7 +210,10 @@ class NotificacionController
         $destinatarios = [];
 
         foreach ((array) ($_POST['grupos'] ?? []) as $grupo) {
-            foreach ($this->model->destinatariosPorGrupo((string) $grupo) as $id) {
+            $idsGrupo = $esJefe && (string) $grupo === 'personal_proyecto'
+                ? $this->model->destinatariosProyecto($idProyecto, $idOrigen)
+                : $this->model->destinatariosPorGrupo((string) $grupo);
+            foreach ($idsGrupo as $id) {
                 $destinatarios[(int) $id] = (int) $id;
             }
         }
@@ -195,8 +225,11 @@ class NotificacionController
             }
         }
 
+        $destinatarios = array_intersect_key($destinatarios, $destinatariosPermitidos);
         if (empty($destinatarios)) {
-            $_SESSION['notif_error'] = 'Seleccione al menos un destinatario o un grupo.';
+            $_SESSION['notif_error'] = $esJefe
+                ? 'Seleccione a Gerencia o personal del proyecto elegido.'
+                : 'Seleccione al menos un destinatario activo o un grupo.';
             $this->redirigir('index.php?uri=notificaciones/enviarNotificacion');
         }
 
@@ -219,6 +252,7 @@ class NotificacionController
                 'asunto' => $asunto !== '' ? $asunto : 'Notificación de ' . ($_SESSION['user']['nombres'] ?? 'Usuario'),
                 'mensaje' => $mensaje,
                 'enlace' => $enlace,
+                'id_proyecto' => $esJefe ? $idProyecto : null,
                 'abrir_nueva_pestana' => !empty($_POST['abrir_nueva_pestana']),
             ]);
 
@@ -272,6 +306,9 @@ class NotificacionController
                 ? 'Ayer'
                 : ($marca ? date('d/m/Y', $marca) : 'Sin fecha'));
 
+        $mensaje = (string) ($notificacion['mensaje'] ?? '');
+        $resumenMensaje = \App\Helpers\app_notificacion_resumen_mensaje($mensaje);
+
         return [
             'id' => (int) $notificacion['id_notificacion'],
             'tipo' => (string) $notificacion['tipo'],
@@ -279,7 +316,9 @@ class NotificacionController
             'etiqueta' => self::etiquetaTipo((string) $notificacion['tipo']),
             'icono' => self::iconoTipo((string) $notificacion['tipo']),
             'asunto' => (string) ($notificacion['asunto'] ?? ''),
-            'mensaje' => (string) $notificacion['mensaje'],
+            'mensaje' => $mensaje,
+            'mensaje_resumen' => $resumenMensaje['texto'],
+            'mensaje_truncado' => $resumenMensaje['truncado'],
             'origen' => trim((string) ($notificacion['origen_nombre'] ?? '')),
             'origen_rol' => (string) ($notificacion['origen_rol'] ?? ''),
             'leida' => (int) $notificacion['leida'] === 1,

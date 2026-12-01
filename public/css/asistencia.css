@@ -56,6 +56,10 @@
     color: #fff;
 }
 
+.attendance-page .content .attendance-card #txt-reloj {
+    color: #fff;
+}
+
 .attendance-page .content .attendance-card .label {
     color: #8be4ff;
 }
@@ -65,14 +69,26 @@
 }
 
 .attendance-page .status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+    align-items: stretch;
 }
 
 .attendance-page .status-item {
+    box-sizing: border-box;
     min-width: 0;
+    padding: 12px;
     border: 1px solid var(--asistencia-borde);
     border-radius: 12px;
     background: #fff;
+}
+
+.attendance-page .status-label,
+.attendance-page .status-value {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
 }
 
 .attendance-page .status-label,
@@ -165,6 +181,26 @@
 .attendance-page .content .action-zone #btn-ubicacion:hover:not(:disabled) {
     background: var(--asistencia-azul) !important;
     color: #fff !important;
+}
+
+.attendance-page .content .action-zone .btn-location-exception {
+    border: 1px solid rgba(252, 127, 0, .55);
+    background: #fff7ed;
+    color: #9a3412;
+    font-size: .88rem;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.attendance-page .content .action-zone .btn-location-exception:hover {
+    background: #ffedd5;
+    color: #7c2d12;
+}
+
+.attendance-page .attendance-exception-hint {
+    max-width: 34rem;
+    text-align: center;
+    line-height: 1.45;
 }
 
 .attendance-page .btn-professional,
@@ -271,6 +307,44 @@
 
 .attendance-page .emergency-status {
     min-height: 1em;
+}
+
+.attendance-page .attendance-confirmation {
+    display: grid;
+    gap: 10px;
+    margin: 16px 0;
+    padding: 14px;
+    border: 1px solid rgba(252, 127, 0, .42);
+    border-radius: 10px;
+    background: #fff8f1;
+    text-align: left;
+}
+
+.attendance-page .attendance-confirmation[hidden] {
+    display: none;
+}
+
+.attendance-page .attendance-confirmation p {
+    margin: 0;
+    color: var(--asistencia-texto);
+    font-size: .88rem;
+}
+
+.attendance-page .attendance-confirmation label,
+.attendance-page .emergency-confirmation {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: var(--asistencia-texto);
+    font-size: .84rem;
+    line-height: 1.5;
+    text-align: left;
+}
+
+.attendance-page .attendance-confirmation input,
+.attendance-page .emergency-confirmation input {
+    flex: 0 0 auto;
+    margin-top: 3px;
 }
 
 .attendance-page .recent-logs,

@@ -18,6 +18,7 @@ class RevisionController
         'Gerente_General',
         'Jefe_Proyectos',
         'Residente_Obra',
+        'Supervisor_Campo',
         'Administrador_Oficina',
     ];
 
@@ -338,7 +339,16 @@ class RevisionController
              JOIN asignaciones_proyecto ap
                ON ap.id_proyecto = i.id_proyecto
               AND ap.id_usuario = :id_usuario
+             JOIN usuarios u ON u.id_usuario = ap.id_usuario AND u.estado = \'Activo\'
+             JOIN roles r ON r.id_rol = u.id_rol
              WHERE i.id_informe = :id_informe
+               AND (
+                    r.nombre_rol IN (\'Jefe_Proyectos\', \'Administrador_Oficina\')
+                    OR (
+                        r.nombre_rol IN (\'Residente_Obra\', \'Supervisor_Campo\')
+                        AND ap.es_responsable = 1
+                    )
+               )
              LIMIT 1'
         );
         $stmt->execute([

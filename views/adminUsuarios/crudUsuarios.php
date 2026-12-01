@@ -33,17 +33,20 @@ $proyectoModel = new ProyectoModel();
 
 // Parámetros de búsqueda y paginación
 $search = trim((string) ($_GET['search'] ?? ''));
+$pendiente = in_array($_GET['pendiente'] ?? '', ['area', 'cargo', 'proyecto'], true)
+    ? (string) $_GET['pendiente']
+    : '';
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $limit = 20;
 $offset = ($page - 1) * $limit;
 
-$total_usuarios = $usuarioModel->contarUsuariosPaginado($search);
-$usuarios = $usuarioModel->listarUsuariosPaginadoGestion($search, $limit, $offset);
+$total_usuarios = $usuarioModel->contarUsuariosPaginado($search, $pendiente);
+$usuarios = $usuarioModel->listarUsuariosPaginadoGestion($search, $limit, $offset, $pendiente);
 $total_pages = (int) ceil($total_usuarios / $limit);
 if ($total_pages > 0 && $page > $total_pages) {
     $page = $total_pages;
     $offset = ($page - 1) * $limit;
-    $usuarios = $usuarioModel->listarUsuariosPaginadoGestion($search, $limit, $offset);
+    $usuarios = $usuarioModel->listarUsuariosPaginadoGestion($search, $limit, $offset, $pendiente);
 }
 
 $desde = $total_usuarios > 0 ? $offset + 1 : 0;
@@ -57,9 +60,17 @@ $proyectosActivos = $proyectoModel->obtenerProyectosActivos();
 $resumen = (new DashboardModel())->resumenGlobal();
 $puedeAsignar = in_array(strtolower((string) ($_SESSION['user_role'] ?? '')), ['admin', 'gerente_general', 'administrador_oficina'], true);
 $returnRoute = app_navigation_return_route('adminUsuarios', 'adminUsuarios/gestionUsuarios');
+$etiquetasPendiente = [
+    'area' => 'Sin área',
+    'cargo' => 'Sin cargo',
+    'proyecto' => 'Sin proyecto',
+];
 
-$urlForPage = static function (int $i) use ($search, $returnRoute): string {
-    return app_navigation_url('adminUsuarios/crudUsuarios', $returnRoute) . '&search=' . urlencode($search) . '&page=' . $i;
+$urlForPage = static function (int $i) use ($search, $pendiente, $returnRoute): string {
+    $url = app_navigation_url('adminUsuarios/crudUsuarios', $returnRoute)
+        . '&search=' . urlencode($search)
+        . '&page=' . $i;
+    return $pendiente !== '' ? $url . '&pendiente=' . urlencode($pendiente) : $url;
 };
 
 $iniciales = static function (string $nombres, string $apellidos): string {
@@ -127,29 +138,49 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                         </div>
                         <span class="stat-icon tone-green"><i class="bi bi-person-check-fill" aria-hidden="true"></i></span>
                     </article>
-                    <article class="stat-card">
+                    <a class="stat-card stat-card--link" href="<?= app_navigation_url('adminUsuarios/crudUsuarios', 'adminUsuarios/gestionUsuarios') ?>&amp;pendiente=cargo">
                         <div>
                             <p class="stat-label">Sin cargo</p>
                             <p class="stat-value"><?= number_format((int) $resumen['sin_cargo']) ?></p>
                             <p class="stat-hint">Requieren asignación</p>
                         </div>
                         <span class="stat-icon tone-orange"><i class="bi bi-briefcase" aria-hidden="true"></i></span>
-                    </article>
-                    <article class="stat-card">
+                    </a>
+                    <a class="stat-card stat-card--link" href="<?= app_navigation_url('adminUsuarios/crudUsuarios', 'adminUsuarios/gestionUsuarios') ?>&amp;pendiente=area">
                         <div>
                             <p class="stat-label">Sin área</p>
                             <p class="stat-value"><?= number_format((int) $resumen['sin_area']) ?></p>
                             <p class="stat-hint">Requieren asignación</p>
                         </div>
                         <span class="stat-icon tone-violet"><i class="bi bi-grid-1x2" aria-hidden="true"></i></span>
-                    </article>
+                    </a>
+                    <a class="stat-card stat-card--link" href="<?= app_navigation_url('adminUsuarios/crudUsuarios', 'adminUsuarios/gestionUsuarios') ?>&amp;pendiente=proyecto">
+                        <div>
+                            <p class="stat-label">Sin proyecto</p>
+                            <p class="stat-value"><?= number_format((int) $resumen['sin_proyecto']) ?></p>
+                            <p class="stat-hint">Requieren asignación</p>
+                        </div>
+                        <span class="stat-icon tone-green"><i class="bi bi-diagram-3" aria-hidden="true"></i></span>
+                    </a>
                 </section>
 
                 <section class="panel-card" aria-label="Listado de usuarios">
+                    <?php if ($pendiente !== ''): ?>
+                        <div class="panel-card__head">
+                            <div>
+                                <h2>Usuarios <?= htmlspecialchars(strtolower($etiquetasPendiente[$pendiente]), ENT_QUOTES, 'UTF-8') ?></h2>
+                                <p>Asigna este dato desde los botones de acción rápida en cada fila.</p>
+                            </div>
+                            <a class="panel-link" href="<?= app_navigation_url('adminUsuarios/crudUsuarios', $returnRoute) ?>">Ver todos</a>
+                        </div>
+                    <?php endif; ?>
                     <div class="panel-toolbar">
                         <form class="panel-search" method="GET" action="<?= BASE_PATH ?>index.php" role="search">
                             <input type="hidden" name="uri" value="adminUsuarios/crudUsuarios">
                             <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php if ($pendiente !== ''): ?>
+                                <input type="hidden" name="pendiente" value="<?= htmlspecialchars($pendiente, ENT_QUOTES, 'UTF-8') ?>">
+                            <?php endif; ?>
                             <i class="bi bi-search panel-muted" aria-hidden="true"></i>
                             <input class="panel-input" type="search" name="search"
                                 placeholder="Buscar por DNI, nombre o apellido…"
@@ -157,7 +188,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                             <button class="panel-btn panel-btn--primary" type="submit">Buscar</button>
                             <?php if ($search !== ''): ?>
                                 <a class="panel-btn panel-btn--ghost"
-                                    href="<?= app_navigation_url('adminUsuarios/crudUsuarios', $returnRoute) ?>">Limpiar</a>
+                                    href="<?= app_navigation_url('adminUsuarios/crudUsuarios', $returnRoute) ?><?= $pendiente !== '' ? '&amp;pendiente=' . urlencode($pendiente) : '' ?>">Limpiar</a>
                             <?php endif; ?>
                         </form>
 
@@ -174,6 +205,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                                     <th>Rol</th>
                                     <th>Cargo</th>
                                     <th>Área</th>
+                                    <th>Proyecto</th>
                                     <th>Estado</th>
                                     <th style="text-align:right;">Acciones</th>
                                 </tr>
@@ -181,7 +213,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                             <tbody>
                                 <?php if (empty($usuarios)): ?>
                                     <tr>
-                                        <td colspan="6">
+                                        <td colspan="7">
                                             <div class="panel-empty">
                                                 <i class="bi bi-people" aria-hidden="true"></i>
                                                 <strong>Sin resultados</strong>
@@ -230,6 +262,13 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                                                     <span class="is-nowrap"><?= htmlspecialchars((string) $u['area_actual'], ENT_QUOTES, 'UTF-8') ?></span>
                                                 <?php else: ?>
                                                     <span class="chip chip--amber">Sin área</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td>
+                                                <?php if (!empty($u['proyecto_actual'])): ?>
+                                                    <span class="is-nowrap"><?= htmlspecialchars((string) $u['proyecto_actual'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                <?php else: ?>
+                                                    <span class="chip chip--amber">Sin proyecto</span>
                                                 <?php endif; ?>
                                             </td>
                                             <td><span class="chip <?= $chipEstado ?> chip--dot"><?= htmlspecialchars($estado, ENT_QUOTES, 'UTF-8') ?></span></td>
@@ -296,6 +335,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                         <label for="assignArea">Área</label>
                         <select class="panel-select" name="id_area" id="assignArea">
                             <option value="">Selecciona un área…</option>
+                            <option value="__liberar__">Liberar asignación actual</option>
                             <?php foreach ($areas as $a): ?>
                                 <option value="<?= (int) $a['id_area'] ?>"><?= htmlspecialchars((string) $a['nombre_area'], ENT_QUOTES, 'UTF-8') ?></option>
                             <?php endforeach; ?>
@@ -310,6 +350,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                         <label for="assignCargo">Cargo</label>
                         <select class="panel-select" name="id_cargo" id="assignCargo">
                             <option value="">Selecciona un cargo…</option>
+                            <option value="__liberar__">Liberar asignación actual</option>
                             <?php foreach ($cargos as $c): ?>
                                 <option value="<?= (int) $c['id_cargo'] ?>"><?= htmlspecialchars((string) $c['nombre_cargo'], ENT_QUOTES, 'UTF-8') ?></option>
                             <?php endforeach; ?>
@@ -321,6 +362,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                         <label for="assignProyecto">Proyecto</label>
                         <select class="panel-select" name="id_proyecto" id="assignProyecto">
                             <option value="">Selecciona un proyecto…</option>
+                            <option value="__liberar__">Liberar asignación actual</option>
                             <?php foreach ($proyectosActivos as $p): ?>
                                 <option value="<?= (int) $p['id_proyecto'] ?>"><?= htmlspecialchars((string) $p['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></option>
                             <?php endforeach; ?>

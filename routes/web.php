@@ -224,6 +224,11 @@ if (strpos($uri, '/adminUsuarios') === 0) {
         exit();
     }
 
+    if ($admin_route === 'historialAsignaciones') {
+        (new \App\Controller\HistorialAsignacionController())->index();
+        exit();
+    }
+
     if (file_exists($viewsDir . "/adminUsuarios/{$admin_route}.php")) {
         require_once $viewsDir . "/adminUsuarios/{$admin_route}.php";
     } else {
@@ -242,9 +247,12 @@ if (strpos($uri, '/adminEmpresa') === 0) {
         $empresa_route = 'gestionEmpresa';
     }
 
-    // Toda la estructura empresarial, incluidos los roles, está reservada
-    // a la Gerencia General.
-    AuthMiddleware::checkRole(['Gerente_General']);
+    AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
+
+    if ($empresa_route === 'personalAsignado') {
+        (new \App\Controller\EmpresaController())->personalAsignado();
+        exit();
+    }
 
     // Interceptar peticiones AJAX de roles
     if ($empresa_route === 'roles/procesar') {
@@ -252,12 +260,26 @@ if (strpos($uri, '/adminEmpresa') === 0) {
         exit();
     }
 
-    // Rutas de proyectos (solo Gerente General por la verificación anterior)
-    $rutas_proyectos = ['crudProyectos', 'agregarProyecto', 'saveProyecto', 'deleteProyecto'];
+    $rutas_proyectos = [
+        'crudProyectos',
+        'proyectosFinalizados',
+        'detalleProyecto',
+        'agregarProyecto',
+        'saveProyecto',
+        'deleteProyecto',
+    ];
     if (in_array($empresa_route, $rutas_proyectos) || strpos($empresa_route, 'proyectos/') === 0) {
         $proyectoCtrl = new \App\Controller\ProyectoController();
         if ($empresa_route === 'crudProyectos') {
             $proyectoCtrl->index();
+            exit();
+        }
+        if ($empresa_route === 'proyectosFinalizados') {
+            $proyectoCtrl->finalizados();
+            exit();
+        }
+        if ($empresa_route === 'detalleProyecto') {
+            $proyectoCtrl->detalle((int) ($_GET['id'] ?? 0));
             exit();
         }
 
@@ -268,6 +290,14 @@ if (strpos($uri, '/adminEmpresa') === 0) {
             $id = $parts[1] ?? null;
             if ($action === 'save')
                 $proyectoCtrl->save();
+            elseif ($action === 'asignarJefe')
+                $proyectoCtrl->asignarJefe();
+            elseif ($action === 'asignarApoyo')
+                $proyectoCtrl->asignarApoyo();
+            elseif ($action === 'retirarUsuario')
+                $proyectoCtrl->retirarUsuario();
+            elseif ($action === 'cerrar')
+                $proyectoCtrl->cerrar();
             elseif ($action === 'get' && $id)
                 $proyectoCtrl->get($id);
             elseif ($action === 'delete' && $id)

@@ -33,12 +33,11 @@ $alcanceGlobal = in_array($rolActual, ['admin', 'gerente_general'], true);
 $proyectoSolicitado = max(0, (int) ($_GET['proyecto'] ?? 0));
 $usuarioSolicitado = max(0, (int) ($_GET['usuario'] ?? 0));
 $proyectosFiltro = $alcanceGlobal
-    ? (new \App\Models\ProyectoModel())->getAll()
+    ? (new \App\Models\ProyectoModel())->getActivos()
     : (new \App\Models\ProyectoModel())->getByUsuario($idUsuarioActual);
 $idsProyectosFiltro = array_map('intval', array_column($proyectosFiltro, 'id_proyecto'));
 $proyectoSeleccionado = $proyectoSolicitado;
-$proyectoNoPermitido = !$alcanceGlobal
-    && $proyectoSeleccionado > 0
+$proyectoNoPermitido = $proyectoSeleccionado > 0
     && !in_array($proyectoSeleccionado, $idsProyectosFiltro, true);
 $sinProyectosAsignados = !$alcanceGlobal && empty($idsProyectosFiltro);
 $usuariosFiltro = $proyectoSeleccionado > 0 && !$proyectoNoPermitido
@@ -61,8 +60,10 @@ if ($id_viendo > 0) {
     $stmt->execute([$id_viendo]);
     $informe = $stmt->fetch(\PDO::FETCH_ASSOC);
 
-    if ($informe && !$alcanceGlobal && !in_array((int) $informe['id_proyecto'], $idsProyectosFiltro, true)) {
-        $errorPermiso = 'Solo puede revisar informes de proyectos que tiene asignados.';
+    if ($informe && !in_array((int) $informe['id_proyecto'], $idsProyectosFiltro, true)) {
+        $errorPermiso = $alcanceGlobal
+            ? 'Solo puede revisar informes de proyectos activos.'
+            : 'Solo puede revisar informes de proyectos que tiene asignados.';
         $informe = null;
     }
 

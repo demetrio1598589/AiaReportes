@@ -10,8 +10,8 @@ use App\Models\EmpresaModel;
 use App\Models\ProyectoModel;
 use App\Models\RolModel;
 
-// Verificar sesión y rol: la estructura empresarial la administra el gerente.
-AuthMiddleware::checkRole(['Gerente_General']);
+// La estructura empresarial está disponible para Administración y Gerencia General.
+AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
 
 $usuario = $_SESSION['user'] ?? null;
 if (!$usuario) {
@@ -81,7 +81,7 @@ foreach ($proyectos as $p) {
                         <p class="panel-eyebrow">Estructura de la organización</p>
                         <h1 class="panel-title">Empresa</h1>
                         <p class="panel-subtitle">
-                            Define las áreas, cargos y proyectos que sostienen la operación. Esta sección está reservada a la Gerencia General.
+                            Define las áreas, cargos y proyectos que sostienen la operación.
                         </p>
                     </div>
                     <div class="panel-actions">

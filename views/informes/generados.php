@@ -26,7 +26,9 @@ if ($esResidenteObra) {
 }
 $proyectosFiltro = $esJefeProyectos
     ? (new \App\Models\ProyectoModel())->getByUsuario($idRevisor)
-    : (new \App\Models\ProyectoModel())->getAll();
+    : ($esResidenteObra
+        ? (new \App\Models\ProyectoModel())->getAll()
+        : (new \App\Models\ProyectoModel())->getActivos());
 if ($esResidenteObra) {
     $proyectosFiltro = array_values(array_filter(
         $proyectosFiltro,
@@ -84,10 +86,8 @@ if ($sinProyecto || $proyectoNoPermitido || $usuarioNoPermitido) {
 
     if ($esResidenteObra) {
         $proyectoFiltro = $proyectoRevisor;
-    } elseif ($esJefeProyectos) {
-        $proyectoFiltro = $proyectoSolicitado > 0 ? $proyectoSolicitado : $idsProyectosFiltro;
     } else {
-        $proyectoFiltro = $proyectoSolicitado > 0 ? $proyectoSolicitado : null;
+        $proyectoFiltro = $proyectoSolicitado > 0 ? $proyectoSolicitado : $idsProyectosFiltro;
     }
     $totalGenerados = $informeModel->contarInformesGenerados($proyectoFiltro, $filtros);
     $totalPaginas = max(1, (int) ceil($totalGenerados / $limit));

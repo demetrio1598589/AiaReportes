@@ -2,6 +2,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+require_once __DIR__ . '/../../app/helpers/notificaciones.php';
 ?>
 
 <header class="app-header">
@@ -171,16 +172,19 @@ if (session_status() === PHP_SESSION_NONE) {
                                     $notifFecha = (string) ($notif['fecha_creacion'] ?? '');
                                     $notifMarca = $notifFecha !== '' ? strtotime($notifFecha) : false;
                                     $notifNueva = (int) ($notif['abrir_nueva_pestana'] ?? 0) === 1;
+                                    $notifMensaje = (string) ($notif['mensaje'] ?? '');
+                                    $notifResumen = \App\Helpers\app_notificacion_resumen_mensaje($notifMensaje);
                                     ?>
-                                    <a class="notif-item<?= (int) ($notif['leida'] ?? 0) === 1 ? '' : ' unread' ?>"
+                                    <a class="notif-item<?= (int) ($notif['leida'] ?? 0) === 1 ? '' : ' unread' ?><?= $notifResumen['truncado'] ? ' notif-preview-trigger' : '' ?>"
                                         href="<?= $notifAbrirBase . (int) $notif['id_notificacion'] ?>"
+                                        <?= $notifResumen['truncado'] ? 'data-notif-preview="' . htmlspecialchars($notifMensaje, ENT_QUOTES, 'UTF-8') . '" data-notif-title="' . htmlspecialchars((string) ($notif['asunto'] ?? '') ?: \App\Controller\NotificacionController::etiquetaTipo($notifTipo), ENT_QUOTES, 'UTF-8') . '"' : '' ?>
                                         <?= $notifNueva ? 'target="_blank" rel="noopener noreferrer"' : '' ?>>
                                         <span class="notif-item-icon" aria-hidden="true"><?= \App\Controller\NotificacionController::iconoTipo($notifTipo) ?></span>
                                         <span class="notif-item-body">
                                             <span class="notif-item-title">
                                                 <?= htmlspecialchars($notifOrigen !== '' ? $notifOrigen : 'Sistema', ENT_QUOTES, 'UTF-8') ?>
                                             </span>
-                                            <span class="notif-item-text"><?= htmlspecialchars((string) ($notif['mensaje'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                            <span class="notif-item-text"><?= htmlspecialchars($notifResumen['texto'], ENT_QUOTES, 'UTF-8') ?></span>
                                             <span class="notif-item-meta">
                                                 <?= htmlspecialchars(\App\Controller\NotificacionController::etiquetaTipo($notifTipo), ENT_QUOTES, 'UTF-8') ?>
                                                 <?= $notifMarca ? ' · ' . date('d/m/Y H:i', $notifMarca) : '' ?>
@@ -243,4 +247,4 @@ if (session_status() === PHP_SESSION_NONE) {
         </div>
     </div>
 </header>
-<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/notificaciones.js?v=20261117"></script>
+<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/notificaciones.js?v=20261201"></script>

@@ -2,6 +2,20 @@
 
 use App\Models\ProyectoModel;
 
+function app_puede_redactar_informe_en_proyecto(int $idProyecto, string $rol): bool
+{
+    if ($idProyecto <= 0) {
+        return false;
+    }
+
+    $rol = strtolower(trim($rol));
+    if (in_array($rol, ['admin', 'gerente_general'], true)) {
+        return $idProyecto === ProyectoModel::CENTRAL_OFFICE_PROJECT_ID;
+    }
+
+    return true;
+}
+
 /**
  * Resolves the selected project for an employee report flow.
  *

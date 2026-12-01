@@ -22,7 +22,7 @@ if ($modoProyecto && !in_array($rolActual, ['admin', 'gerente_general', 'jefe_pr
 
 $alcanceGlobal = in_array($rolActual, ['admin', 'gerente_general'], true);
 $proyectosFiltro = $alcanceGlobal
-    ? (new \App\Models\ProyectoModel())->getAll()
+    ? (new \App\Models\ProyectoModel())->getActivos()
     : (new \App\Models\ProyectoModel())->getByUsuario((int) ($_SESSION['user']['id_usuario'] ?? 0));
 $idsProyectosPermitidos = array_values(array_unique(array_map(
     static function (array $proyecto): int {
@@ -379,7 +379,6 @@ $rutaHistorial = BASE_PATH . 'index.php?uri=' . $uriHistorial;
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <small>Los usuarios disponibles pertenecen al proyecto seleccionado.</small>
                     </div>
 
                     <div class="filter-group">

@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Models\ProyectoModel;
+use App\Models\EmpresaModel;
 
 class ProyectoController {
     private $proyectoModel;
@@ -29,9 +30,124 @@ class ProyectoController {
             'total' => $total,
             'data' => $data,
             'page' => $page,
+            'finalizados' => $this->proyectoModel->contarProyectosFinalizados(),
         ];
         
         require_once __DIR__ . '/../../views/adminEmpresa/crudProyectos.php';
+    }
+
+    public function finalizados(): void
+    {
+        $search = trim((string) ($_GET['search'] ?? ''));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $limit = 20;
+        $total = $this->proyectoModel->contarProyectosFinalizados($search);
+        $totalPages = (int) ceil($total / $limit);
+        if ($totalPages > 0 && $page > $totalPages) {
+            $page = $totalPages;
+        }
+        $data = $this->proyectoModel->getFinalizadosPaginado($search, $limit, ($page - 1) * $limit);
+        require __DIR__ . '/../../views/adminEmpresa/proyectosFinalizados.php';
+    }
+
+    public function detalle(int $idProyecto): void
+    {
+        $proyecto = $this->proyectoModel->getDetalleAdministracion($idProyecto);
+        if (!$proyecto) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
+
+        $equipo = (new EmpresaModel())->usuariosPorAsignacion('proyecto', $idProyecto);
+        $supervisionGlobal = $this->proyectoModel->getResponsablesGlobales();
+        $esEditable = $proyecto['estado_proyecto'] !== 'Finalizado';
+        $cierre = $this->proyectoModel->validarCierre($idProyecto);
+        $jefesDisponibles = $esEditable ? $this->proyectoModel->getJefesDisponibles($idProyecto) : [];
+        $apoyosDisponibles = $esEditable && !empty($proyecto['jefe_proyecto'])
+            ? $this->proyectoModel->getApoyosDisponibles($idProyecto)
+            : [];
+        $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
+        $message = $_SESSION['message'] ?? null;
+        $messageType = $_SESSION['message_type'] ?? null;
+        unset($_SESSION['message'], $_SESSION['message_type']);
+
+        require __DIR__ . '/../../views/adminEmpresa/detalleProyecto.php';
+    }
+
+    public function asignarJefe(): void
+    {
+        $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
+        $idUsuario = (int) ($_POST['id_usuario'] ?? 0);
+        try {
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || $idProyecto <= 0 || $idUsuario <= 0) {
+                throw new \RuntimeException('Seleccione un Jefe de Proyecto válido.');
+            }
+            $this->proyectoModel->asignarJefeProyecto($idUsuario, $idProyecto);
+            $_SESSION['message'] = 'Jefe de Proyecto asignado correctamente.';
+            $_SESSION['message_type'] = 'success';
+        } catch (\Throwable $e) {
+            $_SESSION['message'] = $e->getMessage();
+            $_SESSION['message_type'] = 'error';
+        }
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos') . '&id=' . $idProyecto);
+        exit;
+    }
+
+    public function asignarApoyo(): void
+    {
+        $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
+        $idUsuario = (int) ($_POST['id_usuario'] ?? 0);
+        try {
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || $idProyecto <= 0 || $idUsuario <= 0) {
+                throw new \RuntimeException('Seleccione un responsable de apoyo válido.');
+            }
+            $this->proyectoModel->asignarApoyoProyecto($idUsuario, $idProyecto);
+            $_SESSION['message'] = 'Responsable de apoyo asignado correctamente.';
+            $_SESSION['message_type'] = 'success';
+        } catch (\Throwable $e) {
+            $_SESSION['message'] = $e->getMessage();
+            $_SESSION['message_type'] = 'error';
+        }
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos') . '&id=' . $idProyecto);
+        exit;
+    }
+
+    public function retirarUsuario(): void
+    {
+        $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
+        $idUsuario = (int) ($_POST['id_usuario'] ?? 0);
+        try {
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || $idProyecto <= 0 || $idUsuario <= 0) {
+                throw new \RuntimeException('Seleccione un empleado válido para liberar.');
+            }
+            $this->proyectoModel->retirarUsuarioProyecto($idUsuario, $idProyecto);
+            $_SESSION['message'] = 'Empleado liberado del proyecto correctamente.';
+            $_SESSION['message_type'] = 'success';
+        } catch (\Throwable $e) {
+            $_SESSION['message'] = $e->getMessage();
+            $_SESSION['message_type'] = 'error';
+        }
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos') . '&id=' . $idProyecto);
+        exit;
+    }
+
+    public function cerrar(): void
+    {
+        $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
+        try {
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || $idProyecto <= 0) {
+                throw new \RuntimeException('Solicitud de cierre no válida.');
+            }
+            $this->proyectoModel->cerrarProyecto($idProyecto);
+            $_SESSION['message'] = 'Proyecto cerrado correctamente.';
+            $_SESSION['message_type'] = 'success';
+        } catch (\Throwable $e) {
+            $_SESSION['message'] = $e->getMessage();
+            $_SESSION['message_type'] = 'error';
+        }
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos') . '&id=' . $idProyecto);
+        exit;
     }
 
     // Guardar proyecto (crear o actualizar)
@@ -39,19 +155,17 @@ class ProyectoController {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Valores permitidos por los ENUM de la tabla `proyectos`.
             $tiposLugar = ['Obra', 'Oficina', 'Remoto'];
-            $estadosProyecto = ['Activo', 'Finalizado', 'Pausado'];
+            $estadosProyecto = ['Activo', 'Pausado'];
 
             $tipoLugar = $_POST['tipo_lugar'] ?? '';
-            if (!in_array($tipoLugar, $tiposLugar, true)) {
+            if (!\in_array($tipoLugar, $tiposLugar, true)) {
                 $tipoLugar = 'Obra';
             }
 
             $estadoProyecto = $_POST['estado_proyecto'] ?? '';
-            if (!in_array($estadoProyecto, $estadosProyecto, true)) {
-                $estadoProyecto = 'Activo';
-            }
 
             $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
+            $idJefe = (int) ($_POST['id_jefe_proyecto'] ?? 0);
             $fechaInicio = trim((string) ($_POST['fecha_inicio'] ?? ''));
             $fechaFin = trim((string) ($_POST['fecha_fin_estimada'] ?? ''));
             $fechaFinIndeterminada = !empty($_POST['fecha_fin_indeterminada']);
@@ -59,12 +173,14 @@ class ProyectoController {
             $fechaInicioValida = \DateTime::createFromFormat('Y-m-d', $fechaInicio);
 
             $error = '';
-            if (!$fechaInicioValida || $fechaInicioValida->format('Y-m-d') !== $fechaInicio) {
+            if ($estadoProyecto === 'Finalizado') {
+                $error = 'Use la opción de cierre del proyecto para finalizarlo.';
+            } elseif (!\in_array($estadoProyecto, $estadosProyecto, true)) {
+                $error = 'Seleccione un estado válido para el proyecto.';
+            } elseif (!$fechaInicioValida || $fechaInicioValida->format('Y-m-d') !== $fechaInicio) {
                 $error = 'Indique una fecha de inicio válida.';
             } elseif ($idProyecto <= 0 && $fechaInicio < date('Y-m-d') && !$fechaAnteriorAutorizada) {
                 $error = 'La fecha de inicio no puede ser anterior a hoy sin habilitar la creación retroactiva.';
-            } elseif ($fechaFinIndeterminada && $estadoProyecto === 'Finalizado') {
-                $error = 'Un proyecto finalizado debe tener una fecha de fin definida.';
             } elseif (!$fechaFinIndeterminada) {
                 $fechaFinValida = \DateTime::createFromFormat('Y-m-d', $fechaFin);
                 if (!$fechaFinValida || $fechaFinValida->format('Y-m-d') !== $fechaFin) {
@@ -72,6 +188,18 @@ class ProyectoController {
                 } elseif ($fechaFin < $fechaInicio) {
                     $error = 'La fecha de fin no puede ser anterior a la fecha de inicio.';
                 }
+            }
+
+            if ($error === '' && $idProyecto <= 0) {
+                if ($idJefe <= 0) {
+                    $error = 'Asigne un Jefe de Proyecto al crear el proyecto.';
+                }
+            } elseif (
+                $error === ''
+                && $idProyecto !== ProyectoModel::CENTRAL_OFFICE_PROJECT_ID
+                && !$this->proyectoModel->tieneJefeActivo($idProyecto)
+            ) {
+                $error = 'Asigne primero un Jefe de Proyecto antes de activar o pausar el proyecto.';
             }
 
             if ($error !== '') {
@@ -96,13 +224,22 @@ class ProyectoController {
             ];
             
             if ($idProyecto <= 0) {
-                // Crear nuevo
-                $result = $this->proyectoModel->create($data);
-                $message = $result ? "Proyecto creado exitosamente" : "Error al crear el proyecto";
+                try {
+                    $this->proyectoModel->crearConJefe($data, $idJefe);
+                    $result = true;
+                    $message = 'Proyecto creado y Jefe de Proyecto asignado exitosamente.';
+                } catch (\Throwable $e) {
+                    $result = false;
+                    $message = $e->getMessage();
+                }
             } else {
-                // Actualizar existente
-                $result = $this->proyectoModel->update($idProyecto, $data);
-                $message = $result ? "Proyecto actualizado exitosamente" : "Error al actualizar el proyecto";
+                try {
+                    $result = $this->proyectoModel->update($idProyecto, $data);
+                    $message = $result ? 'Proyecto actualizado exitosamente' : 'Error al actualizar el proyecto';
+                } catch (\Throwable $e) {
+                    $result = false;
+                    $message = $e->getMessage();
+                }
             }
             
             $_SESSION['message'] = $message;
