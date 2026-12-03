@@ -33,6 +33,7 @@ $puedeAdministrarEmpresa = in_array($currentRole, ['admin', 'gerente_general'], 
 $esJefeProyecto = $currentRole === 'jefe_proyectos';
 $rutasModuloProyectos = [
     'adminEmpresa/crudProyectos',
+    'adminEmpresa/sedeCentral',
     'adminEmpresa/detalleProyecto',
     'adminEmpresa/trazabilidadProyecto',
     'adminEmpresa/proyectosFinalizados',
@@ -110,6 +111,7 @@ $rutasBreadcrumb = [
     'adminEmpresa/editarCargo' => 'Editar cargo',
     'adminEmpresa/crudHorarios' => 'Horarios',
     'adminEmpresa/crudProyectos' => 'Proyectos',
+    'adminEmpresa/sedeCentral' => 'Sede Central',
     'adminEmpresa/agregarProyecto' => 'Crear proyecto',
     'adminEmpresa/detalleProyecto' => 'Detalle del proyecto',
     'adminEmpresa/trazabilidadProyecto' => 'Trazabilidad del personal',
@@ -206,6 +208,7 @@ if ($esVistaProyectos && $esJefeProyecto) {
 }
 $rutasActivasProyecto = [
     '/adminEmpresa/crudProyectos',
+    '/adminEmpresa/sedeCentral',
     '/adminEmpresa/proyectosFinalizados',
     '/adminEmpresa/detalleProyecto',
     '/adminEmpresa/trazabilidadProyecto',
@@ -267,6 +270,7 @@ $proyectosMenuActivo = $esJefeProyecto
                         class="menu-text">Empresa</span></a></li>
             <li><a href="<?= $baseUrl ?>adminEmpresa/crudProyectos" <?= $linkState([
                 '/adminEmpresa/crudProyectos',
+                '/adminEmpresa/sedeCentral',
                 '/adminEmpresa/proyectosFinalizados',
                 '/adminEmpresa/detalleProyecto',
                 '/adminEmpresa/trazabilidadProyecto',

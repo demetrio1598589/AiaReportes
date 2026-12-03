@@ -81,8 +81,8 @@ $hasta = min($offset + $limit, $total);
                                 </p>
                                 <div class="project-admin-card__metrics">
                                     <span><strong><?= (int) ($proyecto['personas_asignadas'] ?? 0) ?></strong> equipo</span>
-                                    <span><strong><?= (int) ($proyecto['informes_total'] ?? 0) ?></strong> informes</span>
-                                    <span><strong><?= (int) ($proyecto['informes_pendientes'] ?? 0) ?></strong> pendientes</span>
+                                    <span><strong><?= (int) ($proyecto['informes_total'] ?? 0) ?></strong> informes semanales</span>
+                                    <span><strong><?= (int) ($proyecto['informes_pendientes'] ?? 0) ?></strong> pendientes semanales</span>
                                 </div>
                                 <span class="project-admin-card__dates">
                                     Fin: <?= htmlspecialchars($proyecto['fecha_fin_estimada'] ?? '-') ?>

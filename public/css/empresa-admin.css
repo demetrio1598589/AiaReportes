@@ -284,6 +284,86 @@ a.company-project-metric:focus-visible strong {
     white-space: nowrap;
 }
 
+.project-admin-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.project-central-member-projects {
+    display: grid;
+    min-width: min(100%, 280px);
+    gap: 7px;
+}
+
+.project-central-member-projects > strong {
+    color: #64748b;
+    font-size: 0.76rem;
+}
+
+.project-central-member-projects__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.project-central-member-projects__item a {
+    color: #3730a3;
+    font-size: 0.82rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+}
+
+.project-central-member-projects__item a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.project-central-member-projects__item .project-admin-status {
+    display: inline-flex;
+    flex: 0 0 auto;
+}
+
+.project-detail-member-list li.project-central-role-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 8px 0 0;
+    padding: 8px 0 4px;
+    border-bottom: 1px solid #dbe3ef;
+    color: #475569;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.project-central-role-heading__primary {
+    color: #3730a3;
+    font-size: 0.7rem;
+}
+
+.project-trace-role-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 10px 0 -8px;
+    color: #475569;
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.project-trace-person--primary {
+    border-color: #c7d2fe;
+    background: #f8faff;
+}
+
 .project-admin-clear,
 .project-admin-back {
     color: #3730a3;
@@ -1219,6 +1299,17 @@ a.company-project-metric:focus-visible strong {
 
     .company-assignment-edit {
         justify-self: start;
+    }
+
+    .project-admin-actions {
+        flex: 1 1 100%;
+        justify-content: flex-end;
+    }
+
+    .project-admin-actions .project-admin-create {
+        flex: 1 1 145px;
+        width: auto;
+        margin: 0;
     }
 
     .project-detail-header,

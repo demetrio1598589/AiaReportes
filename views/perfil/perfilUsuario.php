@@ -93,7 +93,7 @@ $mostrar = static function ($valor): string {
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css?v=20261203-profile-grid">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/footer.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/menu.js"></script>

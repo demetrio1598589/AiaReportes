@@ -36,6 +36,101 @@ class ProyectoController {
         require_once __DIR__ . '/../../views/adminEmpresa/crudProyectos.php';
     }
 
+    public function sedeCentral(): void
+    {
+        $sedeCentral = $this->proyectoModel->getSedeCentralResumen();
+        if ($sedeCentral === null) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
+
+        $idSedeCentral = (int) $sedeCentral['id_proyecto'];
+        $asistenciasHoy = $this->proyectoModel->getSedeCentralAsistenciasHoy();
+        $personalPorId = [];
+        $asignaciones = (new EmpresaModel())->usuariosPorAsignacion('proyecto', $idSedeCentral);
+        foreach ($asignaciones as $asignacion) {
+            $nombreRol = (string) ($asignacion['nombre_rol'] ?? '');
+            if (strcasecmp($nombreRol, 'Admin') === 0) {
+                continue;
+            }
+
+            $idUsuario = (int) $asignacion['id_usuario'];
+            if (!isset($personalPorId[$idUsuario])) {
+                $personalPorId[$idUsuario] = [
+                    'id_usuario' => $idUsuario,
+                    'nombres' => (string) $asignacion['nombres'],
+                    'apellidos' => (string) $asignacion['apellidos'],
+                    'estado' => (string) $asignacion['estado'],
+                    'nombre_rol' => $nombreRol,
+                    'cargos_asignados' => (string) ($asignacion['cargos_asignados'] ?? ''),
+                    'areas_asignadas' => (string) ($asignacion['areas_asignadas'] ?? ''),
+                    'asistencia_hoy' => $asistenciasHoy[$idUsuario] ?? null,
+                    'otros_proyectos' => [],
+                ];
+            }
+
+            $idProyecto = (int) ($asignacion['id_proyecto'] ?? 0);
+            if ($idProyecto > 0 && $idProyecto !== $idSedeCentral) {
+                $personalPorId[$idUsuario]['otros_proyectos'][$idProyecto] = [
+                    'id_proyecto' => $idProyecto,
+                    'nombre_proyecto' => (string) ($asignacion['nombre_proyecto'] ?? ''),
+                    'estado_proyecto' => (string) ($asignacion['estado_proyecto'] ?? ''),
+                ];
+            }
+        }
+
+        $personal = array_values($personalPorId);
+        $prioridadRoles = [
+            'Gerente_General' => 0,
+            'Administrador_Oficina' => 1,
+            'Jefe_Proyectos' => 2,
+            'Residente_Obra' => 3,
+            'Supervisor_Campo' => 4,
+            'Empleado' => 5,
+            'Practicante' => 6,
+        ];
+        \usort($personal, static function (array $a, array $b) use ($prioridadRoles): int {
+            $prioridadA = $prioridadRoles[$a['nombre_rol']] ?? PHP_INT_MAX;
+            $prioridadB = $prioridadRoles[$b['nombre_rol']] ?? PHP_INT_MAX;
+
+            return ($prioridadA <=> $prioridadB)
+                ?: strcasecmp($a['apellidos'] . ' ' . $a['nombres'], $b['apellidos'] . ' ' . $b['nombres']);
+        });
+
+        $personalActivo = 0;
+        $personalCompartido = 0;
+        foreach ($personal as &$persona) {
+            $persona['otros_proyectos'] = array_values($persona['otros_proyectos']);
+            if ($persona['estado'] !== 'Activo') {
+                continue;
+            }
+
+            $personalActivo++;
+            foreach ($persona['otros_proyectos'] as $otroProyecto) {
+                if (\in_array($otroProyecto['estado_proyecto'], ['Activo', 'Pausado'], true)) {
+                    $personalCompartido++;
+                    break;
+                }
+            }
+        }
+        unset($persona);
+
+        $totalPersonal = \count($personal);
+        $limitePersonal = 20;
+        $totalPaginasPersonal = (int) ceil($totalPersonal / $limitePersonal);
+        $paginaPersonal = max(1, (int) ($_GET['page'] ?? 1));
+        if ($totalPaginasPersonal > 0 && $paginaPersonal > $totalPaginasPersonal) {
+            $paginaPersonal = $totalPaginasPersonal;
+        }
+        $desdePersonal = $totalPersonal > 0 ? (($paginaPersonal - 1) * $limitePersonal) + 1 : 0;
+        $hastaPersonal = min($paginaPersonal * $limitePersonal, $totalPersonal);
+        $personalPagina = \array_slice($personal, ($paginaPersonal - 1) * $limitePersonal, $limitePersonal);
+
+        $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
+        require __DIR__ . '/../../views/adminEmpresa/sedeCentral.php';
+    }
+
     public function finalizados(): void
     {
         $search = trim((string) ($_GET['search'] ?? ''));
@@ -54,6 +149,12 @@ class ProyectoController {
     {
         $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
         $puedeAdministrar = \in_array($rolActual, ['admin', 'gerente_general'], true);
+        if ($idProyecto === ProyectoModel::CENTRAL_OFFICE_PROJECT_ID && !$puedeAdministrar) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
+
         if (!$puedeAdministrar
             && !$this->proyectoModel->jefeAsignadoAProyecto(
                 (int) ($_SESSION['id_usuario'] ?? 0),
@@ -72,7 +173,19 @@ class ProyectoController {
         }
 
         $equipo = (new EmpresaModel())->usuariosPorAsignacion('proyecto', $idProyecto);
+        if ($idProyecto === ProyectoModel::CENTRAL_OFFICE_PROJECT_ID) {
+            $equipo = \array_values(\array_filter(
+                $equipo,
+                static fn(array $persona): bool => strcasecmp((string) ($persona['nombre_rol'] ?? ''), 'Admin') !== 0
+            ));
+        }
         $supervisionGlobal = $puedeAdministrar ? $this->proyectoModel->getResponsablesGlobales() : [];
+        if ($idProyecto === ProyectoModel::CENTRAL_OFFICE_PROJECT_ID) {
+            $supervisionGlobal = \array_values(\array_filter(
+                $supervisionGlobal,
+                static fn(array $persona): bool => strcasecmp((string) ($persona['nombre_rol'] ?? ''), 'Admin') !== 0
+            ));
+        }
         $esEditable = $puedeAdministrar && $proyecto['estado_proyecto'] !== 'Finalizado';
         $cierre = $puedeAdministrar ? $this->proyectoModel->validarCierre($idProyecto) : [];
         $jefesDisponibles = $esEditable ? $this->proyectoModel->getJefesDisponibles($idProyecto) : [];

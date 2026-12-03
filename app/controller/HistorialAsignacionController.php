@@ -70,6 +70,13 @@ class HistorialAsignacionController
         AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos']);
 
         $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
+        $esSedeCentral = $idProyecto === ProyectoModel::CENTRAL_OFFICE_PROJECT_ID;
+        if ($esSedeCentral && !\in_array($rolActual, ['admin', 'gerente_general'], true)) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
+
         if (!\in_array($rolActual, ['admin', 'gerente_general'], true)
             && !(new ProyectoModel())->jefeAsignadoAProyecto(
                 (int) ($_SESSION['id_usuario'] ?? 0),
@@ -90,6 +97,30 @@ class HistorialAsignacionController
 
         $proyecto = $trazabilidad['proyecto'];
         $personas = $trazabilidad['personas'];
+        if ($esSedeCentral) {
+            $personas = \array_values(\array_filter(
+                $personas,
+                static fn(array $persona): bool => strcasecmp((string) ($persona['nombre_rol'] ?? ''), 'Admin') !== 0
+            ));
+
+            $prioridadRoles = [
+                'Gerente_General' => 0,
+                'Administrador_Oficina' => 1,
+                'Jefe_Proyectos' => 2,
+                'Residente_Obra' => 3,
+                'Supervisor_Campo' => 4,
+                'Empleado' => 5,
+                'Practicante' => 6,
+            ];
+            \usort($personas, static function (array $a, array $b) use ($prioridadRoles): int {
+                $prioridadA = $prioridadRoles[$a['nombre_rol'] ?? ''] ?? PHP_INT_MAX;
+                $prioridadB = $prioridadRoles[$b['nombre_rol'] ?? ''] ?? PHP_INT_MAX;
+
+                return ($prioridadA <=> $prioridadB)
+                    ?: strcasecmp((string) $a['usuario_nombre'], (string) $b['usuario_nombre']);
+            });
+        }
+
         require __DIR__ . '/../../views/adminEmpresa/trazabilidadProyecto.php';
     }
 

@@ -23,6 +23,51 @@ class ProyectoModel {
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
 
+    public function getSedeCentralResumen(): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT p.id_proyecto, p.ubicacion_nombre,
+                    (SELECT COUNT(*)
+                     FROM informes i
+                     WHERE i.id_proyecto = p.id_proyecto
+                       AND i.tipo_informe = 'Semanal') AS informes_semanales,
+                    (SELECT COUNT(DISTINCT a.id_usuario)
+                     FROM asistencias a
+                     WHERE a.id_proyecto = p.id_proyecto
+                       AND a.fecha = CURDATE()) AS asistencias_hoy
+             FROM proyectos p
+             WHERE p.id_proyecto = :id
+             LIMIT 1"
+        );
+        $stmt->execute([':id' => self::CENTRAL_OFFICE_PROJECT_ID]);
+        $sedeCentral = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $sedeCentral ?: null;
+    }
+
+    public function getSedeCentralAsistenciasHoy(): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT a.id_usuario, a.hora_entrada, a.hora_salida
+             FROM asistencias a
+             JOIN (
+                 SELECT id_usuario, MAX(id_asistencia) AS id_asistencia
+                 FROM asistencias
+                 WHERE id_proyecto = :id
+                   AND fecha = CURDATE()
+                 GROUP BY id_usuario
+             ) ultima ON ultima.id_asistencia = a.id_asistencia"
+        );
+        $stmt->execute([':id' => self::CENTRAL_OFFICE_PROJECT_ID]);
+
+        $asistencias = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $asistencia) {
+            $asistencias[(int) $asistencia['id_usuario']] = $asistencia;
+        }
+
+        return $asistencias;
+    }
+
     // Obtener proyectos con paginación y búsqueda
     public function getAllPaginado($search = '', $limit = 20, $offset = 0) {
         $sql = "SELECT p.*,
@@ -35,10 +80,12 @@ class ProyectoModel {
                         WHERE a.id_proyecto = p.id_proyecto AND a.fecha = CURDATE()) AS asistencias_hoy,
                        (SELECT COUNT(*)
                         FROM informes i
-                        WHERE i.id_proyecto = p.id_proyecto) AS informes_total,
+                        WHERE i.id_proyecto = p.id_proyecto
+                          AND i.tipo_informe = 'Semanal') AS informes_total,
                        (SELECT COUNT(*)
                         FROM informes i
                         WHERE i.id_proyecto = p.id_proyecto
+                          AND i.tipo_informe = 'Semanal'
                           AND i.estado_informe IN ('Enviado', 'En Revision', 'Observado', 'En Correccion')) AS informes_pendientes,
                        (SELECT CONCAT_WS(' ', u.nombres, u.apellidos)
                         FROM asignaciones_proyecto ap
@@ -110,10 +157,14 @@ class ProyectoModel {
                        (SELECT COUNT(DISTINCT a.id_usuario)
                         FROM asistencias a
                         WHERE a.id_proyecto = p.id_proyecto AND a.fecha = CURDATE()) AS asistencias_hoy,
-                       (SELECT COUNT(*) FROM informes i WHERE i.id_proyecto = p.id_proyecto) AS informes_total,
                        (SELECT COUNT(*)
                         FROM informes i
                         WHERE i.id_proyecto = p.id_proyecto
+                          AND i.tipo_informe = 'Semanal') AS informes_total,
+                       (SELECT COUNT(*)
+                        FROM informes i
+                        WHERE i.id_proyecto = p.id_proyecto
+                          AND i.tipo_informe = 'Semanal'
                           AND i.estado_informe IN ('Enviado', 'En Revision', 'Observado', 'En Correccion')) AS informes_pendientes,
                        (SELECT CONCAT_WS(' ', u.nombres, u.apellidos)
                         FROM asignaciones_proyecto ap
@@ -168,14 +219,20 @@ class ProyectoModel {
                     (SELECT COUNT(DISTINCT ap.id_usuario)
                      FROM asignaciones_proyecto ap
                      JOIN usuarios u ON u.id_usuario = ap.id_usuario AND u.estado = 'Activo'
-                     WHERE ap.id_proyecto = p.id_proyecto) AS personas_asignadas,
+                     JOIN roles r ON r.id_rol = u.id_rol
+                     WHERE ap.id_proyecto = p.id_proyecto
+                       AND (ap.id_proyecto <> :sede_central OR r.nombre_rol <> 'Admin')) AS personas_asignadas,
                     (SELECT COUNT(DISTINCT a.id_usuario)
                      FROM asistencias a
                      WHERE a.id_proyecto = p.id_proyecto AND a.fecha = CURDATE()) AS asistencias_hoy,
-                    (SELECT COUNT(*) FROM informes i WHERE i.id_proyecto = p.id_proyecto) AS informes_total,
                     (SELECT COUNT(*)
                      FROM informes i
                      WHERE i.id_proyecto = p.id_proyecto
+                       AND i.tipo_informe = 'Semanal') AS informes_total,
+                    (SELECT COUNT(*)
+                     FROM informes i
+                     WHERE i.id_proyecto = p.id_proyecto
+                       AND i.tipo_informe = 'Semanal'
                        AND i.estado_informe IN ('Enviado', 'En Revision', 'Observado', 'En Correccion')) AS informes_pendientes,
                     (SELECT COUNT(DISTINCT ap.id_usuario)
                      FROM asignaciones_proyecto ap
@@ -200,7 +257,6 @@ class ProyectoModel {
                      LIMIT 1) AS id_jefe_proyecto
              FROM proyectos p
              WHERE p.id_proyecto = :id
-               AND p.id_proyecto <> :sede_central
              LIMIT 1"
         );
         $stmt->execute([

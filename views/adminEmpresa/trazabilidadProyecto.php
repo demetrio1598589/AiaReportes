@@ -9,6 +9,16 @@ $rutaAbuelo = trim((string) ($_GET['return_parent'] ?? 'adminEmpresa/crudProyect
 if (!in_array($rutaAbuelo, $rutasPermitidas, true)) {
     $rutaAbuelo = 'adminEmpresa/crudProyectos';
 }
+$esSedeCentral = (int) $proyecto['id_proyecto'] === \App\Models\ProyectoModel::CENTRAL_OFFICE_PROJECT_ID;
+$etiquetasRoles = [
+    'Gerente_General' => 'Gerencia General',
+    'Administrador_Oficina' => 'Administración de Oficina',
+    'Jefe_Proyectos' => 'Jefes de Proyecto',
+    'Residente_Obra' => 'Residentes de Obra',
+    'Supervisor_Campo' => 'Supervisores de Campo',
+    'Empleado' => 'Empleados',
+    'Practicante' => 'Practicantes',
+];
 $retornoProyecto = app_navigation_url('adminEmpresa/detalleProyecto', $rutaAbuelo)
     . '&id=' . (int) $proyecto['id_proyecto'];
 $etiquetasTipo = [
@@ -33,7 +43,7 @@ $etiquetasAccion = [
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/empresa-admin.css?v=20261202">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/empresa-admin.css?v=20261203">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/footer.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/menu.js"></script>
@@ -70,17 +80,36 @@ $etiquetasAccion = [
                 </section>
             <?php else: ?>
                 <div class="project-trace-people">
+                    <?php $rolAnterior = null; ?>
                     <?php foreach ($personas as $persona): ?>
-                        <section class="project-trace-person" aria-label="Historial de <?= htmlspecialchars($persona['usuario_nombre'], ENT_QUOTES, 'UTF-8') ?>">
+                        <?php
+                        $nombreRol = (string) ($persona['nombre_rol'] ?? '');
+                        $esGerente = $esSedeCentral && $nombreRol === 'Gerente_General';
+                        $etiquetaRol = $etiquetasRoles[$nombreRol] ?? str_replace('_', ' ', $nombreRol);
+                        if ($esSedeCentral && $nombreRol !== $rolAnterior):
+                            $rolAnterior = $nombreRol;
+                        ?>
+                            <h2 class="project-trace-role-heading">
+                                <?= htmlspecialchars($etiquetaRol, ENT_QUOTES, 'UTF-8') ?>
+                                <?php if ($esGerente): ?>
+                                    <span class="project-central-role-heading__primary">Principales</span>
+                                <?php endif; ?>
+                            </h2>
+                        <?php endif; ?>
+                        <section class="project-trace-person <?= $esGerente ? 'project-trace-person--primary' : '' ?>"
+                            aria-label="Historial de <?= htmlspecialchars($persona['usuario_nombre'], ENT_QUOTES, 'UTF-8') ?>">
                             <header class="project-trace-person__head">
                                 <div>
                                     <h2><?= htmlspecialchars($persona['usuario_nombre'], ENT_QUOTES, 'UTF-8') ?></h2>
                                     <p>
-                                        <?= !empty($persona['nombre_rol'])
-                                            ? htmlspecialchars(str_replace('_', ' ', $persona['nombre_rol']), ENT_QUOTES, 'UTF-8') . ' · '
+                                        <?= $nombreRol !== ''
+                                            ? htmlspecialchars(str_replace('_', ' ', $nombreRol), ENT_QUOTES, 'UTF-8') . ' · '
                                             : '' ?>
                                         <?= (int) $persona['cambios_internos'] ?> cambios internos registrados
                                     </p>
+                                    <?php if ($esGerente): ?>
+                                        <span class="project-role-badge project-role-badge--lead">Gerencia principal</span>
+                                    <?php endif; ?>
                                 </div>
                                 <span class="project-trace-status <?= $persona['vigente'] ? 'project-trace-status--current' : 'project-trace-status--past' ?>">
                                     <?= $persona['vigente'] ? 'Asignación vigente' : 'Asignación finalizada' ?>

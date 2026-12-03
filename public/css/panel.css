@@ -964,8 +964,9 @@
 .profile-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    grid-auto-rows: 1fr;
     gap: var(--aia-space-4);
-    align-items: start;
+    align-items: stretch;
 }
 
 .profile-card {
@@ -1799,6 +1800,10 @@ main.content > div[style*="background: white"] form > div[style*="display: flex"
 }
 
 @media (max-width: 760px) {
+    .profile-grid {
+        grid-auto-rows: auto;
+    }
+
     .content-white-card,
     .full-card,
     .form-container {

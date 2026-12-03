@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Models\EmpresaModel;
+use App\Models\ProyectoModel;
 
 class EmpresaController
 {
@@ -16,8 +17,15 @@ class EmpresaController
             $respuesta = ['error' => 'La consulta de asignación no es válida.'];
         } else {
             $empresaModel = new EmpresaModel();
+            $usuarios = $empresaModel->usuariosPorAsignacion($tipo, $id);
+            if ($tipo === 'proyecto' && $id === ProyectoModel::CENTRAL_OFFICE_PROJECT_ID) {
+                $usuarios = \array_values(\array_filter(
+                    $usuarios,
+                    static fn(array $usuario): bool => strcasecmp((string) ($usuario['nombre_rol'] ?? ''), 'Admin') !== 0
+                ));
+            }
             $respuesta = [
-                'usuarios' => $empresaModel->usuariosPorAsignacion($tipo, $id),
+                'usuarios' => $usuarios,
             ];
         }
 

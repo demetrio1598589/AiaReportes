@@ -47,7 +47,7 @@ $hasta = min($offset + $limit, $total_proyectos);
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/proyectos.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261202">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261203">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
@@ -230,11 +230,18 @@ $hasta = min($offset + $limit, $total_proyectos);
                         </a>
                     <?php endif; ?>
                 </form>
-                <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>"
-                    class="btn-primary project-admin-create">
-                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                    Nuevo proyecto
-                </a>
+                <div class="project-admin-actions">
+                    <a href="<?= app_navigation_url('adminEmpresa/sedeCentral', 'adminEmpresa/crudProyectos') ?>"
+                        class="btn-primary project-admin-create">
+                        <i class="bi bi-buildings" aria-hidden="true"></i>
+                        Abrir Sede Central
+                    </a>
+                    <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>"
+                        class="btn-primary project-admin-create">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                        Nuevo proyecto
+                    </a>
+                </div>
             </section>
 
             <div class="project-admin-grid">
@@ -268,7 +275,7 @@ $hasta = min($offset + $limit, $total_proyectos);
                                 <div class="project-admin-card__metrics">
                                     <span><strong><?= (int) ($proyecto['personas_asignadas'] ?? 0) ?></strong> equipo</span>
                                     <span><strong><?= (int) ($proyecto['asistencias_hoy'] ?? 0) ?></strong> asistencias hoy</span>
-                                    <span><strong><?= (int) ($proyecto['informes_total'] ?? 0) ?></strong> informes</span>
+                                    <span><strong><?= (int) ($proyecto['informes_total'] ?? 0) ?></strong> informes semanales</span>
                                 </div>
                                 <span class="project-admin-card__dates">
                                     <?= htmlspecialchars($proyecto['fecha_inicio'] ?? '-') ?>

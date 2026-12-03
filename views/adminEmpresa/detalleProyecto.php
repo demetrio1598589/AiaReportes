@@ -109,7 +109,7 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                 </a>
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/informesPorProyecto&amp;proyecto=<?= (int) $proyecto['id_proyecto'] ?>">
                     <strong><?= (int) ($proyecto['informes_total'] ?? 0) ?></strong>
-                    <span>informes · <?= (int) ($proyecto['informes_pendientes'] ?? 0) ?> pendientes</span>
+                    <span>informes semanales · <?= (int) ($proyecto['informes_pendientes'] ?? 0) ?> pendientes</span>
                 </a>
             </section>
 

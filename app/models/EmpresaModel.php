@@ -403,7 +403,7 @@ class EmpresaModel
                        COALESCE(areas.areas_asignadas, '') AS areas_asignadas,
                        COALESCE(areas.cantidad_areas, 0) AS cantidad_areas,
                        {$asignacion['responsable']} AS es_responsable,
-                       p.id_proyecto, p.nombre_proyecto
+                       p.id_proyecto, p.nombre_proyecto, p.estado_proyecto
                 FROM {$asignacion['tabla']} x
                 INNER JOIN usuarios u ON u.id_usuario = x.id_usuario
                 LEFT JOIN roles r ON r.id_rol = u.id_rol

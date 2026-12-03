@@ -307,6 +307,7 @@ if (strpos($uri, '/adminEmpresa') === 0) {
 
     $rutas_proyectos = [
         'crudProyectos',
+        'sedeCentral',
         'proyectosFinalizados',
         'detalleProyecto',
         'agregarProyecto',
@@ -317,6 +318,10 @@ if (strpos($uri, '/adminEmpresa') === 0) {
         $proyectoCtrl = new \App\Controller\ProyectoController();
         if ($empresa_route === 'crudProyectos') {
             $proyectoCtrl->index();
+            exit();
+        }
+        if ($empresa_route === 'sedeCentral') {
+            $proyectoCtrl->sedeCentral();
             exit();
         }
         if ($empresa_route === 'proyectosFinalizados') {
