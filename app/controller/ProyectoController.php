@@ -52,6 +52,18 @@ class ProyectoController {
 
     public function detalle(int $idProyecto): void
     {
+        $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
+        $puedeAdministrar = \in_array($rolActual, ['admin', 'gerente_general'], true);
+        if (!$puedeAdministrar
+            && !$this->proyectoModel->jefeAsignadoAProyecto(
+                (int) ($_SESSION['id_usuario'] ?? 0),
+                $idProyecto
+            )) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
+
         $proyecto = $this->proyectoModel->getDetalleAdministracion($idProyecto);
         if (!$proyecto) {
             http_response_code(404);
@@ -60,12 +72,18 @@ class ProyectoController {
         }
 
         $equipo = (new EmpresaModel())->usuariosPorAsignacion('proyecto', $idProyecto);
-        $supervisionGlobal = $this->proyectoModel->getResponsablesGlobales();
-        $esEditable = $proyecto['estado_proyecto'] !== 'Finalizado';
-        $cierre = $this->proyectoModel->validarCierre($idProyecto);
+        $supervisionGlobal = $puedeAdministrar ? $this->proyectoModel->getResponsablesGlobales() : [];
+        $esEditable = $puedeAdministrar && $proyecto['estado_proyecto'] !== 'Finalizado';
+        $cierre = $puedeAdministrar ? $this->proyectoModel->validarCierre($idProyecto) : [];
         $jefesDisponibles = $esEditable ? $this->proyectoModel->getJefesDisponibles($idProyecto) : [];
         $apoyosDisponibles = $esEditable && !empty($proyecto['jefe_proyecto'])
             ? $this->proyectoModel->getApoyosDisponibles($idProyecto)
+            : [];
+        $proyectosDisponibles = $esEditable
+            ? array_values(array_filter(
+                $this->proyectoModel->obtenerProyectosActivos(),
+                static fn(array $item): bool => (int) $item['id_proyecto'] !== $idProyecto
+            ))
             : [];
         $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
         $message = $_SESSION['message'] ?? null;
@@ -90,7 +108,8 @@ class ProyectoController {
             $_SESSION['message'] = $e->getMessage();
             $_SESSION['message_type'] = 'error';
         }
-        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos') . '&id=' . $idProyecto);
+        $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', $returnRoute) . '&id=' . $idProyecto);
         exit;
     }
 
@@ -109,7 +128,8 @@ class ProyectoController {
             $_SESSION['message'] = $e->getMessage();
             $_SESSION['message_type'] = 'error';
         }
-        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos') . '&id=' . $idProyecto);
+        $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', $returnRoute) . '&id=' . $idProyecto);
         exit;
     }
 
@@ -119,16 +139,45 @@ class ProyectoController {
         $idUsuario = (int) ($_POST['id_usuario'] ?? 0);
         try {
             if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || $idProyecto <= 0 || $idUsuario <= 0) {
-                throw new \RuntimeException('Seleccione un empleado válido para liberar.');
+                throw new \RuntimeException('Seleccione un usuario válido para liberar.');
             }
             $this->proyectoModel->retirarUsuarioProyecto($idUsuario, $idProyecto);
-            $_SESSION['message'] = 'Empleado liberado del proyecto correctamente.';
+            $_SESSION['message'] = 'Usuario liberado del proyecto correctamente.';
             $_SESSION['message_type'] = 'success';
         } catch (\Throwable $e) {
             $_SESSION['message'] = $e->getMessage();
             $_SESSION['message_type'] = 'error';
         }
-        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos') . '&id=' . $idProyecto);
+        $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', $returnRoute) . '&id=' . $idProyecto);
+        exit;
+    }
+
+    public function reasignarUsuario(): void
+    {
+        $idProyectoOrigen = (int) ($_POST['id_proyecto_origen'] ?? 0);
+        $idProyectoDestino = (int) ($_POST['id_proyecto_destino'] ?? 0);
+        $idUsuario = (int) ($_POST['id_usuario'] ?? 0);
+        try {
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST'
+                || $idProyectoOrigen <= 0
+                || $idProyectoDestino <= 0
+                || $idUsuario <= 0) {
+                throw new \RuntimeException('Seleccione un usuario y un proyecto válidos para reasignar.');
+            }
+            $this->proyectoModel->reasignarUsuarioProyecto(
+                $idUsuario,
+                $idProyectoOrigen,
+                $idProyectoDestino
+            );
+            $_SESSION['message'] = 'Usuario reasignado correctamente.';
+            $_SESSION['message_type'] = 'success';
+        } catch (\Throwable $e) {
+            $_SESSION['message'] = $e->getMessage();
+            $_SESSION['message_type'] = 'error';
+        }
+        $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', $returnRoute) . '&id=' . $idProyectoOrigen);
         exit;
     }
 
@@ -146,7 +195,8 @@ class ProyectoController {
             $_SESSION['message'] = $e->getMessage();
             $_SESSION['message_type'] = 'error';
         }
-        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/crudProyectos') . '&id=' . $idProyecto);
+        $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
+        header('Location: ' . app_navigation_url('adminEmpresa/detalleProyecto', $returnRoute) . '&id=' . $idProyecto);
         exit;
     }
 
@@ -206,7 +256,8 @@ class ProyectoController {
                 $_SESSION['message'] = $error;
                 $_SESSION['message_type'] = 'error';
                 $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestionEmpresa');
-                header('Location: ' . app_navigation_url($returnRoute));
+                $redirect = $this->projectSaveRedirect($returnRoute, $idProyecto);
+                header('Location: ' . $redirect);
                 exit;
             }
 
@@ -245,7 +296,8 @@ class ProyectoController {
             $_SESSION['message'] = $message;
             $_SESSION['message_type'] = $result ? 'success' : 'error';
             $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestionEmpresa');
-            header('Location: ' . app_navigation_url($returnRoute));
+            $redirect = $this->projectSaveRedirect($returnRoute, $idProyecto);
+            header('Location: ' . $redirect);
             exit;
         }
     }
@@ -266,6 +318,27 @@ class ProyectoController {
         $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestionEmpresa');
         header('Location: ' . app_navigation_url('adminEmpresa/crudProyectos', $returnRoute));
         exit;
+    }
+
+    private function validatedReturnParent(): string
+    {
+        $candidate = trim((string) ($_POST['return_parent'] ?? ''), '/');
+        $allowedRoutes = app_navigation_allowed_return_routes()['adminEmpresa'] ?? [];
+        return \in_array($candidate, $allowedRoutes, true) ? $candidate : '';
+    }
+
+    private function projectSaveRedirect(string $returnRoute, int $idProyecto): string
+    {
+        if ($returnRoute === 'adminEmpresa/detalleProyecto' && $idProyecto > 0) {
+            $returnParent = $this->validatedReturnParent();
+            if ($returnParent === '' || $returnParent === 'adminEmpresa/detalleProyecto') {
+                $returnParent = 'adminEmpresa/crudProyectos';
+            }
+            return app_navigation_url('adminEmpresa/detalleProyecto', $returnParent)
+                . '&id=' . $idProyecto;
+        }
+
+        return app_navigation_url($returnRoute);
     }
 }
 ?>

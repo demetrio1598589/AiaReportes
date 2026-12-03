@@ -1017,7 +1017,8 @@ class InformeModel
             $params['fecha_hasta'] = $filtros['fecha_hasta'];
         }
 
-        $sql .= " ORDER BY i.fecha_informe DESC LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
+        $sql .= " ORDER BY i.fecha_informe DESC, i.id_informe DESC LIMIT "
+            . (int) $limit . " OFFSET " . (int) $offset;
 
         $stmt = $this->conn->prepare($sql);
         $stmt->execute($params);

@@ -4,14 +4,12 @@ require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 use App\Middleware\AuthMiddleware;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
-$filtros = ['tipo' => $tipo, 'busqueda' => $busqueda];
-$urlPagina = static function (int $numero) use ($filtros): string {
-    return app_navigation_url(
-        'adminUsuarios/historialAsignaciones',
-        'adminUsuarios/gestionUsuarios'
-    ) . '&pagina=' . $numero
-        . '&tipo=' . rawurlencode($filtros['tipo'])
-        . '&busqueda=' . rawurlencode($filtros['busqueda']);
+require_once __DIR__ . '/../layout/pager.php';
+$urlPagina = static function (int $numero) use ($tipo, $busqueda): string {
+    return app_navigation_url('adminUsuarios/historialAsignaciones', 'adminUsuarios/gestionUsuarios')
+        . '&pagina=' . $numero
+        . '&tipo=' . rawurlencode($tipo)
+        . '&busqueda=' . rawurlencode($busqueda);
 };
 ?>
 <!DOCTYPE html>
@@ -66,9 +64,9 @@ $urlPagina = static function (int $numero) use ($filtros): string {
                 <button class="panel-btn panel-btn--primary" type="submit">Filtrar</button>
             </form>
 
-            <section class="panel-section">
-                <div class="table-responsive">
-                    <table>
+            <section class="panel-card">
+                <div class="panel-table-wrap movement-table-wrap">
+                    <table class="panel-table movement-table">
                         <thead>
                             <tr>
                                 <th>Fecha</th>
@@ -87,7 +85,11 @@ $urlPagina = static function (int $numero) use ($filtros): string {
                                 <?php foreach ($registros as $registro): ?>
                                     <tr>
                                         <td><?= htmlspecialchars($registro['fecha_evento'], ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td><?= htmlspecialchars($registro['usuario_nombre'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td>
+                                            <a class="panel-link" href="<?= app_navigation_url('adminUsuarios/detalleUsuario', 'adminUsuarios/historialAsignaciones') ?>&amp;id=<?= (int) $registro['id_usuario'] ?>">
+                                                <?= htmlspecialchars($registro['usuario_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                            </a>
+                                        </td>
                                         <td><?= htmlspecialchars($registro['tipo_asignacion'], ENT_QUOTES, 'UTF-8') ?></td>
                                         <td><?= htmlspecialchars($registro['accion'], ENT_QUOTES, 'UTF-8') ?></td>
                                         <td><?= htmlspecialchars($registro['referencia_anterior_nombre'] ?? '—', ENT_QUOTES, 'UTF-8') ?></td>
@@ -99,15 +101,10 @@ $urlPagina = static function (int $numero) use ($filtros): string {
                         </tbody>
                     </table>
                 </div>
-                <nav aria-label="Paginación del historial">
-                    <?php if ($pagina > 1): ?>
-                        <a href="<?= $urlPagina($pagina - 1) ?>">Anterior</a>
-                    <?php endif; ?>
-                    <span>Página <?= $pagina ?> de <?= $totalPaginas ?> · <?= $total ?> registros</span>
-                    <?php if ($pagina < $totalPaginas): ?>
-                        <a href="<?= $urlPagina($pagina + 1) ?>">Siguiente</a>
-                    <?php endif; ?>
-                </nav>
+                <footer class="panel-footer">
+                    <?= panelCount($desde, $hasta, $total, 'movimientos') ?>
+                    <?= panelPager($pagina, $totalPaginas, $urlPagina) ?>
+                </footer>
             </section>
         </main>
     </div>

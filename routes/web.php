@@ -41,6 +41,20 @@ if ($uri === '/logout') {
     exit();
 }
 
+// Búsqueda global: cada categoría se filtra en el controlador según el rol.
+if (strpos($uri, '/busqueda') === 0) {
+    AuthMiddleware::check();
+    $busqueda_route = trim(substr($uri, strlen('/busqueda')), '/');
+    if ($busqueda_route === '' || $busqueda_route === 'resultados') {
+        (new \App\Controller\BusquedaController())->resultados();
+        exit();
+    }
+
+    header('HTTP/1.0 404 Not Found');
+    require_once $viewsDir . '/layout/404.php';
+    exit();
+}
+
 // Rutas de Asistencia
 if (strpos($uri, '/asistencia') === 0) {
     AuthMiddleware::check();
@@ -164,6 +178,17 @@ if (strpos($uri, '/adminUsuarios') === 0) {
         exit();
     }
 
+    $seccionesDetalleUsuario = [
+        'detalleUsuario' => 'perfil',
+        'detalleUsuario/informes' => 'informes',
+        'detalleUsuario/asistencias' => 'asistencias',
+        'detalleUsuario/notificaciones' => 'notificaciones',
+    ];
+    if (isset($seccionesDetalleUsuario[$admin_route])) {
+        (new \App\Controller\UsuarioController())->detalle($seccionesDetalleUsuario[$admin_route]);
+        exit();
+    }
+
     // Alias: el alta antigua redirige a la vista integral.
     if ($admin_route === 'agregarUsuario') {
         $queryExtra = isset($_GET['id']) ? '&id=' . (int) $_GET['id'] : '';
@@ -257,7 +282,12 @@ if (strpos($uri, '/adminEmpresa') === 0) {
         $empresa_route = 'gestionEmpresa';
     }
 
-    AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
+    $rutasLecturaJefeProyecto = ['detalleProyecto', 'trazabilidadProyecto'];
+    AuthMiddleware::checkRole(
+        in_array($empresa_route, $rutasLecturaJefeProyecto, true)
+            ? ['Admin', 'Gerente_General', 'Jefe_Proyectos']
+            : ['Admin', 'Gerente_General']
+    );
 
     if ($empresa_route === 'personalAsignado') {
         (new \App\Controller\EmpresaController())->personalAsignado();
@@ -311,6 +341,8 @@ if (strpos($uri, '/adminEmpresa') === 0) {
                 $proyectoCtrl->asignarApoyo();
             elseif ($action === 'retirarUsuario')
                 $proyectoCtrl->retirarUsuario();
+            elseif ($action === 'reasignarUsuario')
+                $proyectoCtrl->reasignarUsuario();
             elseif ($action === 'cerrar')
                 $proyectoCtrl->cerrar();
             elseif ($action === 'get' && $id)

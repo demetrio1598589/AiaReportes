@@ -49,7 +49,8 @@ class DashboardModel
                  WHERE fecha >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)"
             ),
             'informes_pendientes' => $this->scalar(
-                "SELECT COUNT(*) FROM informes WHERE estado_informe IN $pendientes"
+                "SELECT COUNT(*) FROM informes
+                 WHERE tipo_informe = 'Semanal' AND estado_informe IN $pendientes"
             ),
             'proyectos_activos' => $this->scalar(
                 "SELECT COUNT(*) FROM proyectos WHERE estado_proyecto = 'Activo'"
@@ -78,6 +79,19 @@ class DashboardModel
                  WHERE r.nombre_rol <> 'Admin'
                    AND NOT EXISTS (SELECT 1 FROM asignaciones_proyecto ap WHERE ap.id_usuario = u.id_usuario)"
             ),
+            'sin_asignacion' => $this->scalar(
+                "SELECT COUNT(*) FROM usuarios u
+                 INNER JOIN roles r ON r.id_rol = u.id_rol
+                 WHERE r.nombre_rol <> 'Admin'
+                   AND (
+                       NOT EXISTS (SELECT 1 FROM usuarios_areas ua WHERE ua.id_usuario = u.id_usuario)
+                       OR NOT EXISTS (
+                           SELECT 1 FROM usuarios_cargos uc
+                           WHERE uc.id_usuario = u.id_usuario AND uc.estado_cargo = 'Activo'
+                       )
+                       OR NOT EXISTS (SELECT 1 FROM asignaciones_proyecto ap WHERE ap.id_usuario = u.id_usuario)
+                   )"
+            ),
         ];
     }
 
@@ -96,19 +110,7 @@ class DashboardModel
             'sin_area' => $global['sin_area'],
             'sin_cargo' => $global['sin_cargo'],
             'sin_proyecto' => $global['sin_proyecto'],
-            'sin_asignacion' => $this->scalar(
-                "SELECT COUNT(*) FROM usuarios u
-                 INNER JOIN roles r ON r.id_rol = u.id_rol
-                 WHERE r.nombre_rol <> 'Admin'
-                   AND (
-                       NOT EXISTS (SELECT 1 FROM usuarios_areas ua WHERE ua.id_usuario = u.id_usuario)
-                       OR NOT EXISTS (
-                           SELECT 1 FROM usuarios_cargos uc
-                           WHERE uc.id_usuario = u.id_usuario AND uc.estado_cargo = 'Activo'
-                       )
-                       OR NOT EXISTS (SELECT 1 FROM asignaciones_proyecto ap WHERE ap.id_usuario = u.id_usuario)
-                   )"
-            ),
+            'sin_asignacion' => $global['sin_asignacion'],
         ];
     }
 
@@ -184,7 +186,9 @@ class DashboardModel
                 "SELECT COUNT(DISTINCT i.id_informe)
                  FROM informes i
                  INNER JOIN asignaciones_proyecto ap ON ap.id_proyecto = i.id_proyecto
-                 WHERE ap.id_usuario = :id AND i.estado_informe IN $pendientes",
+                     WHERE ap.id_usuario = :id
+                       AND i.tipo_informe = 'Semanal'
+                       AND i.estado_informe IN $pendientes",
                 [':id' => $idUsuario]
             ),
             'asistencias_equipo_hoy' => $this->scalar(
@@ -206,7 +210,21 @@ class DashboardModel
         $sql = "SELECT p.id_proyecto, p.nombre_proyecto, p.ubicacion_nombre, p.tipo_lugar,
                        p.estado_proyecto, p.fecha_inicio, p.fecha_fin_estimada,
                        (SELECT COUNT(*) FROM asignaciones_proyecto ap
-                        WHERE ap.id_proyecto = p.id_proyecto) AS personas
+                        WHERE ap.id_proyecto = p.id_proyecto) AS personas,
+                       (SELECT COALESCE(i.fecha_envio, i.fecha_creacion)
+                        FROM informes i
+                        WHERE i.id_proyecto = p.id_proyecto
+                          AND i.tipo_informe = 'Semanal'
+                          AND i.estado_informe <> 'Borrador'
+                        ORDER BY COALESCE(i.fecha_envio, i.fecha_creacion) DESC, i.id_informe DESC
+                        LIMIT 1) AS ultima_actividad,
+                       (SELECT i.titulo_informe
+                        FROM informes i
+                        WHERE i.id_proyecto = p.id_proyecto
+                          AND i.tipo_informe = 'Semanal'
+                          AND i.estado_informe <> 'Borrador'
+                        ORDER BY COALESCE(i.fecha_envio, i.fecha_creacion) DESC, i.id_informe DESC
+                        LIMIT 1) AS ultimo_informe
                 FROM proyectos p
                 WHERE p.estado_proyecto = 'Activo'
                 ORDER BY p.fecha_inicio DESC, p.id_proyecto DESC
@@ -262,16 +280,152 @@ class DashboardModel
     public function actividadReciente(int $limit = 6): array
     {
         $sql = "SELECT i.id_informe, i.titulo_informe, i.estado_informe, i.fecha_informe,
-                       i.fecha_creacion, u.nombres, u.apellidos, p.nombre_proyecto
+                       COALESCE(i.fecha_envio, i.fecha_creacion) AS fecha_creacion,
+                       u.nombres, u.apellidos, p.nombre_proyecto
                 FROM informes i
                 INNER JOIN usuarios u ON u.id_usuario = i.id_usuario
                 LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
-                ORDER BY i.fecha_creacion DESC, i.id_informe DESC
+                WHERE i.tipo_informe = 'Semanal'
+                  AND i.estado_informe <> 'Borrador'
+                ORDER BY COALESCE(i.fecha_envio, i.fecha_creacion) DESC, i.id_informe DESC
                 LIMIT :limite";
         $stmt = $this->conn->prepare($sql);
         $stmt->bindValue(':limite', $limit, PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Actividad diaria para el calendario directivo.
+     *
+     * @return array<string, array{semanales:int, asistencias:int, avisos:int}>
+     */
+    public function actividadCalendario(int $idUsuario, string $desde, string $hasta): array
+    {
+        $sql = "SELECT actividad.fecha,
+                       SUM(actividad.semanales) AS semanales,
+                       SUM(actividad.asistencias) AS asistencias,
+                       SUM(actividad.avisos) AS avisos
+                FROM (
+                    SELECT DATE(COALESCE(i.fecha_envio, i.fecha_creacion)) AS fecha,
+                           COUNT(*) AS semanales, 0 AS asistencias, 0 AS avisos
+                    FROM informes i
+                    WHERE i.tipo_informe = 'Semanal'
+                      AND i.estado_informe <> 'Borrador'
+                      AND DATE(COALESCE(i.fecha_envio, i.fecha_creacion)) BETWEEN :desde_informe AND :hasta_informe
+                    GROUP BY DATE(COALESCE(i.fecha_envio, i.fecha_creacion))
+                    UNION ALL
+                    SELECT a.fecha, 0, COUNT(*), 0
+                    FROM asistencias a
+                    WHERE a.fecha BETWEEN :desde_asistencia AND :hasta_asistencia
+                    GROUP BY a.fecha
+                    UNION ALL
+                    SELECT DATE(n.fecha_creacion), 0, 0, COUNT(*)
+                    FROM notificacion_informe n
+                    WHERE n.id_destinatario = :id_usuario
+                      AND n.categoria IN ('Sistema', 'Asistencia', 'Informe')
+                      AND DATE(n.fecha_creacion) BETWEEN :desde_aviso AND :hasta_aviso
+                    GROUP BY DATE(n.fecha_creacion)
+                ) actividad
+                GROUP BY actividad.fecha";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([
+            ':desde_informe' => $desde,
+            ':hasta_informe' => $hasta,
+            ':desde_asistencia' => $desde,
+            ':hasta_asistencia' => $hasta,
+            ':id_usuario' => $idUsuario,
+            ':desde_aviso' => $desde,
+            ':hasta_aviso' => $hasta,
+        ]);
+
+        $dias = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $dias[(string) $fila['fecha']] = [
+                'semanales' => (int) $fila['semanales'],
+                'asistencias' => (int) $fila['asistencias'],
+                'avisos' => (int) $fila['avisos'],
+            ];
+        }
+        return $dias;
+    }
+
+    /**
+     * Devuelve eventos diarios mezclados, ordenados por fecha y paginados.
+     *
+     * @return array{eventos:array, total:int}
+     */
+    public function actividadDeFecha(int $idUsuario, string $fecha, int $limite = 10, int $offset = 0): array
+    {
+        $conteo = $this->conn->prepare(
+            "SELECT
+                (SELECT COUNT(*) FROM informes i
+                 WHERE i.tipo_informe = 'Semanal'
+                   AND i.estado_informe <> 'Borrador'
+                   AND DATE(COALESCE(i.fecha_envio, i.fecha_creacion)) = :fecha_informes)
+                +
+                (SELECT COUNT(*) FROM asistencias a WHERE a.fecha = :fecha_asistencias)
+                +
+                (SELECT COUNT(*) FROM notificacion_informe n
+                 WHERE n.id_destinatario = :id_usuario
+                   AND n.categoria IN ('Sistema', 'Asistencia', 'Informe')
+                   AND DATE(n.fecha_creacion) = :fecha_avisos)"
+        );
+        $conteo->execute([
+            ':fecha_informes' => $fecha,
+            ':fecha_asistencias' => $fecha,
+            ':id_usuario' => $idUsuario,
+            ':fecha_avisos' => $fecha,
+        ]);
+        $total = (int) $conteo->fetchColumn();
+
+        $sql = "SELECT eventos.* FROM (
+                    SELECT 'informe' AS tipo, COALESCE(i.fecha_envio, i.fecha_creacion) AS fecha_evento,
+                           i.id_informe AS id_evento, i.titulo_informe AS titulo,
+                           CONCAT(u.nombres, ' ', u.apellidos) AS persona,
+                           p.nombre_proyecto, i.estado_informe AS estado, NULL AS mensaje
+                    FROM informes i
+                    INNER JOIN usuarios u ON u.id_usuario = i.id_usuario
+                    LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
+                    WHERE i.tipo_informe = 'Semanal'
+                      AND i.estado_informe <> 'Borrador'
+                      AND DATE(COALESCE(i.fecha_envio, i.fecha_creacion)) = :fecha_informes
+                    UNION ALL
+                    SELECT 'asistencia', TIMESTAMP(a.fecha, a.hora_entrada),
+                           a.id_asistencia, 'Asistencia registrada',
+                           CONCAT(u.nombres, ' ', u.apellidos), p.nombre_proyecto,
+                           a.estado_asistencia,
+                           CONCAT('Entrada ', TIME_FORMAT(a.hora_entrada, '%H:%i'),
+                                  IF(a.hora_salida IS NULL, '', CONCAT(' · Salida ', TIME_FORMAT(a.hora_salida, '%H:%i'))))
+                    FROM asistencias a
+                    INNER JOIN usuarios u ON u.id_usuario = a.id_usuario
+                    LEFT JOIN proyectos p ON p.id_proyecto = a.id_proyecto
+                    WHERE a.fecha = :fecha_asistencias
+                    UNION ALL
+                    SELECT 'aviso', n.fecha_creacion, n.id_notificacion,
+                           COALESCE(n.asunto, 'Aviso del sistema'), '',
+                           p.nombre_proyecto, n.categoria, n.mensaje
+                    FROM notificacion_informe n
+                    LEFT JOIN proyectos p ON p.id_proyecto = n.id_proyecto
+                    WHERE n.id_destinatario = :id_usuario
+                      AND n.categoria IN ('Sistema', 'Asistencia', 'Informe')
+                      AND DATE(n.fecha_creacion) = :fecha_avisos
+                ) eventos
+                ORDER BY eventos.fecha_evento DESC, eventos.tipo ASC, eventos.id_evento DESC
+                LIMIT :limite OFFSET :offset";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bindValue(':fecha_informes', $fecha);
+        $stmt->bindValue(':fecha_asistencias', $fecha);
+        $stmt->bindValue(':id_usuario', $idUsuario, PDO::PARAM_INT);
+        $stmt->bindValue(':fecha_avisos', $fecha);
+        $stmt->bindValue(':limite', max(1, min(10, $limite)), PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return [
+            'eventos' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'total' => $total,
+        ];
     }
 
     /**

@@ -11,9 +11,17 @@ AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
 $usuario = $_SESSION['user'] ?? null;
 $proyectos = $proyectos ?? [];
 $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/gestionEmpresa');
+$rutasPermitidas = app_navigation_allowed_return_routes()['adminEmpresa'] ?? [];
+$returnParent = trim((string) ($_GET['return_parent'] ?? ''), '/');
+if (!in_array($returnParent, $rutasPermitidas, true) || $returnParent === $returnRoute) {
+    $returnParent = '';
+}
 
 // Obtenemos el ID si estamos en modo edición
 $edit_id = $_GET['id'] ?? '';
+$returnUrl = $returnRoute === 'adminEmpresa/detalleProyecto' && (int) $edit_id > 0
+    ? app_navigation_url($returnRoute, $returnParent !== '' ? $returnParent : null) . '&id=' . (int) $edit_id
+    : app_navigation_url($returnRoute);
 $jefesDisponibles = $edit_id === '' ? (new ProyectoModel())->getJefesDisponibles(0) : [];
 
 // Mensajes de sesión
@@ -37,7 +45,7 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/proyectos.css?v=20261201">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261201">
@@ -67,7 +75,7 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
             <?php endif; ?>
 
             <div style="margin-bottom: 20px;">
-                <a href="<?= app_navigation_return_url('adminEmpresa', 'adminEmpresa/gestionEmpresa') ?>" class="btn-secondary"
+                <a href="<?= $returnUrl ?>" class="btn-secondary"
                     style="text-decoration: none;">
                     ⬅️ Volver a Lista
                 </a>
@@ -86,6 +94,7 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
                     onsubmit="return validateForm()">
                     <input type="hidden" id="proyecto_id" name="id_proyecto" value="<?= htmlspecialchars($edit_id) ?>">
                     <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="return_parent" value="<?= htmlspecialchars($returnParent, ENT_QUOTES, 'UTF-8') ?>">
 
                     <div class="form-row">
                         <div class="form-group">

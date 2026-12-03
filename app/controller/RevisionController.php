@@ -504,6 +504,8 @@ class RevisionController
     }
 
     /**
+     * Notification payloads are only created for weekly reports.
+     *
      * @return array<string, mixed>|null
      */
     private function datosInformeNotificacion(int $idInforme): ?array
@@ -519,7 +521,11 @@ class RevisionController
         $stmt->execute([$idInforme]);
         $informe = $stmt->fetch(\PDO::FETCH_ASSOC);
 
-        return $informe ?: null;
+        if (!$informe || strtolower(trim((string) ($informe['tipo_informe'] ?? ''))) !== 'semanal') {
+            return null;
+        }
+
+        return $informe;
     }
 
     /** @param array<string, mixed> $informe */

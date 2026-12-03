@@ -1379,6 +1379,13 @@ body.menu-collapsed .app-footer {
     border-top: 1px dashed #e5e7eb;
 }
 
+.obs-accion-botones {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
 .obs-accion-form input[type="text"] {
     flex: 1 1 220px;
     padding: 8px 10px;
@@ -1412,6 +1419,21 @@ body.menu-collapsed .app-footer {
 
 .btn-obs-cerrar:hover {
     background: #075985;
+}
+
+.btn-obs-comparar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #1e40af;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    text-decoration: none;
+}
+
+.btn-obs-comparar:hover {
+    color: #1e3a8a;
+    background: #dbeafe;
 }
 
 .btn-obs-reabrir {

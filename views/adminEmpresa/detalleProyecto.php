@@ -4,8 +4,12 @@ require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
 
-AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
+AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos']);
+$esJefeProyecto = strtolower((string) ($_SESSION['user_role'] ?? '')) === 'jefe_proyectos';
 $returnRoute = app_navigation_return_route('adminEmpresa', 'adminEmpresa/crudProyectos');
+$urlVolverProyectos = $esJefeProyecto
+    ? BASE_PATH . 'index.php?uri=dashboard/empleado#mis-proyectos'
+    : app_navigation_url('adminEmpresa/crudProyectos', $returnRoute);
 $equipoAgrupado = [];
 foreach ($equipo as $persona) {
     $idUsuario = (int) $persona['id_usuario'];
@@ -45,7 +49,7 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/empresa-admin.css?v=20261201">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/empresa-admin.css?v=20261202">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
@@ -58,8 +62,9 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
         <?php require __DIR__ . '/../layout/menu.php'; ?>
         <main class="content">
             <div class="project-detail-back">
-                <a href="<?= app_navigation_url('adminEmpresa/crudProyectos', $returnRoute) ?>">
-                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver a proyectos
+                <a href="<?= htmlspecialchars($urlVolverProyectos, ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                    <?= $esJefeProyecto ? 'Volver a mis proyectos' : 'Volver a proyectos' ?>
                 </a>
             </div>
             <header class="project-detail-header">
@@ -73,8 +78,8 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                         · <?= htmlspecialchars($proyecto['tipo_lugar'] ?? '') ?>
                     </p>
                 </div>
-                <?php if ($proyecto['estado_proyecto'] !== 'Finalizado'): ?>
-                    <a class="btn-primary" href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>">
+                <?php if ($esEditable): ?>
+                    <a class="panel-btn panel-btn--primary" href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>&amp;return_parent=<?= urlencode($returnRoute) ?>">
                         <i class="bi bi-pencil" aria-hidden="true"></i> Editar proyecto
                     </a>
                 <?php endif; ?>
@@ -87,10 +92,17 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
             <?php endif; ?>
 
             <section class="project-detail-metrics" aria-label="Indicadores del proyecto">
-                <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/personalAsignado&amp;tipo=proyecto&amp;id=<?= (int) $proyecto['id_proyecto'] ?>">
-                    <strong><?= (int) ($proyecto['personas_asignadas'] ?? 0) ?></strong>
-                    <span>personas activas</span>
-                </a>
+                <?php if ($puedeAdministrar): ?>
+                    <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/personalAsignado&amp;tipo=proyecto&amp;id=<?= (int) $proyecto['id_proyecto'] ?>">
+                        <strong><?= (int) ($proyecto['personas_asignadas'] ?? 0) ?></strong>
+                        <span>personas activas</span>
+                    </a>
+                <?php else: ?>
+                    <div>
+                        <strong><?= (int) ($proyecto['personas_asignadas'] ?? 0) ?></strong>
+                        <span>personas activas</span>
+                    </div>
+                <?php endif; ?>
                 <a href="<?= BASE_PATH ?>index.php?uri=asistencia/historialAsistenciaEmpleado&amp;modo=global&amp;proyecto=<?= (int) $proyecto['id_proyecto'] ?>&amp;from=<?= date('Y-m-d') ?>&amp;to=<?= date('Y-m-d') ?>">
                     <strong><?= (int) ($proyecto['asistencias_hoy'] ?? 0) ?></strong>
                     <span>asistencias hoy</span>
@@ -129,6 +141,7 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                             <form class="project-assignment-form" method="POST"
                                 action="<?= BASE_PATH ?>index.php?uri=adminEmpresa/proyectos/asignarJefe">
                                 <input type="hidden" name="id_proyecto" value="<?= (int) $proyecto['id_proyecto'] ?>">
+                                <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
                                 <label for="project-lead">Jefe de Proyecto (máximo tres proyectos activos o pausados)</label>
                                 <div class="project-assignment-form__controls">
                                     <select id="project-lead" name="id_usuario" required>
@@ -168,6 +181,7 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                         <form class="project-assignment-form" method="POST"
                             action="<?= BASE_PATH ?>index.php?uri=adminEmpresa/proyectos/asignarApoyo">
                             <input type="hidden" name="id_proyecto" value="<?= (int) $proyecto['id_proyecto'] ?>">
+                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
                             <label for="project-support">Agregar o promover un responsable de apoyo</label>
                             <div class="project-assignment-form__controls">
                                 <select id="project-support" name="id_usuario" required>
@@ -196,13 +210,15 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                         <h3>Personal asignado</h3>
                         <p>La asignación de personal se habilita después de registrar al jefe del proyecto.</p>
                     </div>
-                    <div style="display:flex;gap:12px;flex-wrap:wrap;">
-                        <a class="project-detail-secondary-link" href="<?= app_navigation_url('adminEmpresa/trazabilidadProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>">
+                    <div class="project-detail-team__links">
+                        <a class="project-detail-secondary-link" href="<?= app_navigation_url('adminEmpresa/trazabilidadProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>&amp;return_parent=<?= urlencode($returnRoute) ?>">
                             Trazabilidad del personal <i class="bi bi-clock-history" aria-hidden="true"></i>
                         </a>
-                        <a class="project-detail-secondary-link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/gestionUsuarios">
-                            Administrar usuarios <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-                        </a>
+                        <?php if ($puedeAdministrar): ?>
+                            <a class="project-detail-secondary-link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/gestionUsuarios">
+                                Administrar usuarios <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                            </a>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <?php if (empty($equipoAgrupado)): ?>
@@ -232,14 +248,20 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                                     <?php elseif ($esApoyo): ?>
                                         <span class="project-role-badge">Apoyo</span>
                                     <?php endif; ?>
-                                    <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/altaUsuario&amp;id=<?= (int) $persona['id_usuario'] ?>">
-                                        Editar asignación
-                                    </a>
                                     <?php if ($esEditable): ?>
+                                        <button
+                                            type="button"
+                                            class="panel-btn panel-btn--ghost panel-btn--sm"
+                                            data-reassign-user="<?= (int) $persona['id_usuario'] ?>"
+                                            data-reassign-name="<?= htmlspecialchars($persona['apellidos'] . ', ' . $persona['nombres'], ENT_QUOTES, 'UTF-8') ?>"
+                                            aria-haspopup="dialog">
+                                            Reasignar
+                                        </button>
                                         <form method="POST" action="<?= BASE_PATH ?>index.php?uri=adminEmpresa/proyectos/retirarUsuario">
                                             <input type="hidden" name="id_proyecto" value="<?= (int) $proyecto['id_proyecto'] ?>">
                                             <input type="hidden" name="id_usuario" value="<?= (int) $persona['id_usuario'] ?>">
-                                            <button type="submit" class="project-detail-release-link">Liberar proyecto</button>
+                                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
+                                            <button type="submit" class="panel-btn panel-btn--danger panel-btn--sm">Liberar usuario</button>
                                         </form>
                                     <?php endif; ?>
                                 </div>
@@ -249,91 +271,66 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                 <?php endif; ?>
             </section>
 
-            <?php if (
-                $proyecto['estado_proyecto'] !== 'Finalizado'
-                && (int) $proyecto['id_proyecto'] !== \App\Models\ProyectoModel::CENTRAL_OFFICE_PROJECT_ID
-            ): ?>
-                <section class="project-detail-panel project-close-panel" aria-labelledby="project-close-title">
-                    <div class="project-detail-panel__heading">
-                        <div>
-                            <h3 id="project-close-title">Requisitos para cerrar el proyecto</h3>
-                            <p>El cierre solo se habilita cuando se cumplen todas las condiciones.</p>
+            <?php if ($esEditable): ?>
+                <dialog class="project-reassign-dialog" id="project-reassign-dialog"
+                    aria-labelledby="project-reassign-title" aria-describedby="project-reassign-hint">
+                    <form method="POST" action="<?= BASE_PATH ?>index.php?uri=adminEmpresa/proyectos/reasignarUsuario">
+                        <header class="project-reassign-dialog__head">
+                            <div>
+                                <p class="panel-eyebrow">Gestión de proyecto</p>
+                                <h2 id="project-reassign-title">Reasignar usuario</h2>
+                                <p id="project-reassign-user"></p>
+                            </div>
+                            <button class="panel-icon-btn panel-icon-btn--danger" type="button" data-close-reassign aria-label="Cerrar ventana">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </button>
+                        </header>
+                        <div class="project-reassign-dialog__body">
+                            <input type="hidden" name="id_proyecto_origen" value="<?= (int) $proyecto['id_proyecto'] ?>">
+                            <input type="hidden" name="id_usuario" id="project-reassign-user-id">
+                            <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
+                            <label for="project-reassign-destination">Proyecto destino</label>
+                            <select id="project-reassign-destination" name="id_proyecto_destino" required>
+                                <option value="">Selecciona un proyecto destino</option>
+                                <?php foreach ($proyectosDisponibles as $proyectoDestino): ?>
+                                    <option value="<?= (int) $proyectoDestino['id_proyecto'] ?>">
+                                        <?= htmlspecialchars((string) $proyectoDestino['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if (!$proyectosDisponibles): ?>
+                                <p class="project-reassign-dialog__hint" id="project-reassign-hint">No hay otros proyectos activos disponibles.</p>
+                            <?php else: ?>
+                                <p class="project-reassign-dialog__hint" id="project-reassign-hint">Se validarán las responsabilidades y los cupos del proyecto destino.</p>
+                            <?php endif; ?>
                         </div>
-                    </div>
-                    <?php if (!empty($cierre['pendientes'])): ?>
-                        <div class="project-detail-warning" role="alert">
-                            El proyecto aún no se puede cerrar. Atienda los requisitos resaltados.
-                        </div>
-                    <?php endif; ?>
-                    <ul class="project-close-checklist">
-                        <li class="<?= (int) $cierre['informes_pendientes'] === 0 ? 'is-complete' : 'is-pending' ?>">
-                            <span>
-                                Informes semanales aprobados o archivados
-                                <strong><?= (int) $cierre['informes_pendientes'] ?> pendientes</strong>
-                            </span>
-                            <?php if ((int) $cierre['informes_pendientes'] > 0): ?>
-                                <a href="<?= BASE_PATH ?>index.php?uri=informes/informesPorProyecto&amp;proyecto=<?= (int) $proyecto['id_proyecto'] ?>">
-                                    Revisar informes
-                                </a>
-                            <?php else: ?>
-                                <span class="project-close-state">Completo</span>
-                            <?php endif; ?>
-                        </li>
-                        <li class="<?= (int) $cierre['personas_asignadas'] === 0 ? 'is-complete' : 'is-pending' ?>">
-                            <span>
-                                Empleados liberados o reasignados
-                                <strong><?= (int) $cierre['personas_asignadas'] ?> asignados</strong>
-                            </span>
-                            <?php if ((int) $cierre['personas_asignadas'] > 0): ?>
-                                <a href="#project-team">Ir al personal asignado</a>
-                            <?php else: ?>
-                                <span class="project-close-state">Completo</span>
-                            <?php endif; ?>
-                        </li>
-                        <li class="<?= !empty($cierre['fecha_cumplida']) ? 'is-complete' : 'is-pending' ?>">
-                            <span>
-                                Fecha de culminación alcanzada
-                                <strong>
-                                    <?= !empty($cierre['fecha_definida'])
-                                        ? htmlspecialchars((string) $cierre['fecha_fin_estimada'], ENT_QUOTES, 'UTF-8')
-                                        : 'Sin fecha definida' ?>
-                                </strong>
-                            </span>
-                            <?php if (empty($cierre['fecha_cumplida'])): ?>
-                                <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>">
-                                    Corregir fecha
-                                </a>
-                            <?php else: ?>
-                                <span class="project-close-state">Completo</span>
-                            <?php endif; ?>
-                        </li>
-                    </ul>
-                    <?php if (!empty($cierre['puede_cerrar'])): ?>
-                        <form method="POST" action="<?= BASE_PATH ?>index.php?uri=adminEmpresa/proyectos/cerrar">
-                            <input type="hidden" name="id_proyecto" value="<?= (int) $proyecto['id_proyecto'] ?>">
-                            <button type="submit" class="btn-primary">Cerrar proyecto</button>
-                        </form>
-                    <?php endif; ?>
-                </section>
+                        <footer class="project-reassign-dialog__actions">
+                            <button class="panel-btn panel-btn--ghost" type="button" data-close-reassign>Cancelar</button>
+                            <button class="panel-btn panel-btn--primary" type="submit" <?= !$proyectosDisponibles ? 'disabled' : '' ?>>Reasignar usuario</button>
+                        </footer>
+                    </form>
+                </dialog>
             <?php endif; ?>
 
-            <section class="project-detail-panel project-detail-global">
-                <div class="project-detail-panel__heading">
-                    <div>
-                        <h3>Supervisión global</h3>
-                        <p>Gerencia y Administración tienen acceso a todos los proyectos; no ocupan cupos del equipo.</p>
+            <?php if ($puedeAdministrar): ?>
+                <section class="project-detail-panel project-detail-global">
+                    <div class="project-detail-panel__heading">
+                        <div>
+                            <h3>Supervisión global</h3>
+                            <p>Gerencia y Administración tienen acceso a todos los proyectos; no ocupan cupos del equipo.</p>
+                        </div>
                     </div>
-                </div>
-                <div class="project-global-list">
-                    <?php foreach ($supervisionGlobal as $responsable): ?>
-                        <span>
-                            <i class="bi bi-shield-check" aria-hidden="true"></i>
-                            <?= htmlspecialchars($responsable['nombres'] . ' ' . $responsable['apellidos']) ?>
-                            <small><?= htmlspecialchars(str_replace('_', ' ', $responsable['nombre_rol'])) ?></small>
-                        </span>
-                    <?php endforeach; ?>
-                </div>
-            </section>
+                    <div class="project-global-list">
+                        <?php foreach ($supervisionGlobal as $responsable): ?>
+                            <span>
+                                <i class="bi bi-shield-check" aria-hidden="true"></i>
+                                <?= htmlspecialchars($responsable['nombres'] . ' ' . $responsable['apellidos']) ?>
+                                <small><?= htmlspecialchars(str_replace('_', ' ', $responsable['nombre_rol'])) ?></small>
+                            </span>
+                        <?php endforeach; ?>
+                    </div>
+                </section>
+            <?php endif; ?>
 
             <nav class="project-detail-quick-links" aria-label="Accesos rápidos del proyecto">
                 <a href="<?= BASE_PATH ?>index.php?uri=informes/informesPorProyecto&amp;proyecto=<?= (int) $proyecto['id_proyecto'] ?>">
@@ -342,15 +339,157 @@ $estadoClass = strtolower(str_replace(' ', '-', trim($proyecto['estado_proyecto'
                 <a href="<?= BASE_PATH ?>index.php?uri=asistencia/historialAsistenciaEmpleado&amp;modo=global&amp;proyecto=<?= (int) $proyecto['id_proyecto'] ?>">
                     <i class="bi bi-clock-history" aria-hidden="true"></i> Ver asistencias
                 </a>
-                <a href="<?= app_navigation_url('adminUsuarios/historialAsignaciones', 'adminEmpresa/detalleProyecto') ?>&amp;tipo=Proyecto&amp;busqueda=<?= rawurlencode((string) $proyecto['nombre_proyecto']) ?>">
+                <a href="<?= app_navigation_url('adminEmpresa/trazabilidadProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>&amp;return_parent=<?= urlencode($returnRoute) ?>">
                     <i class="bi bi-person-lines-fill" aria-hidden="true"></i> Trazabilidad del personal
                 </a>
-                <a href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/agregarProyecto&amp;id=<?= (int) $proyecto['id_proyecto'] ?>">
-                    <i class="bi bi-gear" aria-hidden="true"></i> Configuración del proyecto
-                </a>
+                <?php if ($puedeAdministrar): ?>
+                    <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>&amp;return_parent=<?= urlencode($returnRoute) ?>">
+                        <i class="bi bi-gear" aria-hidden="true"></i> Configuración del proyecto
+                    </a>
+                <?php endif; ?>
             </nav>
+
+            <?php if (
+                $puedeAdministrar
+                && $proyecto['estado_proyecto'] !== 'Finalizado'
+                && (int) $proyecto['id_proyecto'] !== \App\Models\ProyectoModel::CENTRAL_OFFICE_PROJECT_ID
+            ): ?>
+                <section class="project-detail-panel project-close-panel" aria-labelledby="project-close-title">
+                    <div class="project-detail-panel__heading">
+                        <div>
+                            <h3 id="project-close-title">Cierre del proyecto</h3>
+                            <p>Consulta los requisitos antes de confirmar el cierre.</p>
+                        </div>
+                        <button
+                            type="button"
+                            class="panel-btn panel-btn--danger project-close-trigger"
+                            aria-expanded="false"
+                            aria-controls="project-close-details"
+                            data-close-pending="<?= htmlspecialchars(json_encode($cierre['pendientes'] ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="bi bi-folder-check" aria-hidden="true"></i> Cerrar proyecto
+                        </button>
+                    </div>
+                    <div class="project-close-details" id="project-close-details" hidden>
+                        <div class="project-close-message" id="project-close-feedback" aria-live="polite"></div>
+                        <ul class="project-close-checklist">
+                            <li class="<?= (int) ($cierre['informes_pendientes'] ?? 0) === 0 ? 'is-complete' : 'is-pending' ?>">
+                                <span>
+                                    Informes semanales aprobados o archivados
+                                    <strong><?= (int) ($cierre['informes_pendientes'] ?? 0) ?> pendientes</strong>
+                                </span>
+                                <?php if ((int) ($cierre['informes_pendientes'] ?? 0) > 0): ?>
+                                    <a href="<?= BASE_PATH ?>index.php?uri=informes/informesPorProyecto&amp;proyecto=<?= (int) $proyecto['id_proyecto'] ?>">
+                                        Revisar informes
+                                    </a>
+                                <?php else: ?>
+                                    <span class="project-close-state">Completo</span>
+                                <?php endif; ?>
+                            </li>
+                            <li class="<?= (int) ($cierre['personas_asignadas'] ?? 0) === 0 ? 'is-complete' : 'is-pending' ?>">
+                                <span>
+                                    Personal liberado o reasignado
+                                    <strong><?= (int) ($cierre['personas_asignadas'] ?? 0) ?> asignados</strong>
+                                </span>
+                                <?php if ((int) ($cierre['personas_asignadas'] ?? 0) > 0): ?>
+                                    <a href="#project-team">Ir al personal asignado</a>
+                                <?php else: ?>
+                                    <span class="project-close-state">Completo</span>
+                                <?php endif; ?>
+                            </li>
+                            <li class="<?= !empty($cierre['fecha_cumplida']) ? 'is-complete' : 'is-pending' ?>">
+                                <span>
+                                    Fecha de culminación alcanzada
+                                    <strong>
+                                        <?= !empty($cierre['fecha_definida'])
+                                            ? htmlspecialchars((string) $cierre['fecha_fin_estimada'], ENT_QUOTES, 'UTF-8')
+                                            : 'Sin fecha definida' ?>
+                                    </strong>
+                                </span>
+                                <?php if (empty($cierre['fecha_cumplida'])): ?>
+                                    <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/detalleProyecto') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>&amp;return_parent=<?= urlencode($returnRoute) ?>">
+                                        Corregir fecha
+                                    </a>
+                                <?php else: ?>
+                                    <span class="project-close-state">Completo</span>
+                                <?php endif; ?>
+                            </li>
+                        </ul>
+                        <?php if (!empty($cierre['puede_cerrar'])): ?>
+                            <form method="POST" action="<?= BASE_PATH ?>index.php?uri=adminEmpresa/proyectos/cerrar">
+                                <input type="hidden" name="id_proyecto" value="<?= (int) $proyecto['id_proyecto'] ?>">
+                                <input type="hidden" name="return_to" value="<?= htmlspecialchars($returnRoute, ENT_QUOTES, 'UTF-8') ?>">
+                                <button type="submit" class="panel-btn panel-btn--danger">
+                                    <i class="bi bi-check2-circle" aria-hidden="true"></i> Confirmar cierre
+                                </button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </section>
+            <?php endif; ?>
         </main>
     </div>
     <?php require __DIR__ . '/../layout/footer.php'; ?>
+    <script>
+        (() => {
+            const dialog = document.getElementById('project-reassign-dialog');
+            const userId = document.getElementById('project-reassign-user-id');
+            const userLabel = document.getElementById('project-reassign-user');
+            const destination = document.getElementById('project-reassign-destination');
+
+            if (dialog && userId && userLabel && destination) {
+                document.querySelectorAll('[data-reassign-user]').forEach((trigger) => {
+                    trigger.addEventListener('click', () => {
+                        userId.value = trigger.dataset.reassignUser || '';
+                        userLabel.textContent = trigger.dataset.reassignName || '';
+                        destination.value = '';
+                        dialog.showModal();
+                        destination.focus();
+                    });
+                });
+                dialog.querySelectorAll('[data-close-reassign]').forEach((button) => {
+                    button.addEventListener('click', () => dialog.close());
+                });
+                dialog.addEventListener('click', (event) => {
+                    if (event.target === dialog) {
+                        dialog.close();
+                    }
+                });
+            }
+
+            const closeTrigger = document.querySelector('.project-close-trigger');
+            const closeDetails = document.getElementById('project-close-details');
+            const closeFeedback = document.getElementById('project-close-feedback');
+            if (closeTrigger && closeDetails && closeFeedback) {
+                closeTrigger.addEventListener('click', () => {
+                    const isExpanded = closeTrigger.getAttribute('aria-expanded') === 'true';
+                    closeTrigger.setAttribute('aria-expanded', String(!isExpanded));
+                    closeDetails.hidden = isExpanded;
+                    if (isExpanded) {
+                        return;
+                    }
+
+                    try {
+                        const pendientes = JSON.parse(closeTrigger.dataset.closePending || '[]');
+                        if (!Array.isArray(pendientes)) {
+                            throw new Error('Invalid project close requirements.');
+                        }
+                        if (pendientes.length > 0) {
+                            closeFeedback.textContent = 'Para cerrar el proyecto, complete: ' + pendientes.join(' ');
+                            closeFeedback.className = 'project-close-message project-close-message--pending';
+                            closeFeedback.setAttribute('role', 'alert');
+                        } else {
+                            closeFeedback.textContent = 'Todos los requisitos están completos. Confirma el cierre para finalizar el proyecto.';
+                            closeFeedback.className = 'project-close-message project-close-message--ready';
+                            closeFeedback.setAttribute('role', 'status');
+                        }
+                    } catch (error) {
+                        closeFeedback.textContent = 'No se pudieron cargar los requisitos pendientes. Actualiza la página e inténtalo de nuevo.';
+                        closeFeedback.className = 'project-close-message project-close-message--pending';
+                        closeFeedback.setAttribute('role', 'alert');
+                    }
+                });
+            }
+        })();
+    </script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Models\HistorialAsignacionModel;
+use App\Models\ProyectoModel;
 use App\Middleware\AuthMiddleware;
 
 class HistorialAsignacionController
@@ -12,7 +13,7 @@ class HistorialAsignacionController
         AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
 
         $busqueda = trim((string) ($_GET['busqueda'] ?? ''));
-        $limite = 50;
+        $limite = 20;
         $pagina = max(1, (int) ($_GET['pagina'] ?? 1));
         $model = new HistorialAsignacionModel((new \Config\Database())->getConnection());
         $total = $model->contarUsuariosConUltimoMovimiento($busqueda);
@@ -23,28 +24,61 @@ class HistorialAsignacionController
             $limite,
             ($pagina - 1) * $limite
         );
+        $desde = $total > 0 ? (($pagina - 1) * $limite) + 1 : 0;
+        $hasta = min($pagina * $limite, $total);
 
         require __DIR__ . '/../../views/adminUsuarios/historialMovimientosPersonal.php';
     }
 
     public function usuario(int $idUsuario): void
     {
-        AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
+        AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
 
-        $model = new HistorialAsignacionModel((new \Config\Database())->getConnection());
-        $trazabilidad = $model->obtenerTrazabilidadUsuario($idUsuario);
-        if ($idUsuario <= 0 || $trazabilidad === null) {
+        if ($idUsuario <= 0) {
             http_response_code(404);
             require __DIR__ . '/../../views/layout/404.php';
             return;
         }
 
+        $model = new HistorialAsignacionModel((new \Config\Database())->getConnection());
+        $total = $model->contarEventosUsuario($idUsuario);
+        $limite = 20;
+        $totalPaginas = max(1, (int) ceil($total / $limite));
+        $pagina = min(max(1, (int) ($_GET['pagina'] ?? 1)), $totalPaginas);
+        $desde = $total > 0 ? (($pagina - 1) * $limite) + 1 : 0;
+        $hasta = min($pagina * $limite, $total);
+        $trazabilidad = $model->obtenerTrazabilidadUsuario(
+            $idUsuario,
+            $limite,
+            ($pagina - 1) * $limite
+        );
+        if ($trazabilidad === null) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
+
+        $empresaModel = new \App\Models\EmpresaModel();
+        $areas = $empresaModel->getAllAreas();
+        $cargos = $empresaModel->getAllCargos();
+        $proyectosActivos = (new ProyectoModel())->obtenerProyectosActivos();
         require __DIR__ . '/../../views/adminUsuarios/trazabilidadUsuario.php';
     }
 
     public function proyecto(int $idProyecto): void
     {
-        AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
+        AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Jefe_Proyectos']);
+
+        $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
+        if (!\in_array($rolActual, ['admin', 'gerente_general'], true)
+            && !(new ProyectoModel())->jefeAsignadoAProyecto(
+                (int) ($_SESSION['id_usuario'] ?? 0),
+                $idProyecto
+            )) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
 
         $model = new HistorialAsignacionModel((new \Config\Database())->getConnection());
         $trazabilidad = $model->obtenerTrazabilidadProyecto($idProyecto);
@@ -69,7 +103,7 @@ class HistorialAsignacionController
             $tipo = '';
         }
         $busqueda = trim((string) ($_GET['busqueda'] ?? ''));
-        $limite = 50;
+        $limite = 20;
         $pagina = max(1, (int) ($_GET['pagina'] ?? 1));
         $database = new \Config\Database();
         $model = new HistorialAsignacionModel($database->getConnection());
@@ -77,6 +111,8 @@ class HistorialAsignacionController
         $totalPaginas = max(1, (int) ceil($total / $limite));
         $pagina = min($pagina, $totalPaginas);
         $registros = $model->listar($tipo, $busqueda, $limite, ($pagina - 1) * $limite);
+        $desde = $total > 0 ? (($pagina - 1) * $limite) + 1 : 0;
+        $hasta = min($pagina * $limite, $total);
 
         require __DIR__ . '/../../views/adminUsuarios/historialAsignaciones.php';
     }

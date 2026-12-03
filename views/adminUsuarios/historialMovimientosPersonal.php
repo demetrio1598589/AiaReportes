@@ -4,13 +4,11 @@ require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 use App\Middleware\AuthMiddleware;
 
 AuthMiddleware::checkRole(['Admin', 'Gerente_General']);
-$filtros = ['busqueda' => $busqueda];
-$urlPagina = static function (int $numero) use ($filtros): string {
-    return app_navigation_url(
-        'adminUsuarios/historialMovimientosPersonal',
-        'adminUsuarios/gestionUsuarios'
-    ) . '&pagina=' . $numero
-        . '&busqueda=' . rawurlencode($filtros['busqueda']);
+require_once __DIR__ . '/../layout/pager.php';
+$urlPagina = static function (int $numero) use ($busqueda): string {
+    return app_navigation_url('adminUsuarios/historialMovimientosPersonal', 'adminUsuarios/gestionUsuarios')
+        . '&pagina=' . $numero
+        . '&busqueda=' . rawurlencode($busqueda);
 };
 ?>
 <!DOCTYPE html>
@@ -48,20 +46,23 @@ $urlPagina = static function (int $numero) use ($filtros): string {
                 </div>
             </header>
 
-            <form method="GET" action="<?= BASE_PATH ?>index.php" class="panel-section">
+            <form method="GET" action="<?= BASE_PATH ?>index.php" class="panel-card movement-search">
                 <input type="hidden" name="uri" value="adminUsuarios/historialMovimientosPersonal">
-                <div class="form-row">
+                <input type="hidden" name="return_to" value="adminUsuarios/gestionUsuarios">
+                <div class="movement-search__row">
                     <div class="form-group">
                         <label for="busqueda">Buscar usuario por nombre o DNI</label>
                         <input id="busqueda" name="busqueda" type="search" value="<?= htmlspecialchars($busqueda, ENT_QUOTES, 'UTF-8') ?>">
                     </div>
+                    <button class="panel-btn panel-btn--primary" type="submit">
+                        <i class="bi bi-search" aria-hidden="true"></i> Buscar
+                    </button>
                 </div>
-                <button class="panel-btn panel-btn--primary" type="submit">Buscar</button>
             </form>
 
-            <section class="panel-section">
-                <div class="table-responsive">
-                    <table>
+            <section class="panel-card">
+                <div class="panel-table-wrap movement-table-wrap">
+                    <table class="panel-table movement-table">
                         <thead>
                             <tr>
                                 <th>Usuario</th>
@@ -87,7 +88,11 @@ $urlPagina = static function (int $numero) use ($filtros): string {
                                     ]);
                                     ?>
                                     <tr>
-                                        <td><?= htmlspecialchars($usuario['usuario_nombre'], ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td>
+                                            <a class="panel-link" href="<?= app_navigation_url('adminUsuarios/detalleUsuario', 'adminUsuarios/historialMovimientosPersonal') ?>&amp;id=<?= (int) $usuario['id_usuario'] ?>">
+                                                <?= htmlspecialchars($usuario['usuario_nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                            </a>
+                                        </td>
                                         <td>
                                             <?= htmlspecialchars(str_replace('_', ' ', $usuario['nombre_rol']), ENT_QUOTES, 'UTF-8') ?>
                                             · <?= htmlspecialchars($usuario['estado'], ENT_QUOTES, 'UTF-8') ?>
@@ -105,8 +110,8 @@ $urlPagina = static function (int $numero) use ($filtros): string {
                                         <td><?= htmlspecialchars((string) ($usuario['fecha_evento'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></td>
                                         <td>
                                             <a class="panel-btn panel-btn--ghost"
-                                                href="<?= app_navigation_url('adminUsuarios/trazabilidadUsuario', 'adminUsuarios/historialMovimientosPersonal') ?>&amp;id=<?= (int) $usuario['id_usuario'] ?>">
-                                                Ver usuario
+                                                href="<?= app_navigation_url('adminUsuarios/detalleUsuario', 'adminUsuarios/historialMovimientosPersonal') ?>&amp;id=<?= (int) $usuario['id_usuario'] ?>">
+                                                Ver perfil
                                             </a>
                                         </td>
                                     </tr>
@@ -115,15 +120,10 @@ $urlPagina = static function (int $numero) use ($filtros): string {
                         </tbody>
                     </table>
                 </div>
-                <nav aria-label="Paginación del historial de personal">
-                    <?php if ($pagina > 1): ?>
-                        <a href="<?= $urlPagina($pagina - 1) ?>">Anterior</a>
-                    <?php endif; ?>
-                    <span>Página <?= $pagina ?> de <?= $totalPaginas ?> · <?= $total ?> usuarios</span>
-                    <?php if ($pagina < $totalPaginas): ?>
-                        <a href="<?= $urlPagina($pagina + 1) ?>">Siguiente</a>
-                    <?php endif; ?>
-                </nav>
+                <footer class="panel-footer">
+                    <?= panelCount($desde, $hasta, $total, 'usuarios') ?>
+                    <?= panelPager($pagina, $totalPaginas, $urlPagina) ?>
+                </footer>
             </section>
         </main>
     </div>

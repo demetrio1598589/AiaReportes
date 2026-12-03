@@ -6,12 +6,20 @@ require_once __DIR__ . '/../models/EmpresaModel.php';
 require_once __DIR__ . '/../models/AsistenciaModel.php';
 require_once __DIR__ . '/../models/RolModel.php';
 require_once __DIR__ . '/../models/ProyectoModel.php';
+require_once __DIR__ . '/../models/HistorialAsignacionModel.php';
+require_once __DIR__ . '/../models/InformeModel.php';
+require_once __DIR__ . '/../models/NotificacionModel.php';
+require_once __DIR__ . '/../helpers/navigation.php';
 use App\Models\UsuarioModel;
 use App\Models\EmpresaModel;
 use App\Models\AsistenciaModel;
 use App\Models\RolModel;
 use App\Models\ProyectoModel;
+use App\Models\HistorialAsignacionModel;
+use App\Models\InformeModel;
+use App\Models\NotificacionModel;
 use App\Middleware\AuthMiddleware;
+use App\Controller\NotificacionController;
 
 class UsuarioController
 {
@@ -48,6 +56,119 @@ class UsuarioController
     public function listarParaVista()
     {
         return UsuarioModel::all();
+    }
+
+    public function detalle(string $seccion = 'perfil'): void
+    {
+        AuthMiddleware::checkRole(['Admin', 'Gerente_General', 'Administrador_Oficina']);
+
+        $idUsuario = (int) ($_GET['id'] ?? 0);
+        $usuario = $idUsuario > 0 ? $this->usuarioModel->obtenerIntegral($idUsuario) : null;
+        if ($usuario === null) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
+
+        $secciones = ['perfil', 'informes', 'asistencias', 'notificaciones'];
+        if (!in_array($seccion, $secciones, true)) {
+            http_response_code(404);
+            require __DIR__ . '/../../views/layout/404.php';
+            return;
+        }
+
+        $rolActual = (string) ($_SESSION['user_role'] ?? '');
+        $puedeVerNotificaciones = NotificacionController::puedeVerHistorial($rolActual);
+        if ($seccion === 'notificaciones' && !$puedeVerNotificaciones) {
+            http_response_code(403);
+            exit('No tiene permisos para consultar las notificaciones de este usuario.');
+        }
+
+        $rutaPorSeccion = [
+            'perfil' => 'adminUsuarios/detalleUsuario',
+            'informes' => 'adminUsuarios/detalleUsuario/informes',
+            'asistencias' => 'adminUsuarios/detalleUsuario/asistencias',
+            'notificaciones' => 'adminUsuarios/detalleUsuario/notificaciones',
+        ];
+        $rutaActual = $rutaPorSeccion[$seccion];
+        $returnRoute = app_navigation_return_route(
+            'adminUsuarios',
+            'adminUsuarios/crudUsuarios'
+        );
+        $rutasPermitidas = app_navigation_allowed_return_routes()['adminUsuarios'] ?? [];
+        $returnParentSolicitado = trim((string) ($_GET['return_parent'] ?? ''), '/');
+        $perfilReturnRoute = in_array($returnParentSolicitado, $rutasPermitidas, true)
+            ? $returnParentSolicitado
+            : $returnRoute;
+
+        $limite = 20;
+        $pagina = max(1, (int) ($_GET['pagina'] ?? 1));
+        $total = 0;
+        $registros = [];
+        $totalPaginas = 1;
+        $desde = 0;
+        $hasta = 0;
+
+        if ($seccion !== 'perfil') {
+            $idActor = (int) ($_SESSION['id_usuario'] ?? $_SESSION['user']['id_usuario'] ?? 0);
+            $esAlcanceGlobal = in_array(strtolower($rolActual), ['admin', 'gerente_general'], true);
+            $idsProyectosPermitidos = [];
+            if (!$esAlcanceGlobal) {
+                $proyectosAlcance = (new ProyectoModel())->getByUsuario($idActor);
+                $idsProyectosPermitidos = array_values(array_unique(array_map(
+                    static fn(array $proyecto): int => (int) $proyecto['id_proyecto'],
+                    $proyectosAlcance
+                )));
+            }
+
+            if ($seccion === 'informes') {
+                $modelo = new InformeModel();
+                $filtros = ['id_usuario' => $idUsuario];
+                if (!$esAlcanceGlobal) {
+                    $filtros['id_proyecto'] = $idsProyectosPermitidos;
+                }
+                $total = $modelo->contarHistorial($filtros);
+                $totalPaginas = max(1, (int) ceil($total / $limite));
+                $pagina = min($pagina, $totalPaginas);
+                $registros = $modelo->obtenerHistorial(
+                    $filtros,
+                    $limite,
+                    ($pagina - 1) * $limite
+                );
+            } elseif ($seccion === 'asistencias') {
+                $modelo = new AsistenciaModel($this->usuarioModel->getConnection());
+                $filtros = ['id_usuario' => $idUsuario];
+                if (!$esAlcanceGlobal) {
+                    $filtros['id_proyecto'] = $idsProyectosPermitidos;
+                }
+                $total = $modelo->contarHistorialAsistencias($filtros);
+                $totalPaginas = max(1, (int) ceil($total / $limite));
+                $pagina = min($pagina, $totalPaginas);
+                $registros = $modelo->obtenerHistorialAsistencias(
+                    $filtros,
+                    $limite,
+                    ($pagina - 1) * $limite
+                );
+            } elseif ($seccion === 'notificaciones') {
+                $modelo = new NotificacionModel($this->usuarioModel->getConnection());
+                $filtros = ['id_destinatario' => $idUsuario];
+                $total = $modelo->contarHistorial($filtros, $idActor, $rolActual);
+                $totalPaginas = max(1, (int) ceil($total / $limite));
+                $pagina = min($pagina, $totalPaginas);
+                $registros = $modelo->listarHistorial(
+                    $filtros,
+                    $limite,
+                    ($pagina - 1) * $limite,
+                    $idActor,
+                    $rolActual
+                );
+            }
+
+            $desde = $total > 0 ? (($pagina - 1) * $limite) + 1 : 0;
+            $hasta = min($pagina * $limite, $total);
+        }
+
+        require __DIR__ . '/../../views/adminUsuarios/detalleUsuario.php';
     }
 
     /**

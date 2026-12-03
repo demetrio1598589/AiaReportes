@@ -211,6 +211,29 @@ class ProyectoModel {
         return $project ?: null;
     }
 
+    public function jefeAsignadoAProyecto(int $idUsuario, int $idProyecto): bool
+    {
+        if ($idUsuario <= 0 || $idProyecto <= 0) {
+            return false;
+        }
+
+        $stmt = $this->db->prepare(
+            "SELECT 1
+             FROM asignaciones_proyecto ap
+             JOIN usuarios u ON u.id_usuario = ap.id_usuario AND u.estado = 'Activo'
+             JOIN roles r ON r.id_rol = u.id_rol AND r.nombre_rol = 'Jefe_Proyectos'
+             WHERE ap.id_usuario = :id_usuario
+               AND ap.id_proyecto = :id_proyecto
+             LIMIT 1"
+        );
+        $stmt->execute([
+            ':id_usuario' => $idUsuario,
+            ':id_proyecto' => $idProyecto,
+        ]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     public function getResponsablesGlobales(): array
     {
         $stmt = $this->db->query(
@@ -683,65 +706,7 @@ class ProyectoModel {
     {
         $this->db->beginTransaction();
         try {
-            $stmtProyecto = $this->db->prepare(
-                'SELECT estado_proyecto FROM proyectos WHERE id_proyecto = :id FOR UPDATE'
-            );
-            $stmtProyecto->execute([':id' => $idProyecto]);
-            $estadoProyecto = $stmtProyecto->fetchColumn();
-            if ($estadoProyecto === false || $estadoProyecto === 'Finalizado') {
-                throw new \RuntimeException('El proyecto no existe o ya está cerrado.');
-            }
-
-            $stmt = $this->db->prepare(
-                "SELECT r.nombre_rol
-                 FROM usuarios u
-                 JOIN roles r ON r.id_rol = u.id_rol
-                 JOIN asignaciones_proyecto ap ON ap.id_usuario = u.id_usuario
-                 WHERE u.id_usuario = :id_usuario AND ap.id_proyecto = :id_proyecto"
-            );
-            $stmt->execute([
-                ':id_usuario' => $idUsuario,
-                ':id_proyecto' => $idProyecto,
-            ]);
-            $rol = $stmt->fetchColumn();
-            if ($rol === false) {
-                throw new \RuntimeException('El empleado ya no está asignado a este proyecto.');
-            }
-
-            if ($rol === 'Jefe_Proyectos') {
-                $stmt = $this->db->prepare(
-                    "SELECT 1
-                     FROM asignaciones_proyecto ap
-                     JOIN usuarios u ON u.id_usuario = ap.id_usuario AND u.estado = 'Activo'
-                     JOIN roles r ON r.id_rol = u.id_rol AND r.nombre_rol = 'Jefe_Proyectos'
-                     WHERE ap.id_proyecto = :id_proyecto AND ap.id_usuario <> :id_usuario
-                     LIMIT 1"
-                );
-                $stmt->execute([
-                    ':id_proyecto' => $idProyecto,
-                    ':id_usuario' => $idUsuario,
-                ]);
-                if (!$stmt->fetchColumn()) {
-                    throw new \RuntimeException(
-                        'Asigne primero otro Jefe de Proyecto antes de liberar al jefe actual.'
-                    );
-                }
-            }
-
-            $stmt = $this->db->prepare(
-                'DELETE FROM asignaciones_proyecto
-                 WHERE id_usuario = :id_usuario AND id_proyecto = :id_proyecto'
-            );
-            $stmt->execute([
-                ':id_usuario' => $idUsuario,
-                ':id_proyecto' => $idProyecto,
-            ]);
-            (new HistorialAsignacionModel($this->db))->registrarCambio(
-                $idUsuario,
-                'Proyecto',
-                $idProyecto,
-                null
-            );
+            $this->retirarUsuarioProyectoTx($idUsuario, $idProyecto);
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -749,6 +714,115 @@ class ProyectoModel {
             }
             throw $e;
         }
+    }
+
+    public function reasignarUsuarioProyecto(int $idUsuario, int $idProyectoOrigen, int $idProyectoDestino): void
+    {
+        if ($idProyectoOrigen === $idProyectoDestino) {
+            throw new \RuntimeException('Seleccione un proyecto distinto al actual.');
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $this->bloquearUsuarioYObtenerRol($idUsuario);
+            $idsProyectos = [$idProyectoOrigen, $idProyectoDestino];
+            sort($idsProyectos, SORT_NUMERIC);
+            $stmt = $this->db->prepare(
+                'SELECT id_proyecto, estado_proyecto
+                 FROM proyectos
+                 WHERE id_proyecto IN (:primero, :segundo)
+                 ORDER BY id_proyecto
+                 FOR UPDATE'
+            );
+            $stmt->execute([
+                ':primero' => $idsProyectos[0],
+                ':segundo' => $idsProyectos[1],
+            ]);
+            $proyectos = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+            if (\count($proyectos) !== 2) {
+                throw new \RuntimeException('No se encontraron ambos proyectos para completar la reasignación.');
+            }
+            if ($proyectos[$idProyectoOrigen] === 'Finalizado') {
+                throw new \RuntimeException('No se puede reasignar personal desde un proyecto cerrado.');
+            }
+
+            $eraResponsable = $this->retirarUsuarioProyectoTx($idUsuario, $idProyectoOrigen);
+            if ($eraResponsable) {
+                $this->asignarApoyoProyectoTx($idUsuario, $idProyectoDestino);
+            } else {
+                $this->asignarProyectoAUsuarioTx($idUsuario, $idProyectoDestino);
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    private function retirarUsuarioProyectoTx(int $idUsuario, int $idProyecto): bool
+    {
+        $stmtProyecto = $this->db->prepare(
+            'SELECT estado_proyecto FROM proyectos WHERE id_proyecto = :id FOR UPDATE'
+        );
+        $stmtProyecto->execute([':id' => $idProyecto]);
+        $estadoProyecto = $stmtProyecto->fetchColumn();
+        if ($estadoProyecto === false || $estadoProyecto === 'Finalizado') {
+            throw new \RuntimeException('El proyecto no existe o ya está cerrado.');
+        }
+
+        $stmt = $this->db->prepare(
+            "SELECT r.nombre_rol, ap.es_responsable
+             FROM usuarios u
+             JOIN roles r ON r.id_rol = u.id_rol
+             JOIN asignaciones_proyecto ap ON ap.id_usuario = u.id_usuario
+             WHERE u.id_usuario = :id_usuario AND ap.id_proyecto = :id_proyecto"
+        );
+        $stmt->execute([
+            ':id_usuario' => $idUsuario,
+            ':id_proyecto' => $idProyecto,
+        ]);
+        $asignacion = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$asignacion) {
+            throw new \RuntimeException('El usuario ya no está asignado a este proyecto.');
+        }
+
+        if ($asignacion['nombre_rol'] === 'Jefe_Proyectos') {
+            $stmt = $this->db->prepare(
+                "SELECT 1
+                 FROM asignaciones_proyecto ap
+                 JOIN usuarios u ON u.id_usuario = ap.id_usuario AND u.estado = 'Activo'
+                 JOIN roles r ON r.id_rol = u.id_rol AND r.nombre_rol = 'Jefe_Proyectos'
+                 WHERE ap.id_proyecto = :id_proyecto AND ap.id_usuario <> :id_usuario
+                 LIMIT 1"
+            );
+            $stmt->execute([
+                ':id_proyecto' => $idProyecto,
+                ':id_usuario' => $idUsuario,
+            ]);
+            if (!$stmt->fetchColumn()) {
+                throw new \RuntimeException(
+                    'Asigne primero otro Jefe de Proyecto antes de liberar al jefe actual.'
+                );
+            }
+        }
+
+        $stmt = $this->db->prepare(
+            'DELETE FROM asignaciones_proyecto
+             WHERE id_usuario = :id_usuario AND id_proyecto = :id_proyecto'
+        );
+        $stmt->execute([
+            ':id_usuario' => $idUsuario,
+            ':id_proyecto' => $idProyecto,
+        ]);
+        (new HistorialAsignacionModel($this->db))->registrarCambio(
+            $idUsuario,
+            'Proyecto',
+            $idProyecto,
+            null
+        );
+        return (bool) $asignacion['es_responsable'];
     }
 
     public function obtenerProyectosActivos()

@@ -6,8 +6,6 @@ La nueva interfaz deberá ofrecer una experiencia moderna, intuitiva, consistent
 
 2. Nueva vista como única base de desarrollo
 Todas las actualizaciones deberán implementarse sobre la nueva interfaz, dejando por completo el uso de imagenes.
-No realizar modificaciones ni agregar funcionalidades en la vista anterior.
-Conservar la vista anterior únicamente como referencia histórica y funcional.
 Reutilizar código, consultas, servicios, controladores y lógica de negocio cuando sean compatibles.
 Mantener consistencia visual y arquitectónica en todos los módulos.
 3. Referencia principal: Emil Kowalski
@@ -87,18 +85,6 @@ Componentes reutilizables.
 Estados de interacción compartidos.
 Evitar implementar estilos aislados para cada módulo.
 
-5.1. Módulo de informes
-Unificar la gestión, revisión, historial, trazabilidad, informes generados y consultas propias bajo los componentes de la nueva vista.
-Usar iconografía vectorial y eliminar imágenes decorativas de las tarjetas de navegación.
-En consultas de gestión, filtrar en cascada por proyecto y luego por los usuarios con informes de ese proyecto; al elegir un usuario, mostrar únicamente sus informes.
-Aplicar los alcances de proyecto definidos por rol tanto en la interfaz como en el servidor; rechazar proyectos o usuarios fuera del alcance autorizado.
-Paginar los listados y mostrar el rango de resultados de la página actual (por ejemplo, 21–40 de 137), conservando los filtros al cambiar de página o volver del detalle.
-Mantener visibles el estado, el autor, el proyecto, la versión y los enlaces a observaciones e historial cuando correspondan.
-Permitir asignar varios proyectos a una persona y mantener diarios, semanales y calendarios separados por el proyecto seleccionado; no sustituir asignaciones existentes al agregar otra.
-Generar informes solo dentro de la vigencia del proyecto. Los diarios automáticos se crean únicamente para días laborables con asistencia; los semanales requieren al menos un diario del mismo proyecto en esa semana. No generar informes de proyectos finalizados antes de la semana seleccionada.
-Bloquear edición y guardado de informes con más de 30 días. El revisor puede archivar un informe vencido incompleto o sin corrección, conservando el informe, sus versiones y el registro de motivo, autor y fecha del archivo.
-Evitar más de un informe semanal por usuario, proyecto y semana; antes de crear la restricción, comprobar duplicados existentes.
-
 6. Adaptabilidad y accesibilidad
 Diseño adaptable a computadoras, tablets y móviles.
 Navegación compatible con teclado.
@@ -120,11 +106,4 @@ Comprobar rendimiento y ausencia de errores.
 8. Regla obligatoria
 TODA ACTUALIZACIÓN FUTURA SE REALIZARÁ EXCLUSIVAMENTE SOBRE LA NUEVA VISTA.
 
-No se deberá continuar desarrollando ni modificando la vista anterior.
-
 Emil Kowalski será la referencia principal para los criterios de calidad visual, diseño de interacción, microanimaciones y pulido de componentes. Sus principios deberán aplicarse con criterio, sin copiar literalmente un diseño específico ni sacrificar la identidad visual del sistema.
-
-9. Resultado esperado
-Construir una nueva interfaz profesional, moderna y coherente, donde cada interacción se sienta natural, cada componente tenga un comportamiento cuidado y el usuario pueda navegar por todo el sistema de forma intuitiva.
-
-La prioridad no será solamente que el sistema funcione, sino que se sienta bien construido, rápido, preciso y agradable de utilizar.

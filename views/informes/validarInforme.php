@@ -200,11 +200,17 @@ usort($tarjetasRevision, static function (array $a, array $b): int {
 
 $estadoInforme = (string) ($informe['estado_informe'] ?? '');
 $puedeRevisar = in_array($estadoInforme, ['Enviado', 'En Revision', 'Observado', 'En Correccion'], true);
+$obsTotal = (int) ($obsResumen['total'] ?? 0);
 $obsAbiertas = (int) ($obsResumen['abiertas'] ?? 0);
+$obsSubsanadas = (int) ($obsResumen['subsanadas'] ?? 0);
+$obsCerradas = (int) ($obsResumen['cerradas'] ?? 0);
 $puedeArchivar = $informe
     && in_array($rolActual, ['admin', 'gerente_general', 'jefe_proyectos', 'residente_obra', 'administrador_oficina'], true)
     && !in_array($estadoInforme, ['Aprobado', 'Archivado'], true)
     && (string) $informe['fecha_informe'] < date('Y-m-d', strtotime('-' . InformeController::DIAS_GENERACION_SIN_ASISTENCIA . ' days'));
+$accionRevisionInicial = $puedeArchivar
+    ? 'archivar'
+    : ($puedeRevisar ? 'aprobar' : '');
 
 // El semanal es el hito primordial: al aprobarse cierra sus observaciones y
 // aprueba sus diarios, por eso no se bloquea por esos contadores. Un diario sí
@@ -227,8 +233,8 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
 <head>
     <meta charset="UTF-8">
     <title>Revisar Informes</title>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css?v=20261202a">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
@@ -692,7 +698,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
             }
         }
     </style>
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261130c">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/reportes.css?v=20261202a">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
 </head>
 
@@ -1015,9 +1021,6 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                                     Estado: <?= htmlspecialchars($estadoInforme) ?>
                                 </span>
                                 <span class="version-badge">Versión actual: v<?= max(1, (int) ($informe['version_actual'] ?? 1)) ?></span>
-                                <?php if ($obsAbiertas > 0): ?>
-                                    <span class="obs-contador abiertas"><?= $obsAbiertas ?> observación(es) abierta(s)</span>
-                                <?php endif; ?>
                             </div>
                         </div>
 
@@ -1135,6 +1138,18 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                     </div> <!-- .revision-main -->
 
                     <aside class="revision-side">
+                        <section class="observaciones-panel review-observation-summary" aria-labelledby="review-observation-summary-title">
+                            <div class="review-observation-summary__header">
+                                <h3 id="review-observation-summary-title">Resumen de observaciones</h3>
+                                <p>Estado actual de las observaciones registradas para este informe.</p>
+                            </div>
+                            <div class="observaciones-resumen review-observation-summary__stats">
+                                <span class="obs-chip obs-chip-total">Total: <?= $obsTotal ?></span>
+                                <span class="obs-chip obs-chip-abiertas">Abiertas: <?= $obsAbiertas ?></span>
+                                <span class="obs-chip obs-chip-subsanadas">Subsanadas: <?= $obsSubsanadas ?></span>
+                                <span class="obs-chip obs-chip-cerradas">Cerradas: <?= $obsCerradas ?></span>
+                            </div>
+                        </section>
 
                         <?php
                         $observaciones = $datosRevision['observaciones'];
@@ -1147,140 +1162,199 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                         require __DIR__ . '/_observacionesInforme.php';
                         ?>
 
-                        <?php if ($puedeRevisar): ?>
-                            <div class="obs-nueva-caja">
-                                <h3>Nueva revisión</h3>
-                                <p class="observaciones-help">Registre una o varias observaciones por sección. Al guardar se
-                                    crea una versión oficial <strong>Revision</strong> y el informe pasa a
-                                    <strong>Observado</strong>.</p>
+                        <?php if ($puedeRevisar || $puedeArchivar): ?>
+                            <section class="review-actions-card" aria-labelledby="review-actions-title">
+                                <header class="review-actions-card__header">
+                                    <h3 id="review-actions-title">Acciones del informe</h3>
+                                    <p>Selecciona la acción que corresponde al resultado de la revisión.</p>
+                                </header>
 
-                                <form method="POST"
-                                    action="<?= BASE_PATH ?>index.php?uri=informes/procesarRevision"
-                                    id="form-revision">
-                                    <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
-                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
-                                        <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
-                                            value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?php endforeach; ?>
-
-                                    <div class="obs-fila" style="grid-template-columns: 1fr;">
-                                        <div>
-                                            <label for="comentario_revision"><strong>Comentario general</strong></label>
-                                            <textarea id="comentario_revision" name="comentario_revision" rows="3"
-                                                placeholder="Resumen de la revisión (opcional). Se registrará como observación General."></textarea>
-                                        </div>
-                                    </div>
-
-                                    <label class="obs-desplegar">
-                                        <input type="checkbox" id="chk-especificar" onchange="desplegarEspecificar(this)">
-                                        Especificar por sección y prioridad
-                                    </label>
-
-                                    <div id="obs-filas" hidden>
-                                        <div class="obs-fila">
-                                            <select name="observaciones[0][seccion]">
-                                                <?php foreach ($seccionesObservacion as $valor => $etiqueta): ?>
-                                                    <option value="<?= htmlspecialchars($valor) ?>"><?= htmlspecialchars($etiqueta) ?></option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                            <select name="observaciones[0][prioridad]">
-                                                <?php foreach ($prioridadesObservacion as $prioridad): ?>
-                                                    <option value="<?= $prioridad ?>" <?= $prioridad === 'Media' ? 'selected' : '' ?>>
-                                                        <?= $prioridad ?>
-                                                    </option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                            <textarea name="observaciones[0][observacion]"
-                                                placeholder="Describa la observación con precisión..."></textarea>
-                                            <button type="button" class="obs-quitar"
-                                                onclick="quitarFilaObservacion(this)">✕</button>
-                                        </div>
-                                    </div>
-
-                                    <div class="obs-form-acciones">
-                                        <button type="button" class="btn-obs-add" onclick="agregarFilaObservacion()">
-                                            + Añadir otra observación
-                                        </button>
-                                        <button type="submit" class="btn-obs-save"
-                                            onclick="return confirm('¿Guardar la revisión y crear la versión oficial?')">
-                                            Guardar revisión y crear versión
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-                        <?php endif; ?>
-
-                        <div class="validation-actions">
-                            <h3>Aprobación del informe</h3>
-                            <?php if ($puedeRevisar): ?>
-                                <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/aprobarInforme"
-                                    style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center; width:100%;">
-                                    <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
-                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
-                                        <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
-                                            value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?php endforeach; ?>
-                                    <div style="width:100%;">
-                                        <label for="comentario_aprobacion"><strong>Comentario de aprobación</strong></label>
-                                        <textarea id="comentario_aprobacion" name="comentario_aprobacion" rows="3"
-                                            placeholder="Comentario de aprobación (opcional)"></textarea>
-                                    </div>
-                                    <button type="submit" class="btn-aprobar" <?= $puedeAprobar ? '' : 'disabled' ?>
-                                        onclick="return confirm('<?= $esInformeSemanal
-                                            ? '¿Aprobar el informe semanal? Se cerrarán sus observaciones y se aprobarán los diarios de la semana.'
-                                            : '¿Aprobar el informe y registrar la versión final?' ?>')">
-                                        Aprobar Informe
-                                    </button>
-                                    <?php if ($esInformeSemanal): ?>
-                                        <small style="width:100%; text-align:center; color:#475569;">
-                                            Al aprobar el semanal se cerrarán las observaciones abiertas<?= $obsAbiertas > 0 ? " ({$obsAbiertas})" : '' ?>
-                                            y se aprobarán los informes diarios de la semana<?= $diariosPendientesSemanal > 0 ? " ({$diariosPendientesSemanal})" : '' ?>.
-                                        </small>
-                                    <?php elseif (!$puedeAprobar): ?>
-                                        <small style="width:100%; text-align:center; color:#b45309; font-weight:600;">
-                                            La aprobación está bloqueada: existen <?= $obsAbiertas ?> observación(es)
-                                            Pendiente(s) o En Proceso.
-                                        </small>
+                                <div class="review-file-nav" role="tablist" aria-label="Acciones de revisión">
+                                    <?php if ($puedeRevisar): ?>
+                                        <button type="button" class="review-file-nav__tab review-file-nav__tab--aprobar" role="tab"
+                                            id="review-tab-aprobar" aria-controls="review-panel-aprobar"
+                                            aria-selected="<?= $accionRevisionInicial === 'aprobar' ? 'true' : 'false' ?>"
+                                            tabindex="<?= $accionRevisionInicial === 'aprobar' ? '0' : '-1' ?>"
+                                            data-review-tab="aprobar">Aprobar</button>
+                                        <button type="button" class="review-file-nav__tab review-file-nav__tab--observar" role="tab"
+                                            id="review-tab-observar" aria-controls="review-panel-observar"
+                                            aria-selected="<?= $accionRevisionInicial === 'observar' ? 'true' : 'false' ?>"
+                                            tabindex="<?= $accionRevisionInicial === 'observar' ? '0' : '-1' ?>"
+                                            data-review-tab="observar">Observar</button>
                                     <?php endif; ?>
-                                </form>
-                            <?php else: ?>
-                                <div
-                                    style="padding:15px; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; border-radius:6px; text-align:center;">
-                                    Este informe ya no requiere validación (Estado Actual: <?= htmlspecialchars($estadoInforme) ?>)
+                                    <?php if ($puedeArchivar): ?>
+                                        <button type="button" class="review-file-nav__tab review-file-nav__tab--archivar" role="tab"
+                                            id="review-tab-archivar" aria-controls="review-panel-archivar"
+                                            aria-selected="<?= $accionRevisionInicial === 'archivar' ? 'true' : 'false' ?>"
+                                            tabindex="<?= $accionRevisionInicial === 'archivar' ? '0' : '-1' ?>"
+                                            data-review-tab="archivar">Archivar</button>
+                                    <?php endif; ?>
                                 </div>
-                            <?php endif; ?>
-                        </div>
 
-                        <?php if ($puedeArchivar): ?>
-                            <div class="validation-actions" style="margin-top:16px;">
-                                <h3>Archivar informe vencido</h3>
-                                <p>El archivo conserva el informe y su historial; no elimina contenido ni versiones.</p>
-                                <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/archivarInforme"
-                                    style="display:grid; gap:10px; width:100%;">
-                                    <input type="hidden" name="id_informe" value="<?= (int) $informe['id_informe'] ?>">
-                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
-                                        <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
-                                            value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?php endforeach; ?>
-                                    <label for="motivo_archivo"><strong>Motivo</strong></label>
-                                    <select id="motivo_archivo" name="motivo_archivo" required>
-                                        <option value="">Seleccione un motivo...</option>
-                                        <option value="Incompleto">Incompleto</option>
-                                        <option value="Sin correccion">Sin corrección</option>
-                                    </select>
-                                    <label for="comentario_archivo"><strong>Constancia (opcional)</strong></label>
-                                    <textarea id="comentario_archivo" name="comentario_archivo" rows="3" maxlength="2000"
-                                        placeholder="Detalle breve del motivo del archivo"></textarea>
-                                    <button type="submit" class="btn-aprobar"
-                                        onclick="return confirm('¿Archivar este informe? La acción quedará en el historial y no podrá editarse.')">
-                                        Archivar informe
-                                    </button>
-                                </form>
-                            </div>
+                                <div class="review-action-panels">
+                                    <?php if ($puedeRevisar): ?>
+                                        <section class="review-action-panel" id="review-panel-aprobar" role="tabpanel"
+                                            aria-labelledby="review-tab-aprobar" data-review-panel="aprobar"
+                                            <?= $accionRevisionInicial === 'aprobar' ? '' : 'hidden' ?>>
+                                            <h4>Aprobar informe</h4>
+                                            <p class="review-action-panel__description">Confirma que el informe cumple con los requisitos de revisión.</p>
+                                            <div class="validation-actions">
+                                                <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/aprobarInforme">
+                                                    <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
+                                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
+                                                        <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                                            value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <?php endforeach; ?>
+                                                    <label for="comentario_aprobacion"><strong>Comentario de aprobación</strong></label>
+                                                    <textarea id="comentario_aprobacion" name="comentario_aprobacion" rows="3"
+                                                        placeholder="Comentario de aprobación (opcional)"></textarea>
+                                                    <button type="submit" class="btn-aprobar" <?= $puedeAprobar ? '' : 'disabled' ?>
+                                                        onclick="return confirm('<?= $esInformeSemanal
+                                                            ? '¿Aprobar el informe semanal? Se cerrarán sus observaciones y se aprobarán los diarios de la semana.'
+                                                            : '¿Aprobar el informe y registrar la versión final?' ?>')">
+                                                        Aprobar informe
+                                                    </button>
+                                                    <?php if ($esInformeSemanal): ?>
+                                                        <small>
+                                                            Al aprobar el semanal se cerrarán las observaciones abiertas<?= $obsAbiertas > 0 ? " ({$obsAbiertas})" : '' ?>
+                                                            y se aprobarán los informes diarios de la semana<?= $diariosPendientesSemanal > 0 ? " ({$diariosPendientesSemanal})" : '' ?>.
+                                                        </small>
+                                                    <?php elseif (!$puedeAprobar): ?>
+                                                        <small class="review-action-panel__warning">
+                                                            La aprobación está bloqueada: existen <?= $obsAbiertas ?> observación(es)
+                                                            Pendiente(s) o En Proceso.
+                                                        </small>
+                                                    <?php endif; ?>
+                                                </form>
+                                            </div>
+                                        </section>
+
+                                        <section class="review-action-panel" id="review-panel-observar" role="tabpanel"
+                                            aria-labelledby="review-tab-observar" data-review-panel="observar" hidden>
+                                            <h4>Observar informe</h4>
+                                            <p class="review-action-panel__description">Registra las correcciones necesarias. Al guardar se crea una nueva versión oficial observada.</p>
+                                            <div class="obs-nueva-caja">
+                                                <form method="POST"
+                                                    action="<?= BASE_PATH ?>index.php?uri=informes/procesarRevision"
+                                                    id="form-revision">
+                                                    <input type="hidden" name="id_informe" value="<?= $idInforme ?>">
+                                                    <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
+                                                        <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                                            value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <?php endforeach; ?>
+
+                                                    <div class="obs-fila" style="grid-template-columns: 1fr;">
+                                                        <div>
+                                                            <label for="comentario_revision"><strong>Comentario general</strong></label>
+                                                            <textarea id="comentario_revision" name="comentario_revision" rows="3"
+                                                                placeholder="Resumen de la revisión (opcional). Se registrará como observación General."></textarea>
+                                                        </div>
+                                                    </div>
+
+                                                    <label class="obs-desplegar">
+                                                        <input type="checkbox" id="chk-especificar" onchange="desplegarEspecificar(this)">
+                                                        Especificar por sección y prioridad
+                                                    </label>
+
+                                                    <div id="obs-filas" hidden>
+                                                        <div class="obs-fila">
+                                                            <select name="observaciones[0][seccion]">
+                                                                <?php foreach ($seccionesObservacion as $valor => $etiqueta): ?>
+                                                                    <option value="<?= htmlspecialchars($valor) ?>"><?= htmlspecialchars($etiqueta) ?></option>
+                                                                <?php endforeach; ?>
+                                                            </select>
+                                                            <select name="observaciones[0][prioridad]">
+                                                                <?php foreach ($prioridadesObservacion as $prioridad): ?>
+                                                                    <option value="<?= $prioridad ?>" <?= $prioridad === 'Media' ? 'selected' : '' ?>>
+                                                                        <?= $prioridad ?>
+                                                                    </option>
+                                                                <?php endforeach; ?>
+                                                            </select>
+                                                            <textarea name="observaciones[0][observacion]"
+                                                                placeholder="Describa la observación con precisión..."></textarea>
+                                                            <button type="button" class="obs-quitar"
+                                                                onclick="quitarFilaObservacion(this)">✕</button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="obs-form-acciones">
+                                                        <button type="button" class="btn-obs-add" onclick="agregarFilaObservacion()">
+                                                            + Añadir otra observación
+                                                        </button>
+                                                        <button type="submit" class="btn-obs-save"
+                                                            onclick="return confirm('¿Guardar la revisión y crear la versión oficial?')">
+                                                            Guardar observación y crear versión
+                                                        </button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </section>
+                                    <?php endif; ?>
+
+                                    <?php if ($puedeArchivar): ?>
+                                        <section class="review-action-panel" id="review-panel-archivar" role="tabpanel"
+                                            aria-labelledby="review-tab-archivar" data-review-panel="archivar"
+                                            <?= $accionRevisionInicial === 'archivar' ? '' : 'hidden' ?>>
+                                            <h4>Archivar informe vencido</h4>
+                                            <p class="review-action-panel__description">El archivo conserva el informe y su historial; no elimina contenido ni versiones.</p>
+                                            <form method="POST" action="<?= BASE_PATH ?>index.php?uri=informes/archivarInforme">
+                                                <input type="hidden" name="id_informe" value="<?= (int) $informe['id_informe'] ?>">
+                                                <input type="hidden" name="return_to" value="<?= htmlspecialchars($rutaRetorno, ENT_QUOTES, 'UTF-8') ?>">
+                                                <?php foreach ($parametrosContextoRetorno as $claveContexto => $valorContexto): ?>
+                                                    <input type="hidden" name="return_params[<?= htmlspecialchars($claveContexto, ENT_QUOTES, 'UTF-8') ?>]"
+                                                        value="<?= htmlspecialchars($valorContexto, ENT_QUOTES, 'UTF-8') ?>">
+                                                <?php endforeach; ?>
+                                                <label for="motivo_archivo"><strong>Motivo</strong></label>
+                                                <select id="motivo_archivo" name="motivo_archivo" required>
+                                                    <option value="">Seleccione un motivo...</option>
+                                                    <option value="Incompleto">Incompleto</option>
+                                                    <option value="Sin correccion">Sin corrección</option>
+                                                </select>
+                                                <label for="comentario_archivo"><strong>Constancia (opcional)</strong></label>
+                                                <textarea id="comentario_archivo" name="comentario_archivo" rows="3" maxlength="2000"
+                                                    placeholder="Detalle breve del motivo del archivo"></textarea>
+                                                <button type="submit" class="btn-aprobar"
+                                                    onclick="return confirm('¿Archivar este informe? La acción quedará en el historial y no podrá editarse.')">
+                                                    Archivar informe
+                                                </button>
+                                            </form>
+                                        </section>
+                                    <?php endif; ?>
+                                </div>
+                            </section>
                         <?php endif; ?>
+
+                        <section class="versiones-panel revision-status-history">
+                            <div class="versiones-panel-header">
+                                <h3>Historial de estados</h3>
+                            </div>
+                            <?php if (empty($historialEstados)): ?>
+                                <p class="versiones-empty">Todavía no hay cambios de estado registrados.</p>
+                            <?php else: ?>
+                                <ul class="historial-lista">
+                                    <?php foreach ($historialEstados as $evento): ?>
+                                        <li>
+                                            <strong><?= htmlspecialchars((string) $evento['estado_nuevo']) ?></strong>
+                                            <?php if (!empty($evento['estado_anterior'])): ?>
+                                                <span style="color:#6b7280;">(antes:
+                                                    <?= htmlspecialchars((string) $evento['estado_anterior']) ?>)</span>
+                                            <?php endif; ?>
+                                            <span class="historial-fecha">
+                                                <?= htmlspecialchars((string) $evento['fecha_cambio']) ?>
+                                                · <?= htmlspecialchars((string) $evento['usuario']) ?>
+                                            </span>
+                                            <?php if (!empty($evento['motivo'])): ?>
+                                                <div style="color:#4b5563; font-size:0.9rem;">
+                                                    <?= htmlspecialchars((string) $evento['motivo']) ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            <?php endif; ?>
+                        </section>
                     </aside>
                     </div> <!-- .revision-layout -->
 
@@ -1289,36 +1363,6 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                     $rutaRegresoVersiones = 'informes/validarInforme';
                     require __DIR__ . '/_versionesInforme.php';
                     ?>
-
-                    <div class="versiones-panel" style="margin-top:24px;">
-                        <div class="versiones-panel-header">
-                            <h3>Historial de estados</h3>
-                        </div>
-                        <?php if (empty($historialEstados)): ?>
-                            <p class="versiones-empty">Todavía no hay cambios de estado registrados.</p>
-                        <?php else: ?>
-                            <ul class="historial-lista">
-                                <?php foreach ($historialEstados as $evento): ?>
-                                    <li>
-                                        <strong><?= htmlspecialchars((string) $evento['estado_nuevo']) ?></strong>
-                                        <?php if (!empty($evento['estado_anterior'])): ?>
-                                            <span style="color:#6b7280;">(antes:
-                                                <?= htmlspecialchars((string) $evento['estado_anterior']) ?>)</span>
-                                        <?php endif; ?>
-                                        <span class="historial-fecha">
-                                            <?= htmlspecialchars((string) $evento['fecha_cambio']) ?>
-                                            · <?= htmlspecialchars((string) $evento['usuario']) ?>
-                                        </span>
-                                        <?php if (!empty($evento['motivo'])): ?>
-                                            <div style="color:#4b5563; font-size:0.9rem;">
-                                                <?= htmlspecialchars((string) $evento['motivo']) ?>
-                                            </div>
-                                        <?php endif; ?>
-                                    </li>
-                                <?php endforeach; ?>
-                            </ul>
-                        <?php endif; ?>
-                    </div>
 
                     <script>
                         let contadorObservaciones = 1;
@@ -1375,6 +1419,43 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                             }
                             boton.closest('.obs-fila').remove();
                         }
+
+                        (function () {
+                            const tabs = Array.from(document.querySelectorAll('[data-review-tab]'));
+                            const panels = Array.from(document.querySelectorAll('[data-review-panel]'));
+                            if (!tabs.length) return;
+
+                            function activarPestana(tab) {
+                                const seleccionada = tab.dataset.reviewTab;
+                                tabs.forEach((item) => {
+                                    const activa = item === tab;
+                                    item.setAttribute('aria-selected', activa ? 'true' : 'false');
+                                    item.tabIndex = activa ? 0 : -1;
+                                });
+                                panels.forEach((panel) => {
+                                    panel.hidden = panel.dataset.reviewPanel !== seleccionada;
+                                    panel.tabIndex = 0;
+                                });
+                            }
+
+                            tabs.forEach((tab, index) => {
+                                tab.addEventListener('click', () => activarPestana(tab));
+                                tab.addEventListener('keydown', (event) => {
+                                    let siguiente = index;
+                                    if (event.key === 'ArrowRight') siguiente = (index + 1) % tabs.length;
+                                    else if (event.key === 'ArrowLeft') siguiente = (index - 1 + tabs.length) % tabs.length;
+                                    else if (event.key === 'Home') siguiente = 0;
+                                    else if (event.key === 'End') siguiente = tabs.length - 1;
+                                    else return;
+
+                                    event.preventDefault();
+                                    tabs[siguiente].focus();
+                                    activarPestana(tabs[siguiente]);
+                                });
+                            });
+
+                            activarPestana(tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') || tabs[0]);
+                        })();
                     </script>
                 <?php endif; ?>
             <?php endif; ?>

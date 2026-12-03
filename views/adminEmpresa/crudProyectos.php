@@ -44,10 +44,10 @@ $hasta = min($offset + $limit, $total_proyectos);
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/proyectos.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261201">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261202">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
@@ -253,7 +253,6 @@ $hasta = min($offset + $limit, $total_proyectos);
                                     <span class="project-admin-status project-admin-status--<?= htmlspecialchars($statusClass, ENT_QUOTES, 'UTF-8') ?>">
                                         <?= htmlspecialchars($proyecto['estado_proyecto'] ?? '') ?>
                                     </span>
-                                    <i class="bi bi-arrow-up-right project-admin-card__arrow" aria-hidden="true"></i>
                                 </span>
                                 <h3><?= htmlspecialchars($proyecto['nombre_proyecto'] ?? '') ?></h3>
                                 <p class="project-admin-card__location">
@@ -278,18 +277,11 @@ $hasta = min($offset + $limit, $total_proyectos);
                                         ? 'Sin fecha de fin'
                                         : htmlspecialchars($proyecto['fecha_fin_estimada'] ?? '-') ?>
                                 </span>
+                                <span class="project-admin-card__footer">
+                                    <span>Ver proyecto</span>
+                                    <i class="bi bi-arrow-right project-admin-card__arrow" aria-hidden="true"></i>
+                                </span>
                             </a>
-                            <div class="project-admin-card__actions">
-                                <a href="<?= $projectUrl ?>">Administrar proyecto</a>
-                                <a href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/crudProyectos') ?>&amp;id=<?= (int) $proyecto['id_proyecto'] ?>"
-                                    aria-label="Editar <?= htmlspecialchars($proyecto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?>">
-                                    <i class="bi bi-pencil" aria-hidden="true"></i> Editar
-                                </a>
-                                <a href="<?= app_navigation_url('adminEmpresa/proyectos/delete/' . (int) $proyecto['id_proyecto'], 'adminEmpresa/crudProyectos') ?>"
-                                    onclick="return confirm(<?= htmlspecialchars(json_encode('¿Eliminar el proyecto ' . $proyecto['nombre_proyecto'] . '?'), ENT_QUOTES, 'UTF-8') ?>)">
-                                    <i class="bi bi-trash" aria-hidden="true"></i> Eliminar
-                                </a>
-                            </div>
                         </article>
                     <?php endforeach; ?>
                 <?php endif; ?>

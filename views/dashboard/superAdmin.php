@@ -13,7 +13,6 @@ if (!$usuario) {
     exit;
 }
 
-$idUsuario = (int) ($usuario['id_usuario'] ?? 0);
 $nombre = trim((string) ($usuario['nombres'] ?? 'Usuario'));
 $rolActual = strtolower((string) ($_SESSION['user_role'] ?? ''));
 $rolEtiqueta = $rolActual === 'gerente_general' ? 'Gerente general' : 'Administrador';
@@ -21,20 +20,12 @@ $rolEtiqueta = $rolActual === 'gerente_general' ? 'Gerente general' : 'Administr
 $dashboard = new DashboardModel();
 $metricas = $dashboard->resumenGlobal();
 $actividad = $dashboard->actividadReciente(6);
-$pendientes = $dashboard->usuariosSinAsignacion(5);
-$proyectos = $dashboard->proyectosActivos(5);
-
-$baseUrl = rtrim((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '/') . '?uri=';
+$proyectos = $dashboard->proyectosActivos(4);
 
 $estadoChip = static function (string $estado): array {
     return DashboardModel::estadoInforme($estado);
 };
 
-$iniciales = static function (string $nombres, string $apellidos): string {
-    $a = mb_substr(trim($nombres), 0, 1);
-    $b = mb_substr(trim($apellidos), 0, 1);
-    return mb_strtoupper($a . $b);
-};
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -44,7 +35,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Panel general - AIA Reportes</title>
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
@@ -64,7 +55,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                         <p class="panel-eyebrow">Panel de control · <?= htmlspecialchars($rolEtiqueta, ENT_QUOTES, 'UTF-8') ?></p>
                         <h1 class="panel-title">Hola, <?= htmlspecialchars($nombre, ENT_QUOTES, 'UTF-8') ?></h1>
                         <p class="panel-subtitle">
-                            Este es el pulso de la organización: personal, asistencias, informes y proyectos en un solo lugar.
+                            Este es el pulso de la organización: personal, asistencias, informes semanales y proyectos en un solo lugar.
                         </p>
                     </div>
                     <div class="panel-actions">
@@ -77,74 +68,110 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                     </div>
                 </header>
 
-                <section class="stat-grid" aria-label="Indicadores principales">
-                    <article class="stat-card">
+                <section class="stat-grid stat-grid--executive" aria-label="Indicadores principales">
+                    <article class="stat-card stat-card--compact">
                         <div>
                             <p class="stat-label">Personal activo</p>
                             <p class="stat-value"><?= number_format((int) $metricas['personal_activo']) ?></p>
-                            <p class="stat-hint">Colaboradores con acceso habilitado</p>
+                            <p class="stat-hint">Colaboradores habilitados</p>
                         </div>
                         <span class="stat-icon tone-blue"><i class="bi bi-people-fill" aria-hidden="true"></i></span>
                     </article>
 
-                    <article class="stat-card">
+                    <article class="stat-card stat-card--compact">
                         <div>
-                            <p class="stat-label">Asistencias de hoy</p>
-                            <p class="stat-value"><?= number_format((int) $metricas['asistencias_hoy']) ?></p>
-                            <p class="stat-hint">Marcaciones registradas hoy</p>
+                            <p class="stat-label">Asistencia y puntualidad</p>
+                            <p class="stat-value"><?= (int) $metricas['puntualidad'] ?>%</p>
+                            <p class="stat-hint"><?= number_format((int) $metricas['asistencias_hoy']) ?> marcaciones hoy · puntualidad últimos 30 días</p>
                         </div>
                         <span class="stat-icon tone-cyan"><i class="bi bi-fingerprint" aria-hidden="true"></i></span>
                     </article>
 
-                    <article class="stat-card">
+                    <article class="stat-card stat-card--compact">
                         <div>
-                            <p class="stat-label">Puntualidad (30 días)</p>
-                            <p class="stat-value"><?= (int) $metricas['puntualidad'] ?>%</p>
-                            <div class="meter" style="margin-top:8px;">
-                                <div class="meter__track">
-                                    <div class="meter__bar meter__bar--green" style="width: <?= max(0, min(100, (int) $metricas['puntualidad'])) ?>%;"></div>
-                                </div>
-                            </div>
-                        </div>
-                        <span class="stat-icon tone-green"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i></span>
-                    </article>
-
-                    <article class="stat-card">
-                        <div>
-                            <p class="stat-label">Informes pendientes</p>
+                            <p class="stat-label">Semanales pendientes</p>
                             <p class="stat-value"><?= number_format((int) $metricas['informes_pendientes']) ?></p>
-                            <p class="stat-hint">Enviados, en revisión u observados</p>
+                            <p class="stat-hint">Por revisar o corregir</p>
                         </div>
                         <span class="stat-icon tone-orange"><i class="bi bi-inbox-fill" aria-hidden="true"></i></span>
                     </article>
+
+                    <article class="stat-card stat-card--compact">
+                        <div>
+                            <p class="stat-label">Asignaciones incompletas</p>
+                            <p class="stat-value"><?= number_format((int) $metricas['sin_asignacion']) ?></p>
+                            <div class="assignment-stat-links" aria-label="Personas sin asignación">
+                                <?php foreach ([
+                                    'area' => ['Sin área', (int) $metricas['sin_area']],
+                                    'cargo' => ['Sin cargo', (int) $metricas['sin_cargo']],
+                                    'proyecto' => ['Sin proyecto', (int) $metricas['sin_proyecto']],
+                                ] as $tipoAsignacion => [$etiquetaAsignacion, $cantidadAsignacion]): ?>
+                                    <?php if ($cantidadAsignacion > 0): ?>
+                                        <a href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=<?= $tipoAsignacion ?>">
+                                            <?= htmlspecialchars($etiquetaAsignacion, ENT_QUOTES, 'UTF-8') ?>
+                                            <strong><?= number_format($cantidadAsignacion) ?></strong>
+                                        </a>
+                                    <?php else: ?>
+                                        <span><?= htmlspecialchars($etiquetaAsignacion, ENT_QUOTES, 'UTF-8') ?> <strong>0</strong></span>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                        <span class="stat-icon tone-red"><i class="bi bi-person-lines-fill" aria-hidden="true"></i></span>
+                    </article>
                 </section>
 
-                <section class="stat-grid" aria-label="Asignaciones pendientes">
-                    <a class="stat-card stat-card--link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=area">
+                <section class="panel-section" aria-label="Proyectos activos y última actividad semanal">
+                    <div class="panel-section-head">
                         <div>
-                            <p class="stat-label">Sin área</p>
-                            <p class="stat-value"><?= number_format((int) $metricas['sin_area']) ?></p>
-                            <p class="stat-hint">Asignar área</p>
+                            <h2>Proyectos activos</h2>
+                            <p>Última actividad basada en informes semanales presentados.</p>
                         </div>
-                        <span class="stat-icon tone-violet"><i class="bi bi-grid-1x2" aria-hidden="true"></i></span>
-                    </a>
-                    <a class="stat-card stat-card--link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=cargo">
-                        <div>
-                            <p class="stat-label">Sin cargo</p>
-                            <p class="stat-value"><?= number_format((int) $metricas['sin_cargo']) ?></p>
-                            <p class="stat-hint">Asignar cargo</p>
+                        <a class="panel-link" href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudProyectos">Ver proyectos</a>
+                    </div>
+                    <?php if (empty($proyectos)): ?>
+                        <div class="panel-empty">
+                            <i class="bi bi-diagram-3" aria-hidden="true"></i>
+                            <strong>No hay proyectos activos</strong>
+                            <span>Los proyectos en operación aparecerán aquí.</span>
                         </div>
-                        <span class="stat-icon tone-orange"><i class="bi bi-briefcase" aria-hidden="true"></i></span>
-                    </a>
-                    <a class="stat-card stat-card--link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios&amp;pendiente=proyecto">
-                        <div>
-                            <p class="stat-label">Sin proyecto</p>
-                            <p class="stat-value"><?= number_format((int) $metricas['sin_proyecto']) ?></p>
-                            <p class="stat-hint">Asignar proyecto</p>
+                    <?php else: ?>
+                        <div class="project-dashboard-grid">
+                            <?php foreach ($proyectos as $p): ?>
+                                <a class="project-dashboard-card" href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/detalleProyecto&amp;id=<?= (int) $p['id_proyecto'] ?>">
+                                    <span class="project-dashboard-card__top">
+                                        <span class="project-dashboard-card__icon tone-green"><i class="bi bi-diagram-3-fill" aria-hidden="true"></i></span>
+                                        <span class="chip chip--green">Activo</span>
+                                    </span>
+                                    <strong class="project-dashboard-card__name"><?= htmlspecialchars((string) $p['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <span class="project-dashboard-card__meta">
+                                        <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                                        <?= htmlspecialchars((string) ($p['ubicacion_nombre'] ?: 'Sin ubicación'), ENT_QUOTES, 'UTF-8') ?>
+                                    </span>
+                                    <span class="project-dashboard-card__activity">
+                                        <strong>Último semanal</strong>
+                                        <?php if (!empty($p['ultima_actividad'])): ?>
+                                            <span><?= htmlspecialchars((string) ($p['ultimo_informe'] ?: 'Informe semanal'), ENT_QUOTES, 'UTF-8') ?></span>
+                                            <small><?= date('d/m/Y', strtotime((string) $p['ultima_actividad'])) ?> · <?= (int) $p['personas'] ?> personas</small>
+                                        <?php else: ?>
+                                            <span>Sin informes presentados</span>
+                                            <small><?= (int) $p['personas'] ?> personas asignadas</small>
+                                        <?php endif; ?>
+                                    </span>
+                                </a>
+                            <?php endforeach; ?>
                         </div>
-                        <span class="stat-icon tone-green"><i class="bi bi-diagram-3" aria-hidden="true"></i></span>
-                    </a>
+                    <?php endif; ?>
                 </section>
+
+                <a class="calendar-dashboard-link" href="<?= BASE_PATH ?>index.php?uri=dashboard/calendario">
+                    <span class="calendar-dashboard-link__icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span>
+                    <span>
+                        <strong>Calendario del sistema</strong>
+                        <small>Consulta informes semanales, asistencias y avisos por día.</small>
+                    </span>
+                    <i class="bi bi-arrow-right calendar-dashboard-link__arrow" aria-hidden="true"></i>
+                </a>
 
                 <section class="panel-section" aria-label="Accesos rápidos">
                     <div class="panel-section-head">
@@ -174,8 +201,8 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                         <a class="module-card" href="<?= BASE_PATH ?>index.php?uri=informes/gestionInformes">
                             <span class="module-icon tone-orange"><i class="bi bi-file-earmark-text-fill" aria-hidden="true"></i></span>
                             <h3 class="module-title">Informes</h3>
-                            <p class="module-desc">Da seguimiento a los informes enviados, observados y aprobados.</p>
-                            <span class="module-meta"><?= number_format((int) $metricas['informes_pendientes']) ?> pendientes de revisión</span>
+                            <p class="module-desc">Da seguimiento a informes semanales enviados, observados y aprobados.</p>
+                            <span class="module-meta"><?= number_format((int) $metricas['informes_pendientes']) ?> semanales pendientes de revisión</span>
                             <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
                         </a>
 
@@ -204,12 +231,12 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                     </div>
                 </section>
 
-                <div class="panel-split">
+                <div class="panel-split panel-split--single">
                     <section class="panel-card" aria-label="Actividad reciente">
                         <div class="panel-card__head">
                             <div>
                                 <h2>Actividad reciente</h2>
-                                <p>Últimos informes registrados en el sistema.</p>
+                                <p>Últimos informes semanales presentados en el sistema.</p>
                             </div>
                             <a class="panel-link" href="<?= BASE_PATH ?>index.php?uri=informes/gestionInformes">Ver todos</a>
                         </div>
@@ -218,7 +245,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                             <div class="panel-empty">
                                 <i class="bi bi-inbox" aria-hidden="true"></i>
                                 <strong>Sin actividad todavía</strong>
-                                <span>Los informes aparecerán aquí cuando el equipo empiece a registrar.</span>
+                                <span>Los informes semanales aparecerán aquí cuando el equipo empiece a presentarlos.</span>
                             </div>
                         <?php else: ?>
                             <div class="panel-list">
@@ -245,74 +272,6 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                         <?php endif; ?>
                     </section>
 
-                    <aside class="panel-stack">
-                        <section class="panel-card" aria-label="Asignaciones pendientes">
-                            <div class="panel-card__head">
-                                <div>
-                                    <h2>Asignaciones por completar</h2>
-                                    <p>Colaboradores sin área, cargo o proyecto.</p>
-                                </div>
-                                <a class="panel-link" href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/crudUsuarios">Gestionar</a>
-                            </div>
-
-                            <?php if (empty($pendientes)): ?>
-                                <div class="panel-card__body">
-                                    <p class="panel-muted" style="margin:0;font-size:0.84rem;">
-                                        <i class="bi bi-check2-circle" aria-hidden="true"></i>
-                                        Todo el personal tiene sus asignaciones completas.
-                                    </p>
-                                </div>
-                            <?php else: ?>
-                                <?php foreach ($pendientes as $p): ?>
-                                    <div class="assignment-row">
-                                        <span class="user-avatar"><?= htmlspecialchars($iniciales((string) ($p['nombres'] ?? ''), (string) ($p['apellidos'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
-                                        <div class="assignment-row__body">
-                                            <strong><?= htmlspecialchars(trim(($p['apellidos'] ?? '') . ', ' . ($p['nombres'] ?? '')), ENT_QUOTES, 'UTF-8') ?></strong>
-                                            <div class="assignment-row__tags">
-                                                <?php if ((int) $p['falta_area'] === 1): ?><span class="chip chip--amber">Sin área</span><?php endif; ?>
-                                                <?php if ((int) $p['falta_cargo'] === 1): ?><span class="chip chip--red">Sin cargo</span><?php endif; ?>
-                                                <?php if ((int) $p['falta_proyecto'] === 1): ?><span class="chip chip--blue">Sin proyecto</span><?php endif; ?>
-                                            </div>
-                                        </div>
-                                        <a class="panel-icon-btn assignment-row__action"
-                                            href="<?= BASE_PATH ?>index.php?uri=adminUsuarios/altaUsuario&amp;id=<?= (int) $p['id_usuario'] ?>"
-                                            title="Editar asignaciones">
-                                            <i class="bi bi-pencil" aria-hidden="true"></i>
-                                        </a>
-                                    </div>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </section>
-
-                        <section class="panel-card" aria-label="Proyectos activos">
-                            <div class="panel-card__head">
-                                <div>
-                                    <h2>Proyectos activos</h2>
-                                    <p>Obras y sedes en operación.</p>
-                                </div>
-                                <a class="panel-link" href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/crudProyectos">Ver todos</a>
-                            </div>
-
-                            <?php if (empty($proyectos)): ?>
-                                <div class="panel-card__body">
-                                    <p class="panel-muted" style="margin:0;font-size:0.84rem;">No hay proyectos activos registrados.</p>
-                                </div>
-                            <?php else: ?>
-                                <?php foreach ($proyectos as $p): ?>
-                                    <div class="project-item">
-                                        <div class="project-item__top">
-                                            <strong><?= htmlspecialchars((string) $p['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></strong>
-                                            <span class="chip chip--green">Activo</span>
-                                        </div>
-                                        <div class="project-item__meta">
-                                            <span><i class="bi bi-geo-alt" aria-hidden="true"></i><?= htmlspecialchars((string) ($p['ubicacion_nombre'] ?: 'Sin ubicación'), ENT_QUOTES, 'UTF-8') ?></span>
-                                            <span><i class="bi bi-person" aria-hidden="true"></i><?= (int) $p['personas'] ?> asignados</span>
-                                        </div>
-                                    </div>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </section>
-                    </aside>
                 </div>
             </div>
         </main>

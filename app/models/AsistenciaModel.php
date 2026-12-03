@@ -222,45 +222,14 @@ class AsistenciaModel
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
-    public function obtenerHistorialAsistencias($filtros)
-    {
-        $params = [];
-        $where = "1=1";
-
-        if (!empty($filtros['id_usuario'])) {
-            $where .= " AND a.id_usuario = :id_usuario_propio";
-            $params[':id_usuario_propio'] = $filtros['id_usuario'];
-        }
-
-        if (!empty($filtros['dni'])) {
-            $where .= " AND u.dni = :dni_exacto";
-            $params[':dni_exacto'] = $filtros['dni'];
-        }
-
-        if (!empty($filtros['search'])) {
-            $where .= " AND (u.dni LIKE :search OR u.apellidos LIKE :search OR u.nombres LIKE :search)";
-            $params[':search'] = '%' . $filtros['search'] . '%';
-        }
-
-        // --- Nuevo Filtro de Proyecto (Para Ingeniero/Supervisor) ---
-        if (!empty($filtros['id_proyecto'])) {
-            $where .= " AND a.id_proyecto = :id_proyecto";
-            $params[':id_proyecto'] = $filtros['id_proyecto'];
-        }
-
-        if (!empty($filtros['excluir_usuario'])) {
-            $where .= " AND u.id_usuario != :excluir_usuario";
-            $params[':excluir_usuario'] = $filtros['excluir_usuario'];
-        }
-
-        if (!empty($filtros['desde']) && !empty($filtros['hasta'])) {
-            $where .= " AND a.fecha BETWEEN :desde AND :hasta";
-            $params[':desde'] = $filtros['desde'];
-            $params[':hasta'] = $filtros['hasta'];
-        }
-
+    public function obtenerHistorialAsistencias(
+        array $filtros,
+        ?int $limit = null,
+        int $offset = 0
+    ): array {
+        [$where, $params] = $this->construirFiltrosHistorialAsistencias($filtros);
         $query = "
-            SELECT 
+            SELECT
                 a.id_asistencia, a.fecha, a.hora_entrada, a.hora_salida, a.estado_asistencia,
                 u.nombres, u.apellidos, u.dni,
                 r.nombre_rol,
@@ -272,12 +241,93 @@ class AsistenciaModel
             LEFT JOIN tipos_horario th ON a.id_tipo_horario = th.id_tipo_horario
             LEFT JOIN proyectos p ON a.id_proyecto = p.id_proyecto
             WHERE $where
-            ORDER BY a.fecha DESC, a.hora_entrada DESC
+            ORDER BY a.fecha DESC, a.hora_entrada DESC, a.id_asistencia DESC
         ";
 
+        if ($limit !== null) {
+            $query .= ' LIMIT :limit OFFSET :offset';
+        }
+
         $stmt = $this->conn->prepare($query);
-        $stmt->execute($params);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        if ($limit !== null) {
+            $stmt->bindValue(':limit', max(1, min(20, $limit)), PDO::PARAM_INT);
+            $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        }
+        $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function contarHistorialAsistencias(array $filtros): int
+    {
+        [$where, $params] = $this->construirFiltrosHistorialAsistencias($filtros);
+        $stmt = $this->conn->prepare(
+            "SELECT COUNT(*)
+             FROM asistencias a
+             INNER JOIN usuarios u ON a.id_usuario = u.id_usuario
+             WHERE $where"
+        );
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    private function construirFiltrosHistorialAsistencias(array $filtros): array
+    {
+        $conditions = [];
+        $params = [];
+
+        if (!empty($filtros['id_usuario'])) {
+            $conditions[] = 'a.id_usuario = :id_usuario_propio';
+            $params[':id_usuario_propio'] = (int) $filtros['id_usuario'];
+        }
+
+        if (!empty($filtros['dni'])) {
+            $conditions[] = 'u.dni = :dni_exacto';
+            $params[':dni_exacto'] = $filtros['dni'];
+        }
+
+        if (!empty($filtros['search'])) {
+            $conditions[] = '(u.dni LIKE :search OR u.apellidos LIKE :search OR u.nombres LIKE :search)';
+            $params[':search'] = '%' . $filtros['search'] . '%';
+        }
+
+        if (array_key_exists('id_proyecto', $filtros)) {
+            if (is_array($filtros['id_proyecto'])) {
+                $proyectos = array_values(array_unique(array_filter(
+                    array_map('intval', $filtros['id_proyecto']),
+                    static fn(int $id): bool => $id > 0
+                )));
+                if (!$proyectos) {
+                    $conditions[] = '1 = 0';
+                } else {
+                    $marcadores = [];
+                    foreach ($proyectos as $indice => $idProyecto) {
+                        $marcador = ':id_proyecto_' . $indice;
+                        $marcadores[] = $marcador;
+                        $params[$marcador] = $idProyecto;
+                    }
+                    $conditions[] = 'a.id_proyecto IN (' . implode(', ', $marcadores) . ')';
+                }
+            } elseif ((int) $filtros['id_proyecto'] > 0) {
+                $conditions[] = 'a.id_proyecto = :id_proyecto';
+                $params[':id_proyecto'] = (int) $filtros['id_proyecto'];
+            }
+        }
+
+        if (!empty($filtros['excluir_usuario'])) {
+            $conditions[] = 'u.id_usuario != :excluir_usuario';
+            $params[':excluir_usuario'] = (int) $filtros['excluir_usuario'];
+        }
+
+        if (!empty($filtros['desde']) && !empty($filtros['hasta'])) {
+            $conditions[] = 'a.fecha BETWEEN :desde AND :hasta';
+            $params[':desde'] = $filtros['desde'];
+            $params[':hasta'] = $filtros['hasta'];
+        }
+
+        return [$conditions ? implode(' AND ', $conditions) : '1 = 1', $params];
     }
 
     /**
@@ -623,6 +673,89 @@ class AsistenciaModel
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function listarTiposHorarioPaginados(string $busqueda = '', int $limite = 20, int $offset = 0): array
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT id_tipo_horario, nombre, descripcion, hora_entrada_esperada,
+                    hora_salida_esperada, tolerancia_minutos
+             FROM tipos_horario
+             WHERE nombre LIKE :busqueda
+             ORDER BY nombre ASC, id_tipo_horario ASC
+             LIMIT :limite OFFSET :offset"
+        );
+        $stmt->bindValue(':busqueda', '%' . $busqueda . '%', PDO::PARAM_STR);
+        $stmt->bindValue(':limite', max(1, $limite), PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function contarTiposHorario(string $busqueda = ''): int
+    {
+        $stmt = $this->conn->prepare(
+            'SELECT COUNT(*) FROM tipos_horario WHERE nombre LIKE :busqueda'
+        );
+        $stmt->execute([':busqueda' => '%' . $busqueda . '%']);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function obtenerTipoHorario(int $id): ?array
+    {
+        $stmt = $this->conn->prepare(
+            'SELECT id_tipo_horario, nombre, descripcion, hora_entrada_esperada,
+                    hora_salida_esperada, tolerancia_minutos
+             FROM tipos_horario WHERE id_tipo_horario = :id LIMIT 1'
+        );
+        $stmt->execute([':id' => $id]);
+        $horario = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $horario ?: null;
+    }
+
+    public function actualizarTipoHorario(
+        int $id,
+        string $nombre,
+        ?string $descripcion,
+        string $horaEntrada,
+        string $horaSalida,
+        int $tolerancia
+    ): bool {
+        $stmt = $this->conn->prepare(
+            'UPDATE tipos_horario
+             SET nombre = :nombre, descripcion = :descripcion,
+                 hora_entrada_esperada = :entrada, hora_salida_esperada = :salida,
+                 tolerancia_minutos = :tolerancia
+             WHERE id_tipo_horario = :id'
+        );
+        return $stmt->execute([
+            ':id' => $id,
+            ':nombre' => $nombre,
+            ':descripcion' => $descripcion,
+            ':entrada' => $horaEntrada,
+            ':salida' => $horaSalida,
+            ':tolerancia' => $tolerancia,
+        ]);
+    }
+
+    public function esTipoHorarioEnUso(int $id): bool
+    {
+        $stmt = $this->conn->prepare(
+            'SELECT 1 FROM usuarios_horarios WHERE id_tipo_horario = ?
+             UNION ALL
+             SELECT 1 FROM asistencias WHERE id_tipo_horario = ?
+             LIMIT 1'
+        );
+        $stmt->execute([$id, $id]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    public function eliminarTipoHorario(int $id): bool
+    {
+        $stmt = $this->conn->prepare(
+            'DELETE FROM tipos_horario WHERE id_tipo_horario = :id'
+        );
+        return $stmt->execute([':id' => $id]);
+    }
+
     /**
      * Obtiene TODOS los usuarios activos (Empleado/Practicante) con sus asignaciones actuales
      * para la pestaña de "Cambio de Horarios/Proyectos"
@@ -753,12 +886,17 @@ class AsistenciaModel
     // CATÁLOGOS RÁPIDOS (alta unificada de usuario)
     // ============================================
 
-    public function buscarTipoHorarioPorNombre(string $nombre): ?array
+    public function buscarTipoHorarioPorNombre(string $nombre, ?int $excluirId = null): ?array
     {
-        $stmt = $this->conn->prepare(
-            "SELECT * FROM tipos_horario WHERE LOWER(TRIM(nombre)) = LOWER(TRIM(?)) LIMIT 1"
-        );
-        $stmt->execute([$nombre]);
+        $sql = 'SELECT * FROM tipos_horario
+                WHERE LOWER(TRIM(nombre)) = LOWER(TRIM(:nombre))';
+        $params = [':nombre' => $nombre];
+        if ($excluirId !== null && $excluirId > 0) {
+            $sql .= ' AND id_tipo_horario <> :excluir_id';
+            $params[':excluir_id'] = $excluirId;
+        }
+        $stmt = $this->conn->prepare($sql . ' LIMIT 1');
+        $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         return $row ?: null;
     }

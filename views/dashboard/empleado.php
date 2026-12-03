@@ -26,6 +26,9 @@ $rolEtiqueta = [
     'practicante' => 'Practicante',
     'administrador_oficina' => 'Administrador de oficina',
 ][$rolActual] ?? 'Colaborador';
+$descripcionPanel = $esJefatura
+    ? 'Prioriza la revisión semanal y el seguimiento de tus proyectos y equipo.'
+    : 'Consulta tu jornada, tus informes pendientes y los proyectos asignados.';
 
 $dashboard = new DashboardModel();
 $metricas = $dashboard->resumenPersonal($idUsuario);
@@ -51,9 +54,9 @@ $chipAsistencia = match ($estadoAsistencia) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mi panel - AIA Reportes</title>
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css?v=20261202">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/footer.js"></script>
     <script defer src="<?= BASE_PATH ?>public/js/menu.js"></script>
@@ -69,19 +72,25 @@ $chipAsistencia = match ($estadoAsistencia) {
             <div class="panel-page">
                 <header class="panel-head">
                     <div>
-                        <p class="panel-eyebrow">Mi panel · <?= htmlspecialchars($rolEtiqueta, ENT_QUOTES, 'UTF-8') ?></p>
+                        <p class="panel-eyebrow"><?= $esJefatura ? 'Panel de equipo' : 'Mi panel' ?> · <?= htmlspecialchars($rolEtiqueta, ENT_QUOTES, 'UTF-8') ?></p>
                         <h1 class="panel-title">Hola, <?= htmlspecialchars($nombre, ENT_QUOTES, 'UTF-8') ?></h1>
                         <p class="panel-subtitle">
-                            Resumen de tu jornada: asistencia, informes y proyectos asignados.
+                            <?= htmlspecialchars($descripcionPanel, ENT_QUOTES, 'UTF-8') ?>
                         </p>
                     </div>
                     <div class="panel-actions">
                         <a class="panel-btn panel-btn--ghost" href="<?= app_navigation_url('asistencia/marcarAsistencia', 'asistencia/gestionAsistencias') ?>">
                             <i class="bi bi-fingerprint" aria-hidden="true"></i> Marcar asistencia
                         </a>
-                        <a class="panel-btn panel-btn--primary" href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario">
-                            <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo informe
-                        </a>
+                        <?php if ($esJefatura): ?>
+                            <a class="panel-btn panel-btn--primary" href="<?= BASE_PATH ?>index.php?uri=informes/validarInforme&amp;tipo=Semanal">
+                                <i class="bi bi-clipboard-check" aria-hidden="true"></i> Revisar semanales
+                            </a>
+                        <?php else: ?>
+                            <a class="panel-btn panel-btn--primary" href="<?= BASE_PATH ?>index.php?uri=informes/informeDiario">
+                                <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo informe
+                            </a>
+                        <?php endif; ?>
                     </div>
                 </header>
 
@@ -162,7 +171,7 @@ $chipAsistencia = match ($estadoAsistencia) {
                 <?php endif; ?>
 
                 <div class="panel-split">
-                    <section class="panel-card" aria-label="Mis proyectos">
+                    <section class="panel-card" id="mis-proyectos" aria-label="Mis proyectos">
                         <div class="panel-card__head">
                             <div>
                                 <h2>Mis proyectos</h2>
@@ -192,6 +201,11 @@ $chipAsistencia = match ($estadoAsistencia) {
                                             <span class="chip chip--blue">Responsable</span>
                                         <?php endif; ?>
                                     </div>
+                                    <?php if ($rolActual === 'jefe_proyectos'): ?>
+                                        <a class="project-item__detail" href="<?= BASE_PATH ?>index.php?uri=adminEmpresa/detalleProyecto&amp;id=<?= (int) $p['id_proyecto'] ?>">
+                                            Ver seguimiento del proyecto <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                        </a>
+                                    <?php endif; ?>
                                 </div>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -239,14 +253,25 @@ $chipAsistencia = match ($estadoAsistencia) {
                                 </div>
                             </div>
                             <div class="panel-card__body" style="display:grid;gap:10px;">
-                                <a class="profile-action" href="<?= app_navigation_url('asistencia/gestionAsistencias') ?>">
-                                    <span class="profile-action-icon tone-cyan"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
-                                    <span><strong>Mi asistencia</strong><span>Historial y marcaciones</span></span>
-                                </a>
-                                <a class="profile-action" href="<?= BASE_PATH ?>index.php?uri=informes/gestionInformes">
-                                    <span class="profile-action-icon tone-orange"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
-                                    <span><strong>Mis informes</strong><span>Borradores y enviados</span></span>
-                                </a>
+                                <?php if ($esJefatura): ?>
+                                    <a class="profile-action" href="<?= BASE_PATH ?>index.php?uri=asistencia/HistorialAsistenciaMiEquipo">
+                                        <span class="profile-action-icon tone-cyan"><i class="bi bi-people" aria-hidden="true"></i></span>
+                                        <span><strong>Asistencia del equipo</strong><span>Consulta marcaciones de tus proyectos</span></span>
+                                    </a>
+                                    <a class="profile-action" href="<?= BASE_PATH ?>index.php?uri=informes/validarInforme&amp;tipo=Semanal">
+                                        <span class="profile-action-icon tone-orange"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
+                                        <span><strong>Revisión semanal</strong><span>Informes pendientes de tus proyectos</span></span>
+                                    </a>
+                                <?php else: ?>
+                                    <a class="profile-action" href="<?= app_navigation_url('asistencia/gestionAsistencias') ?>">
+                                        <span class="profile-action-icon tone-cyan"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+                                        <span><strong>Mi asistencia</strong><span>Historial y marcaciones</span></span>
+                                    </a>
+                                    <a class="profile-action" href="<?= BASE_PATH ?>index.php?uri=informes/gestionInformes">
+                                        <span class="profile-action-icon tone-orange"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+                                        <span><strong>Mis informes</strong><span>Borradores y enviados</span></span>
+                                    </a>
+                                <?php endif; ?>
                                 <a class="profile-action" href="<?= BASE_PATH ?>index.php?uri=notificaciones/gestionNotificaciones">
                                     <span class="profile-action-icon tone-violet"><i class="bi bi-bell" aria-hidden="true"></i></span>
                                     <span><strong>Notificaciones</strong><span>Avisos del sistema</span></span>

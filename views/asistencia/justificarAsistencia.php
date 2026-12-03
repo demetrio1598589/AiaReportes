@@ -26,7 +26,7 @@ $base_uri_j = "index.php?uri=asistencia/justificarAsistencia";
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Centro de Justificaciones - Sistema</title>
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/panel.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/asistencia.css">
@@ -121,7 +121,7 @@ $base_uri_j = "index.php?uri=asistencia/justificarAsistencia";
                                 </thead>
                                 <tbody>
                                     <?php foreach ($data['mis_justificaciones'] as $mj): ?>
-                                        <tr>
+                                        <tr id="justificacion-<?= (int) $mj['id_justificacion'] ?>">
                                             <td><?= date('d/m/Y', strtotime($mj['fecha_falta'])) ?></td>
                                             <td><span class="indicator-tag red"><?= $mj['estado_falta'] ?></span></td>
                                             <td><?= date('d/m/Y', strtotime($mj['fecha_solicitud'])) ?></td>
@@ -185,7 +185,7 @@ $base_uri_j = "index.php?uri=asistencia/justificarAsistencia";
                             </thead>
                             <tbody>
                                 <?php foreach ($data['expedientes'] as $exp): ?>
-                                    <tr>
+                                    <tr id="justificacion-<?= (int) $exp['id_justificacion'] ?>">
                                         <td>
                                             <div class="profile-cell">
                                                 <div>

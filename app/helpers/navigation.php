@@ -3,6 +3,13 @@
 function app_navigation_allowed_return_routes(): array
 {
     return [
+        'dashboard' => [
+            'dashboard/superAdmin',
+            'dashboard/admin',
+            'dashboard/empleado',
+            'dashboard/calendario',
+            'dashboard/dia',
+        ],
         'perfil' => [
             'perfil/perfilUsuario',
             'perfil/modificarDatos',
@@ -13,6 +20,13 @@ function app_navigation_allowed_return_routes(): array
         'adminUsuarios' => [
             'adminUsuarios/gestionUsuarios',
             'adminUsuarios/crudUsuarios',
+            'adminUsuarios/detalleUsuario',
+            'adminUsuarios/detalleUsuario/informes',
+            'adminUsuarios/detalleUsuario/asistencias',
+            'adminUsuarios/detalleUsuario/notificaciones',
+            'adminUsuarios/historialMovimientosPersonal',
+            'adminUsuarios/historialAsignaciones',
+            'adminUsuarios/trazabilidadUsuario',
             'adminUsuarios/altaUsuario',
             'adminUsuarios/suspenderUsuarios',
             'adminUsuarios/asignarArea',
@@ -27,8 +41,12 @@ function app_navigation_allowed_return_routes(): array
             'adminEmpresa/crudCargos',
             'adminEmpresa/crearCargo',
             'adminEmpresa/editarCargo',
+            'adminEmpresa/crudHorarios',
             'adminEmpresa/crudProyectos',
             'adminEmpresa/agregarProyecto',
+            'adminEmpresa/detalleProyecto',
+            'adminEmpresa/trazabilidadProyecto',
+            'adminEmpresa/proyectosFinalizados',
             'adminEmpresa/rolUsuarios',
         ],
         'asistencia' => [
@@ -73,11 +91,20 @@ function app_navigation_allowed_return_routes(): array
 function app_navigation_default_return_route(string $route): string
 {
     static $defaults = [
+        'dashboard/calendario' => 'dashboard/superAdmin',
+        'dashboard/dia' => 'dashboard/calendario',
         'perfil/modificarDatos' => 'perfil/perfilUsuario',
         'perfil/actualizarFoto' => 'perfil/perfilUsuario',
         'perfil/actualizarFirma' => 'perfil/perfilUsuario',
         'perfil/cambiarPassword' => 'perfil/perfilUsuario',
         'adminUsuarios/crudUsuarios' => 'adminUsuarios/gestionUsuarios',
+        'adminUsuarios/detalleUsuario' => 'adminUsuarios/crudUsuarios',
+        'adminUsuarios/detalleUsuario/informes' => 'adminUsuarios/detalleUsuario',
+        'adminUsuarios/detalleUsuario/asistencias' => 'adminUsuarios/detalleUsuario',
+        'adminUsuarios/detalleUsuario/notificaciones' => 'adminUsuarios/detalleUsuario',
+        'adminUsuarios/historialMovimientosPersonal' => 'adminUsuarios/gestionUsuarios',
+        'adminUsuarios/historialAsignaciones' => 'adminUsuarios/gestionUsuarios',
+        'adminUsuarios/trazabilidadUsuario' => 'adminUsuarios/detalleUsuario',
         'adminUsuarios/altaUsuario' => 'adminUsuarios/gestionUsuarios',
         'adminUsuarios/suspenderUsuarios' => 'adminUsuarios/gestionUsuarios',
         'adminUsuarios/asignarArea' => 'adminUsuarios/gestionUsuarios',
@@ -89,8 +116,12 @@ function app_navigation_default_return_route(string $route): string
         'adminEmpresa/crudCargos' => 'adminEmpresa/gestionEmpresa',
         'adminEmpresa/crearCargo' => 'adminEmpresa/gestionEmpresa',
         'adminEmpresa/editarCargo' => 'adminEmpresa/gestionEmpresa',
+        'adminEmpresa/crudHorarios' => 'adminEmpresa/gestionEmpresa',
         'adminEmpresa/crudProyectos' => 'adminEmpresa/gestionEmpresa',
-        'adminEmpresa/agregarProyecto' => 'adminEmpresa/gestionEmpresa',
+        'adminEmpresa/agregarProyecto' => 'adminEmpresa/crudProyectos',
+        'adminEmpresa/detalleProyecto' => 'adminEmpresa/crudProyectos',
+        'adminEmpresa/trazabilidadProyecto' => 'adminEmpresa/detalleProyecto',
+        'adminEmpresa/proyectosFinalizados' => 'adminEmpresa/crudProyectos',
         'adminEmpresa/rolUsuarios' => 'adminEmpresa/gestionEmpresa',
         'asistencia/marcarAsistencia' => 'asistencia/gestionAsistencias',
         'asistencia/historialMisAsistencias' => 'asistencia/gestionAsistencias',

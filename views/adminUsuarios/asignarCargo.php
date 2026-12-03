@@ -61,7 +61,7 @@ $cargos = $empresaModel->getAllCargos();
     <title>Asignar Cargo - Gestión de Personal</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
@@ -377,7 +377,9 @@ $cargos = $empresaModel->getAllCargos();
                                 <?php foreach ($usuarios as $idx => $u): ?>
                                     <tr>
                                         <td style="color: #94a3b8; font-weight: 600;"><?= $offset + $idx + 1 ?></td>
-                                        <td><strong><?= htmlspecialchars($u['apellidos'] . ", " . $u['nombres']) ?></strong>
+                                        <td><a class="panel-link" href="<?= app_navigation_url('adminUsuarios/detalleUsuario', 'adminUsuarios/asignarCargo') ?>&amp;id=<?= (int) $u['id_usuario'] ?>">
+                                                <?= htmlspecialchars($u['apellidos'] . ", " . $u['nombres'], ENT_QUOTES, 'UTF-8') ?>
+                                            </a>
                                         </td>
                                         <td><code><?= htmlspecialchars($u['dni']) ?></code></td>
                                         <td>

@@ -24,7 +24,7 @@ $resumen = (new DashboardModel())->resumenGlobal();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Usuarios - AIA Reportes</title>
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>

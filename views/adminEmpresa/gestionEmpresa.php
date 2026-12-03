@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../autoload.php';
 require_once __DIR__ . '/../../app/middleware/AuthMiddleware.php';
 
 use App\Middleware\AuthMiddleware;
+use App\Models\AsistenciaModel;
 use App\Models\EmpresaModel;
 use App\Models\ProyectoModel;
 use App\Models\RolModel;
@@ -21,6 +22,7 @@ if (!$usuario) {
 
 $empresaModel = new EmpresaModel();
 $proyectoModel = new ProyectoModel();
+$horarioModel = new AsistenciaModel($empresaModel->getConnection());
 
 $mensajesEmpresa = [
     'creado' => 'Registro creado correctamente.',
@@ -38,8 +40,13 @@ if (!empty($_SESSION['message'])) {
 $totalCargos = count($empresaModel->getAllCargos());
 $totalAreas = count($empresaModel->getAllAreas());
 $totalRoles = count((new RolModel())->all());
-$proyectos = $proyectoModel->getAll();
+$proyectos = array_values(array_filter(
+    $proyectoModel->getAll(),
+    static fn(array $proyecto): bool => (int) ($proyecto['id_proyecto'] ?? 0)
+        !== ProyectoModel::CENTRAL_OFFICE_PROJECT_ID
+));
 $totalProyectos = count($proyectos);
+$totalHorarios = $horarioModel->contarTiposHorario();
 $proyectosActivos = 0;
 foreach ($proyectos as $p) {
     if (($p['estado_proyecto'] ?? '') === 'Activo') {
@@ -55,7 +62,7 @@ foreach ($proyectos as $p) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Empresa - AIA Reportes</title>
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
@@ -81,7 +88,7 @@ foreach ($proyectos as $p) {
                         <p class="panel-eyebrow">Estructura de la organización</p>
                         <h1 class="panel-title">Empresa</h1>
                         <p class="panel-subtitle">
-                            Define las áreas, cargos y proyectos que sostienen la operación.
+                            Define áreas, cargos, horarios y proyectos que sostienen la operación.
                         </p>
                     </div>
                     <div class="panel-actions">
@@ -154,6 +161,14 @@ foreach ($proyectos as $p) {
                             <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
                         </a>
 
+                        <a class="module-card" href="<?= app_navigation_url('adminEmpresa/crudHorarios', 'adminEmpresa/gestionEmpresa') ?>">
+                            <span class="module-icon tone-green"><i class="bi bi-clock-fill" aria-hidden="true"></i></span>
+                            <h3 class="module-title">Horarios</h3>
+                            <p class="module-desc">Configura turnos, horas esperadas y tolerancia para la asistencia.</p>
+                            <span class="module-meta"><?= number_format($totalHorarios) ?> horarios registrados</span>
+                            <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
+                        </a>
+
                         <a class="module-card" href="<?= app_navigation_url('adminEmpresa/crudProyectos', 'adminEmpresa/gestionEmpresa') ?>">
                             <span class="module-icon tone-blue"><i class="bi bi-diagram-3-fill" aria-hidden="true"></i></span>
                             <h3 class="module-title">Proyectos</h3>
@@ -170,6 +185,71 @@ foreach ($proyectos as $p) {
                             <i class="bi bi-arrow-right module-arrow" aria-hidden="true"></i>
                         </a>
                     </div>
+                </section>
+
+                <section class="panel-card project-mini-crud" aria-label="Gestión rápida de proyectos">
+                    <div class="panel-card__head">
+                        <div>
+                            <h2>Proyectos</h2>
+                            <p>Consulta, crea o edita proyectos sin salir de la estructura de empresa.</p>
+                        </div>
+                        <a class="panel-btn panel-btn--primary panel-btn--sm"
+                            href="<?= app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/gestionEmpresa') ?>">
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i> Nuevo proyecto
+                        </a>
+                    </div>
+                    <?php if (empty($proyectos)): ?>
+                        <p class="daily-event-empty">Todavía no hay proyectos registrados.</p>
+                    <?php else: ?>
+                        <div class="panel-table-wrap">
+                            <table class="panel-table">
+                                <thead>
+                                    <tr>
+                                        <th>Proyecto</th>
+                                        <th>Ubicación</th>
+                                        <th>Estado</th>
+                                        <th style="text-align:right;">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach (array_slice($proyectos, 0, 8) as $proyecto): ?>
+                                        <?php
+                                        $idProyecto = (int) $proyecto['id_proyecto'];
+                                        $urlDetalle = app_navigation_url('adminEmpresa/detalleProyecto', 'adminEmpresa/gestionEmpresa')
+                                            . '&id=' . $idProyecto;
+                                        $urlEdicion = app_navigation_url('adminEmpresa/agregarProyecto', 'adminEmpresa/gestionEmpresa')
+                                            . '&id=' . $idProyecto;
+                                        $estadoProyecto = (string) ($proyecto['estado_proyecto'] ?? '');
+                                        $claseEstado = $estadoProyecto === 'Activo'
+                                            ? 'chip--green'
+                                            : ($estadoProyecto === 'Pausado' ? 'chip--amber' : 'chip--gray');
+                                        ?>
+                                        <tr>
+                                            <td><strong><?= htmlspecialchars((string) $proyecto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?></strong></td>
+                                            <td><?= htmlspecialchars((string) ($proyecto['ubicacion_nombre'] ?: 'Sin ubicación'), ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td><span class="chip <?= $claseEstado ?>"><?= htmlspecialchars($estadoProyecto, ENT_QUOTES, 'UTF-8') ?></span></td>
+                                            <td>
+                                                <div class="panel-actions-cell">
+                                                    <a class="panel-icon-btn" href="<?= $urlDetalle ?>" aria-label="Administrar <?= htmlspecialchars((string) $proyecto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?>" title="Administrar proyecto">
+                                                        <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                                                    </a>
+                                                    <a class="panel-icon-btn" href="<?= $urlEdicion ?>" aria-label="Editar <?= htmlspecialchars((string) $proyecto['nombre_proyecto'], ENT_QUOTES, 'UTF-8') ?>" title="Editar proyecto">
+                                                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                                                    </a>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="project-mini-crud__footer">
+                            <span class="panel-muted">
+                                Mostrando <?= min(8, $totalProyectos) ?> de <?= number_format($totalProyectos) ?> proyectos
+                            </span>
+                            <a class="panel-link" href="<?= app_navigation_url('adminEmpresa/crudProyectos', 'adminEmpresa/gestionEmpresa') ?>">Abrir gestión completa</a>
+                        </div>
+                    <?php endif; ?>
                 </section>
             </div>
         </main>

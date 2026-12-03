@@ -34,6 +34,8 @@ $abiertas = (int) ($obsResumen['abiertas'] ?? 0);
 $subsanadas = (int) ($obsResumen['subsanadas'] ?? 0);
 $cerradas = (int) ($obsResumen['cerradas'] ?? 0);
 $cumplimiento = (int) ($obsResumen['porcentaje_cumplimiento'] ?? 0);
+$esPanelRevisor = $modoPanel === 'revisor';
+$mostrarPanelObservaciones = !$esPanelRevisor || !empty($observaciones);
 
 $secciones = \App\Models\InformeRevisionModel::secciones();
 $accionUrl = BASE_PATH . 'index.php?uri=informes/procesarObservacion';
@@ -67,14 +69,14 @@ $claseEstado = static function (string $estado): string {
         </div>
     <?php endif; ?>
 <?php endif; ?>
+<?php if ($mostrarPanelObservaciones): ?>
 <section class="observaciones-panel" id="observaciones">
     <div class="observaciones-header">
         <div>
-            <h3>Observaciones de revisión</h3>
+            <h3><?= $esPanelRevisor ? 'Seguimiento de observaciones' : 'Observaciones de revisión' ?></h3>
             <p class="observaciones-help">
-                <?php if ($modoPanel === 'revisor'): ?>
-                    Registre observaciones por sección. Al guardar la revisión se crea una versión observada inmutable;
-                    el autor continuará la corrección en una nueva versión.
+                <?php if ($esPanelRevisor): ?>
+                    Consulta las observaciones registradas, su estado actual y el seguimiento de cada una.
                 <?php elseif (in_array($estadoInforme, ['Observado', 'En Correccion', 'En Revision'], true) && !$puedeSubsanar): ?>
                     Guarde primero una nueva versión de corrección. Después podrá marcar las observaciones atendidas;
                     cada subsanación quedará vinculada a esa versión.
@@ -83,12 +85,14 @@ $claseEstado = static function (string $estado): string {
                 <?php endif; ?>
             </p>
         </div>
-        <div class="observaciones-resumen">
-            <span class="obs-chip obs-chip-total">Total: <?= $totalObs ?></span>
-            <span class="obs-chip obs-chip-abiertas">Abiertas: <?= $abiertas ?></span>
-            <span class="obs-chip obs-chip-subsanadas">Subsanadas: <?= $subsanadas ?></span>
-            <span class="obs-chip obs-chip-cerradas">Cerradas: <?= $cerradas ?></span>
-        </div>
+        <?php if (!$esPanelRevisor): ?>
+            <div class="observaciones-resumen">
+                <span class="obs-chip obs-chip-total">Total: <?= $totalObs ?></span>
+                <span class="obs-chip obs-chip-abiertas">Abiertas: <?= $abiertas ?></span>
+                <span class="obs-chip obs-chip-subsanadas">Subsanadas: <?= $subsanadas ?></span>
+                <span class="obs-chip obs-chip-cerradas">Cerradas: <?= $cerradas ?></span>
+            </div>
+        <?php endif; ?>
     </div>
 
     <?php if ($totalObs > 0): ?>
@@ -111,6 +115,35 @@ $claseEstado = static function (string $estado): string {
                 $estadoObs = (string) ($obs['estado_observacion'] ?? 'Pendiente');
                 $seccionObs = $secciones[$obs['seccion'] ?? 'General'] ?? (string) ($obs['seccion'] ?? 'General');
                 $prioridad = (string) ($obs['prioridad'] ?? 'Media');
+                $idVersionObservacion = (int) ($obs['id_version'] ?? 0);
+                $idVersionComparacion = (int) ($obs['id_version_subsanacion'] ?? 0);
+                if ($idVersionComparacion <= 0) {
+                    $idVersionComparacion = (int) ($ultimaVersion['id_version'] ?? 0);
+                }
+                $idVersionAnterior = $idVersionObservacion;
+                $idVersionNueva = $idVersionComparacion;
+                if ($idVersionNueva === $idVersionObservacion) {
+                    foreach ($versiones as $indiceVersion => $versionItem) {
+                        if ((int) ($versionItem['id_version'] ?? 0) === $idVersionObservacion) {
+                            $versionAnterior = $versiones[$indiceVersion + 1] ?? null;
+                            if ($versionAnterior) {
+                                $idVersionAnterior = (int) $versionAnterior['id_version'];
+                                $idVersionNueva = $idVersionObservacion;
+                            }
+                            break;
+                        }
+                    }
+                }
+                $enlaceComparacion = '';
+                if ($idVersionAnterior > 0 && $idVersionNueva > 0 && $idVersionAnterior !== $idVersionNueva) {
+                    $enlaceComparacion = BASE_PATH . 'index.php?' . http_build_query([
+                        'uri' => 'informes/versionesInforme',
+                        'id_informe' => $idInforme,
+                        'id_version' => $idVersionNueva,
+                        'comparar' => $idVersionAnterior,
+                        'return_to' => $rutaRetornoObservacion,
+                    ]);
+                }
                 ?>
                 <article class="obs-item <?= $claseEstado($estadoObs) ?>">
                     <div class="obs-item-header">
@@ -189,10 +222,19 @@ $claseEstado = static function (string $estado): string {
                             <?php endforeach; ?>
                             <input type="hidden" name="fecha" value="<?= htmlspecialchars($fechaDestino) ?>">
                             <input type="text" name="comentario" placeholder="Comentario de cierre (opcional)">
-                            <button type="submit" class="btn-obs btn-obs-cerrar"
-                                onclick="return confirm('¿Cerrar esta observación?')">
-                                Cerrar observación
-                            </button>
+                            <div class="obs-accion-botones">
+                                <button type="submit" class="btn-obs btn-obs-cerrar"
+                                    onclick="return confirm('¿Cerrar esta observación?')">
+                                    Cerrar observación
+                                </button>
+                                <?php if ($enlaceComparacion !== ''): ?>
+                                    <a class="btn-obs btn-obs-comparar"
+                                        href="<?= htmlspecialchars($enlaceComparacion, ENT_QUOTES, 'UTF-8') ?>"
+                                        aria-label="Ver comparación de la observación v<?= (int) ($obs['numero_version'] ?? 0) ?>">
+                                        Ver comparación
+                                    </a>
+                                <?php endif; ?>
+                            </div>
                         </form>
                     <?php endif; ?>
 
@@ -219,3 +261,4 @@ $claseEstado = static function (string $estado): string {
         </div>
     <?php endif; ?>
 </section>
+<?php endif; ?>

@@ -12,11 +12,6 @@ require_once __DIR__ . '/../../app/helpers/notificaciones.php';
             <span aria-hidden="true">☰</span>
         </button>
 
-        <div class="header-brand">
-            <h1>AIA Reportes</h1>
-            <p>Asistencias, informes y proyectos</p>
-        </div>
-
         <?php
         $user = $_SESSION['user'] ?? null;
         $nombre = $user['nombres'] ?? 'Usuario';
@@ -84,46 +79,64 @@ require_once __DIR__ . '/../../app/helpers/notificaciones.php';
         $notifEndpoint = $baseUri . 'notificaciones/cargarMas';
         $notifAbrirBase = $baseUri . 'notificaciones/abrir&id=';
         $rolHeader = strtolower($_SESSION['user_role'] ?? '');
-        $puedeBuscarUsuarios = in_array($rolHeader, ['admin', 'gerente_general', 'administrador_oficina'], true);
+        $tiposBusquedaHeader = [
+            'todo' => 'Todo',
+            'informes' => 'Informes',
+            'justificaciones' => 'Justificaciones',
+            'notificaciones' => 'Notificaciones',
+        ];
+        if (in_array($rolHeader, ['admin', 'gerente_general', 'administrador_oficina'], true)) {
+            $tiposBusquedaHeader['usuarios'] = 'Usuarios';
+        }
+        if (in_array($rolHeader, ['admin', 'gerente_general'], true)) {
+            $tiposBusquedaHeader['proyectos'] = 'Proyectos';
+        }
+        $tipoBusquedaHeader = isset($_GET['tipo']) && is_string($_GET['tipo'])
+            ? $_GET['tipo']
+            : 'todo';
+        if (!array_key_exists($tipoBusquedaHeader, $tiposBusquedaHeader)) {
+            $tipoBusquedaHeader = 'todo';
+        }
+        $consultaBusquedaHeader = isset($_GET['q']) && is_string($_GET['q']) ? $_GET['q'] : '';
         ?>
 
-        <?php if ($puedeBuscarUsuarios): ?>
-            <form class="header-search" action="<?= htmlspecialchars($baseUri, ENT_QUOTES, 'UTF-8') ?>adminUsuarios/crudUsuarios"
-                method="GET" role="search">
-                <input type="hidden" name="uri" value="adminUsuarios/crudUsuarios">
+        <form class="header-search" id="globalSearchForm"
+            action="<?= htmlspecialchars(BASE_PATH . 'index.php', ENT_QUOTES, 'UTF-8') ?>"
+            method="GET" role="search">
+            <input type="hidden" name="uri" value="busqueda/resultados">
+            <button type="button" class="header-search-toggle" id="globalSearchToggle"
+                aria-label="Abrir búsqueda" aria-expanded="false" aria-controls="globalSearchInput">
                 <i class="bi bi-search" aria-hidden="true"></i>
-                <input type="search" name="search" placeholder="Buscar colaborador por nombre o DNI…"
-                    value="<?= htmlspecialchars((string) ($_GET['search'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                    aria-label="Buscar colaborador">
-            </form>
-        <?php endif; ?>
-
-        <nav class="header-actions" aria-label="Navegación principal">
-            <?php
-            $rolUsuario = strtolower($_SESSION['user_role'] ?? '');
-            $rolesAdmin = ['admin', 'gerente_general', 'administrador_oficina'];
-
-            if (in_array($rolUsuario, ['admin', 'gerente_general'], true)) {
-                $dashboardPath = 'dashboard/superAdmin';
-            } elseif ($rolUsuario === 'administrador_oficina') {
-                $dashboardPath = 'dashboard/admin';
-            } else {
-                $dashboardPath = 'dashboard/empleado';
-            }
-            ?>
-            <a href="<?= $baseUri ?><?= $dashboardPath ?>" class="action-btn" title="Dashboard">
-                <span class="icon bi bi-house-door-fill" aria-hidden="true"></span>
-                <span>Dashboard</span>
-            </a>
-            <a href="<?= $baseUri ?>asistencia/marcarAsistencia" class="action-btn" title="Marcar asistencia">
-                <span class="icon bi bi-fingerprint" aria-hidden="true"></span>
-                <span>Asistencia</span>
-            </a>
-            <a href="<?= $baseUri ?>informes/informeDiario" class="action-btn" title="Informe Diario">
-                <span class="icon bi bi-file-earmark-text-fill" aria-hidden="true"></span>
-                <span>Informes</span>
-            </a>
-        </nav>
+            </button>
+            <div class="header-search-control">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" name="q" id="globalSearchInput" maxlength="120"
+                    placeholder="Buscar en el sistema…" autocomplete="off"
+                value="<?= htmlspecialchars($consultaBusquedaHeader, ENT_QUOTES, 'UTF-8') ?>"
+                    aria-label="Buscar en el sistema">
+                <button type="submit" class="header-search-submit" aria-label="Buscar">
+                    <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
+                </button>
+            </div>
+            <details class="header-search-filter" id="globalSearchFilter">
+                <summary id="globalSearchFilterSummary"
+                    aria-label="Tipo de búsqueda: <?= htmlspecialchars($tiposBusquedaHeader[$tipoBusquedaHeader], ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>Tipo:</span>
+                    <strong id="globalSearchFilterValue">
+                        <?= htmlspecialchars($tiposBusquedaHeader[$tipoBusquedaHeader], ENT_QUOTES, 'UTF-8') ?>
+                    </strong>
+                </summary>
+                <select name="tipo" id="globalSearchType" aria-label="Tipo de búsqueda">
+                    <?php foreach ($tiposBusquedaHeader as $valorTipoBusqueda => $etiquetaTipoBusqueda): ?>
+                        <option value="<?= htmlspecialchars($valorTipoBusqueda, ENT_QUOTES, 'UTF-8') ?>"
+                            <?= $tipoBusquedaHeader === $valorTipoBusqueda ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($etiquetaTipoBusqueda, ENT_QUOTES, 'UTF-8') ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </details>
+        </form>
 
         <div class="notif-area" id="notifArea" data-endpoint="<?= htmlspecialchars($notifEndpoint, ENT_QUOTES, 'UTF-8') ?>"
             data-offset="<?= count($notifIniciales) ?>" data-total="<?= (int) $notifTotal ?>"
@@ -248,3 +261,4 @@ require_once __DIR__ . '/../../app/helpers/notificaciones.php';
     </div>
 </header>
 <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/notificaciones.js?v=20261201"></script>
+<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/global-search.js?v=2"></script>

@@ -76,7 +76,7 @@ class HistorialAsignacionModel
     public function listar(
         string $tipo = '',
         string $busqueda = '',
-        int $limite = 50,
+        int $limite = 20,
         int $offset = 0
     ): array {
         [$where, $params] = $this->filtros($tipo, $busqueda);
@@ -110,7 +110,7 @@ class HistorialAsignacionModel
 
     public function listarUsuariosConUltimoMovimiento(
         string $busqueda = '',
-        int $limite = 50,
+        int $limite = 20,
         int $offset = 0
     ): array {
         [$where, $params] = $this->filtroUsuarios($busqueda);
@@ -153,7 +153,11 @@ class HistorialAsignacionModel
         return (int) $stmt->fetchColumn();
     }
 
-    public function obtenerTrazabilidadUsuario(int $idUsuario): ?array
+    public function obtenerTrazabilidadUsuario(
+        int $idUsuario,
+        int $limite = 20,
+        int $offset = 0
+    ): ?array
     {
         $stmt = $this->conn->prepare(
             "SELECT u.id_usuario, u.nombres, u.apellidos, u.estado, u.fecha_registro,
@@ -169,7 +173,7 @@ class HistorialAsignacionModel
         }
 
         $stmt = $this->conn->prepare(
-            'SELECT a.nombre_area, ua.es_principal
+            'SELECT a.id_area, a.nombre_area, ua.es_principal
              FROM usuarios_areas ua
              JOIN areas_empresa a ON a.id_area = ua.id_area
              WHERE ua.id_usuario = :id_usuario
@@ -179,7 +183,7 @@ class HistorialAsignacionModel
         $areas = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $stmt = $this->conn->prepare(
-            "SELECT c.nombre_cargo, uc.estado_cargo
+            "SELECT c.id_cargo, c.nombre_cargo, uc.estado_cargo
              FROM usuarios_cargos uc
              JOIN cargos c ON c.id_cargo = uc.id_cargo
              WHERE uc.id_usuario = :id_usuario AND uc.estado_cargo = 'Activo'
@@ -189,7 +193,7 @@ class HistorialAsignacionModel
         $cargos = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $stmt = $this->conn->prepare(
-            'SELECT p.nombre_proyecto, ap.fecha_asignacion, ap.es_responsable
+            'SELECT p.id_proyecto, p.nombre_proyecto, ap.fecha_asignacion, ap.es_responsable
              FROM asignaciones_proyecto ap
              JOIN proyectos p ON p.id_proyecto = ap.id_proyecto
              WHERE ap.id_usuario = :id_usuario
@@ -204,9 +208,13 @@ class HistorialAsignacionModel
                     actor_nombre, fecha_evento
              FROM historial_asignaciones_personal
              WHERE id_usuario = :id_usuario
-             ORDER BY fecha_evento, id_historial'
+             ORDER BY fecha_evento DESC, id_historial DESC
+             LIMIT :limite OFFSET :offset'
         );
-        $stmt->execute([':id_usuario' => $idUsuario]);
+        $stmt->bindValue(':id_usuario', $idUsuario, PDO::PARAM_INT);
+        $stmt->bindValue(':limite', max(1, min(20, $limite)), PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $stmt->execute();
 
         return [
             'usuario' => $usuario,
@@ -217,6 +225,17 @@ class HistorialAsignacionModel
             ],
             'eventos' => $stmt->fetchAll(PDO::FETCH_ASSOC),
         ];
+    }
+
+    public function contarEventosUsuario(int $idUsuario): int
+    {
+        $stmt = $this->conn->prepare(
+            'SELECT COUNT(*)
+             FROM historial_asignaciones_personal
+             WHERE id_usuario = :id_usuario'
+        );
+        $stmt->execute([':id_usuario' => $idUsuario]);
+        return (int) $stmt->fetchColumn();
     }
 
     public function obtenerTrazabilidadProyecto(int $idProyecto): ?array
@@ -379,6 +398,11 @@ class HistorialAsignacionModel
                 continue;
             }
 
+            usort($eventosVisibles, static function (array $a, array $b): int {
+                return strcmp((string) ($b['fecha_evento'] ?? ''), (string) ($a['fecha_evento'] ?? ''))
+                    ?: ((int) $b['id_historial'] <=> (int) $a['id_historial']);
+            });
+
             $personas[] = [
                 'id_usuario' => $idUsuario,
                 'usuario_nombre' => $nombre,
@@ -392,9 +416,12 @@ class HistorialAsignacionModel
             ];
         }
 
-        usort($personas, static fn(array $a, array $b): int =>
-            strcasecmp((string) $a['usuario_nombre'], (string) $b['usuario_nombre'])
-        );
+        usort($personas, static function (array $a, array $b): int {
+            $fechaA = (string) ($a['eventos'][0]['fecha_evento'] ?? '');
+            $fechaB = (string) ($b['eventos'][0]['fecha_evento'] ?? '');
+            return strcmp($fechaB, $fechaA)
+                ?: strcasecmp((string) $a['usuario_nombre'], (string) $b['usuario_nombre']);
+        });
 
         return ['proyecto' => $proyecto, 'personas' => $personas];
     }

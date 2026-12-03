@@ -85,7 +85,7 @@ $iniciales = static function (string $nombres, string $apellidos): string {
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Usuarios - AIA Reportes</title>
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/styles.css">
-    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=20261117">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= BASE_PATH ?>public/css/panel.css">
     <script defer src="<?= BASE_PATH ?>public/js/header.js"></script>
@@ -244,7 +244,9 @@ $iniciales = static function (string $nombres, string $apellidos): string {
                                                 <div class="user-cell">
                                                     <span class="user-avatar"><?= htmlspecialchars($iniciales((string) ($u['nombres'] ?? ''), (string) ($u['apellidos'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
                                                     <div class="user-meta">
-                                                        <strong><?= htmlspecialchars($nombreCompleto, ENT_QUOTES, 'UTF-8') ?></strong>
+                                                        <a class="panel-link" href="<?= app_navigation_url('adminUsuarios/detalleUsuario', $returnRoute) ?>&amp;id=<?= (int) $u['id_usuario'] ?>">
+                                                            <?= htmlspecialchars($nombreCompleto, ENT_QUOTES, 'UTF-8') ?>
+                                                        </a>
                                                         <span>DNI <?= htmlspecialchars((string) ($u['dni'] ?? '—'), ENT_QUOTES, 'UTF-8') ?></span>
                                                     </div>
                                                 </div>
