@@ -260,5 +260,5 @@ require_once __DIR__ . '/../../app/helpers/notificaciones.php';
         </div>
     </div>
 </header>
-<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/notificaciones.js?v=20261201"></script>
+<script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/notificaciones.js?v=20261204b"></script>
 <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/global-search.js?v=2"></script>

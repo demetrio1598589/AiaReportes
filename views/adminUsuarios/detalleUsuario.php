@@ -80,6 +80,15 @@ $mostrarCampo = static function ($valor): string {
                         </p>
                     </div>
                     <div class="panel-actions">
+                        <?php if (
+                            in_array(strtolower((string) ($_SESSION['user_role'] ?? '')), ['admin', 'gerente_general', 'administrador_oficina'], true)
+                            && strcasecmp((string) ($usuario['nombre_rol'] ?? ''), 'Admin') !== 0
+                        ): ?>
+                            <a class="panel-btn panel-btn--primary"
+                                href="<?= app_navigation_url('adminUsuarios/altaUsuario', $perfilReturnRoute) ?>&amp;id=<?= (int) $usuario['id_usuario'] ?>">
+                                <i class="bi bi-pencil" aria-hidden="true"></i> Editar usuario
+                            </a>
+                        <?php endif; ?>
                         <?php if ($seccion !== 'perfil'): ?>
                             <a class="panel-btn panel-btn--ghost" href="<?= htmlspecialchars($urlPerfil, ENT_QUOTES, 'UTF-8') ?>">
                                 <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al perfil

@@ -42,12 +42,7 @@ $idsUsuariosProyecto = array_map('intval', array_column($usuariosFiltro, 'id_usu
 $usuarioNoPermitido = $usuarioSolicitado > 0
     && ($proyectoSolicitado <= 0 || !in_array($usuarioSolicitado, $idsUsuariosProyecto, true));
 
-$tipoSolicitado = $modoProyecto
-    ? 'Semanal'
-    : (array_key_exists('tipo', $_GET) ? (string) ($_GET['tipo'] ?? '') : 'Semanal');
-if (!in_array($tipoSolicitado, ['', 'Diario', 'Semanal', 'Mensual'], true)) {
-    $tipoSolicitado = 'Semanal';
-}
+$tipoSolicitado = 'Semanal';
 
 $filtros = [
     'search' => $_GET['search'] ?? null,
@@ -322,6 +317,7 @@ $rutaHistorial = BASE_PATH . 'index.php?uri=' . $uriHistorial;
             <div class="filter-container">
                 <form method="GET" class="filter-form">
                     <input type="hidden" name="uri" value="<?= htmlspecialchars($uriHistorial) ?>">
+                    <input type="hidden" name="tipo" value="Semanal">
                     <?php if ($modoProyecto): ?>
                         <input type="hidden" name="modo" value="proyecto">
                     <?php endif; ?>
@@ -331,23 +327,6 @@ $rutaHistorial = BASE_PATH . 'index.php?uri=' . $uriHistorial;
                         <input id="buscar-colaborador" type="text" name="search" value="<?= htmlspecialchars($filtros['search'] ?? '') ?>"
                             placeholder="DNI o Nombre...">
                     </div>
-
-                    <?php if ($modoProyecto): ?>
-                        <input type="hidden" name="tipo" value="Semanal">
-                    <?php else: ?>
-                    <div class="filter-group">
-                        <label for="filtro-tipo">Tipo</label>
-                        <select id="filtro-tipo" name="tipo">
-                            <option value="">Todos los tipos</option>
-                            <option value="Diario" <?= $filtros['tipo_informe'] === 'Diario' ? 'selected' : '' ?>>Diario
-                            </option>
-                            <option value="Semanal" <?= $filtros['tipo_informe'] === 'Semanal' ? 'selected' : '' ?>>Semanal
-                            </option>
-                            <option value="Mensual" <?= $filtros['tipo_informe'] === 'Mensual' ? 'selected' : '' ?>>Mensual
-                            </option>
-                        </select>
-                    </div>
-                    <?php endif; ?>
 
                     <div class="filter-group">
                         <label for="filtro-proyecto">Proyecto</label>

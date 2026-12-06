@@ -47,7 +47,7 @@ $hasta = min($offset + $limit, $total_proyectos);
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/header.css?v=global-search-2">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/footer.css">
     <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/proyectos.css">
-    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261203">
+    <link rel="stylesheet" href="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/css/empresa-admin.css?v=20261204b">
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/header.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/footer.js"></script>
     <script defer src="<?= defined('BASE_PATH') ? BASE_PATH : '/' ?>public/js/menu.js"></script>
@@ -232,7 +232,7 @@ $hasta = min($offset + $limit, $total_proyectos);
                 </form>
                 <div class="project-admin-actions">
                     <a href="<?= app_navigation_url('adminEmpresa/sedeCentral', 'adminEmpresa/crudProyectos') ?>"
-                        class="btn-primary project-admin-create">
+                        class="btn-primary project-admin-create project-admin-create--central">
                         <i class="bi bi-buildings" aria-hidden="true"></i>
                         Abrir Sede Central
                     </a>

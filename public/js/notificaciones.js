@@ -40,18 +40,10 @@
         if (!previewCard || !activePreviewTrigger) return;
 
         const anchor = activePreviewTrigger.getBoundingClientRect();
-        previewCard.style.visibility = 'hidden';
-        const width = previewCard.getBoundingClientRect().width;
-        const height = previewCard.getBoundingClientRect().height;
-        const left = Math.max(12, Math.min(anchor.left, window.innerWidth - width - 12));
-        const below = anchor.bottom + height + 10 <= window.innerHeight;
-        const top = below
-            ? anchor.bottom + 10
-            : Math.max(12, anchor.top - height - 10);
-
+        const left = Math.max(12, anchor.left);
         previewCard.style.left = `${left}px`;
-        previewCard.style.top = `${top}px`;
-        previewCard.style.visibility = 'visible';
+        previewCard.style.top = `${Math.max(12, anchor.top)}px`;
+        previewCard.style.width = `${Math.max(0, window.innerWidth - left - 12)}px`;
     };
 
     const showPreview = (trigger) => {
@@ -65,17 +57,23 @@
         const message = trigger.dataset.notifPreview || '';
         if (!message) return;
 
-        previewCard = document.createElement('div');
+        previewCard = document.createElement('a');
         previewCard.className = 'notif-hover-card';
         previewCard.id = `notif-preview-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        previewCard.setAttribute('role', 'tooltip');
+        previewCard.href = trigger.href;
+        if (trigger.target) {
+            previewCard.target = trigger.target;
+        }
+        if (trigger.rel) {
+            previewCard.rel = trigger.rel;
+        }
         Object.assign(previewCard.style, {
             position: 'fixed',
             zIndex: '2147483647',
             boxSizing: 'border-box',
-            width: 'min(380px, calc(100vw - 24px))',
-            maxHeight: 'min(260px, calc(100vh - 24px))',
-            overflow: 'auto',
+            width: 'auto',
+            maxWidth: 'calc(100vw - 24px)',
+            display: 'block',
             padding: '14px 16px',
             border: '1px solid #cbd5e1',
             borderRadius: '12px',
@@ -86,6 +84,8 @@
             lineHeight: '1.5',
             whiteSpace: 'pre-line',
             pointerEvents: 'auto',
+            textDecoration: 'none',
+            cursor: 'pointer',
         });
 
         const title = trigger.dataset.notifTitle || '';

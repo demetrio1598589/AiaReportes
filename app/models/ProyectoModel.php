@@ -601,7 +601,6 @@ class ProyectoModel {
                 radio_permitido_metros = :radio_permitido_metros,
                 tipo_lugar = :tipo_lugar,
                 estado_proyecto = :estado_proyecto,
-                fecha_inicio = :fecha_inicio,
                 fecha_fin_estimada = :fecha_fin_estimada,
                 fecha_fin_indeterminada = :fecha_fin_indeterminada
                 WHERE id_proyecto = :id AND estado_proyecto <> 'Finalizado'";

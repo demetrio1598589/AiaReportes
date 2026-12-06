@@ -19,7 +19,7 @@ $informeModel = new InformeModel();
 $id_viendo = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $informe = null;
 $detalles = [];
-$actividadesSemana = [];
+$informesDiariosSemana = [];
 $textosSemanal = null;
 $versiones = [];
 $archivoInforme = null;
@@ -89,12 +89,20 @@ if ($id_viendo > 0) {
 
         if (($informe['tipo_informe'] ?? '') === 'Semanal') {
             $lunes = date('Y-m-d', strtotime('monday this week', strtotime((string) $informe['fecha_informe'])));
-            $actividadesSemana = $model->obtenerActividadesSemanales(
+            $informesDiariosSemana = $model->obtenerInformesDiariosSemana(
                 (int) $informe['id_usuario'],
                 $lunes,
                 (string) $informe['fecha_informe'],
                 (int) $informe['id_proyecto']
             );
+            foreach ($informesDiariosSemana as &$informeDiario) {
+                $informeDiario['detalles'] = $model->obtenerDetalles((int) $informeDiario['id_informe']);
+                foreach ($informeDiario['detalles'] as &$detalleDiario) {
+                    $detalleDiario['fotos'] = $model->obtenerFotosPorDetalle((int) $detalleDiario['id_detalle']);
+                }
+                unset($detalleDiario);
+            }
+            unset($informeDiario);
 
             $stmtT = $db->prepare("SELECT * FROM informe_textos WHERE id_informe = ? LIMIT 1");
             $stmtT->execute([$id_viendo]);
@@ -110,17 +118,8 @@ if ($id_viendo > 0) {
     }
 } else {
     $search = $_GET['search'] ?? null;
-    // Por defecto el listado abre filtrado por semanales. "Todos" y "Diario"
-    // se seleccionan de forma explícita.
-    $tipoParam = (string) ($_GET['tipo'] ?? 'Semanal');
-    if ($tipoParam === 'Todos') {
-        $tipoFiltro = null;
-    } elseif (in_array($tipoParam, ['Diario', 'Semanal'], true)) {
-        $tipoFiltro = $tipoParam;
-    } else {
-        $tipoFiltro = 'Semanal';
-    }
-    $tipoEfectivo = $tipoFiltro ?? 'Todos';
+    $tipoFiltro = 'Semanal';
+    $tipoEfectivo = 'Semanal';
     $page = isset($_GET['page']) ? (int) $_GET['page'] : 1;
     if ($page < 1)
         $page = 1;
@@ -793,14 +792,7 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                 </a>
                 <form method="GET" action="<?= BASE_PATH ?>index.php" class="report-filter-form">
                     <input type="hidden" name="uri" value="informes/validarInforme">
-                    <div class="report-filter-field">
-                        <label for="filtro-revision-tipo">Tipo</label>
-                        <select id="filtro-revision-tipo" name="tipo">
-                            <option value="Todos" <?= $tipoEfectivo === 'Todos' ? 'selected' : '' ?>>Todos</option>
-                            <option value="Diario" <?= $tipoEfectivo === 'Diario' ? 'selected' : '' ?>>Diarios</option>
-                            <option value="Semanal" <?= $tipoEfectivo === 'Semanal' ? 'selected' : '' ?>>Semanales</option>
-                        </select>
-                    </div>
+                    <input type="hidden" name="tipo" value="Semanal">
                     <div class="report-filter-field">
                         <label for="filtro-revision-proyecto">Proyecto</label>
                         <select id="filtro-revision-proyecto" name="proyecto"
@@ -1098,41 +1090,46 @@ $prioridadesObservacion = \App\Models\InformeRevisionModel::prioridades();
                             <?php endforeach; ?>
                         <?php endif; ?>
 
-                        <?php if (!empty($actividadesSemana)): ?>
-                            <h3>Actividades de los informes diarios de la semana</h3>
-                            <?php
-                            $agrupadas = [];
-                            foreach ($actividadesSemana as $actividad) {
-                                $agrupadas[$actividad['fecha_informe']][] = $actividad;
-                            }
-                            ?>
-                            <?php foreach ($agrupadas as $fecha => $items): ?>
-                                <h4><?= htmlspecialchars(FechaHelper::conDiaSemana($fecha)) ?></h4>
-                                <?php foreach ($items as $indice => $item): ?>
-                                    <div class="actividad-bloque">
-                                        <strong><?= ($indice + 1) ?>. <?= htmlspecialchars((string) $item['titulo_actividad']) ?></strong>
-                                        <?php if (!empty($item['descripcion_es_html'])): ?>
-                                            <div class="informe-html"><?= $item['descripcion_actividad'] ?></div>
-                                        <?php else: ?>
-                                            <p style="white-space: pre-wrap;"><?= htmlspecialchars((string) $item['descripcion_actividad']) ?></p>
-                                        <?php endif; ?>
-                                        <?php if (!empty($item['fotos'])): ?>
-                                            <div class="fotos-grid">
-                                                <?php foreach (explode(',', (string) $item['fotos']) as $foto):
-                                                    $foto = trim($foto);
-                                                    if ($foto === '') continue;
-                                                    $ruta = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . $foto;
-                                                    ?>
-                                                    <img src="<?= $ruta ?>" loading="lazy" onclick="window.open(this.src)">
-                                                <?php endforeach; ?>
-                                            </div>
-                                        <?php endif; ?>
-                                    </div>
-                                <?php endforeach; ?>
+                        <?php if (!empty($informesDiariosSemana)): ?>
+                            <h3>Informes diarios de la semana</h3>
+                            <?php foreach ($informesDiariosSemana as $indiceDiario => $informeDiario): ?>
+                                <section class="actividad-bloque">
+                                    <h4 style="margin-top:0; color:#374151;">
+                                        <?= (int) $indiceDiario + 1 ?>.
+                                        <?= htmlspecialchars(FechaHelper::formatoCortoConDia((string) $informeDiario['fecha_informe'])) ?>
+                                    </h4>
+                                    <p><strong>Título:</strong> <?= htmlspecialchars((string) ($informeDiario['titulo_informe'] ?? 'Sin título')) ?>
+                                        · <strong>Estado:</strong> <?= htmlspecialchars((string) ($informeDiario['estado_informe'] ?? 'Sin estado')) ?>
+                                    </p>
+                                    <?php if (!empty($informeDiario['contenido_html'])): ?>
+                                        <div class="informe-html"><?= $informeDiario['contenido_html'] ?></div>
+                                    <?php endif; ?>
+                                    <?php foreach ($informeDiario['detalles'] as $indiceActividad => $detalleDiario): ?>
+                                        <div class="actividad-bloque">
+                                            <strong><?= (int) $indiceActividad + 1 ?>. <?= htmlspecialchars((string) ($detalleDiario['titulo_actividad'] ?? 'Actividad')) ?></strong>
+                                            <?php if (!empty($detalleDiario['descripcion_es_html'])): ?>
+                                                <div class="informe-html"><?= $detalleDiario['descripcion_actividad'] ?></div>
+                                            <?php else: ?>
+                                                <p style="white-space: pre-wrap;"><?= htmlspecialchars((string) ($detalleDiario['descripcion_actividad'] ?? '')) ?></p>
+                                            <?php endif; ?>
+                                            <?php if (!empty($detalleDiario['fotos'])): ?>
+                                                <div class="fotos-grid">
+                                                    <?php foreach ($detalleDiario['fotos'] as $foto): ?>
+                                                        <?php $ruta = (defined('BASE_PATH') ? BASE_PATH : '') . 'public/Uploads/informes/' . rawurlencode((string) $foto['ruta_archivo']); ?>
+                                                        <img src="<?= htmlspecialchars($ruta, ENT_QUOTES, 'UTF-8') ?>" loading="lazy" onclick="window.open(this.src)">
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endforeach; ?>
+                                    <?php if (empty($informeDiario['contenido_html']) && empty($informeDiario['detalles'])): ?>
+                                        <p>Este informe diario no tiene contenido registrado.</p>
+                                    <?php endif; ?>
+                                </section>
                             <?php endforeach; ?>
                         <?php endif; ?>
 
-                        <?php if (empty($informe['contenido_html']) && empty($detalles) && empty($actividadesSemana)): ?>
+                        <?php if (empty($informe['contenido_html']) && empty($detalles) && empty($informesDiariosSemana)): ?>
                             <p>No hay contenido registrado en este informe.</p>
                         <?php endif; ?>
                     </div> <!-- .revision-main -->

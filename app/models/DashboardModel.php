@@ -258,18 +258,21 @@ class DashboardModel
     /**
      * Informes recientes del usuario.
      */
-    public function informesDeUsuario(int $idUsuario, int $limit = 5): array
+    public function informesDeUsuario(int $idUsuario, int $limit = 4): array
     {
         $sql = "SELECT i.id_informe, i.titulo_informe, i.estado_informe, i.fecha_informe,
-                       i.fecha_creacion, p.nombre_proyecto
+                       COALESCE(i.fecha_envio, i.fecha_creacion) AS fecha_creacion,
+                       p.nombre_proyecto
                 FROM informes i
                 LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
                 WHERE i.id_usuario = :id
-                ORDER BY i.fecha_creacion DESC, i.id_informe DESC
+                  AND i.tipo_informe = 'Semanal'
+                  AND COALESCE(i.fecha_envio, i.fecha_creacion) >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+                ORDER BY COALESCE(i.fecha_envio, i.fecha_creacion) DESC, i.id_informe DESC
                 LIMIT :limite";
         $stmt = $this->conn->prepare($sql);
         $stmt->bindValue(':id', $idUsuario, PDO::PARAM_INT);
-        $stmt->bindValue(':limite', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':limite', max(0, min(4, $limit)), PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -277,7 +280,7 @@ class DashboardModel
     /**
      * Actividad reciente de toda la organización.
      */
-    public function actividadReciente(int $limit = 6): array
+    public function actividadReciente(int $limit = 4): array
     {
         $sql = "SELECT i.id_informe, i.titulo_informe, i.estado_informe, i.fecha_informe,
                        COALESCE(i.fecha_envio, i.fecha_creacion) AS fecha_creacion,
@@ -287,10 +290,11 @@ class DashboardModel
                 LEFT JOIN proyectos p ON p.id_proyecto = i.id_proyecto
                 WHERE i.tipo_informe = 'Semanal'
                   AND i.estado_informe <> 'Borrador'
+                  AND COALESCE(i.fecha_envio, i.fecha_creacion) >= DATE_SUB(NOW(), INTERVAL 30 DAY)
                 ORDER BY COALESCE(i.fecha_envio, i.fecha_creacion) DESC, i.id_informe DESC
                 LIMIT :limite";
         $stmt = $this->conn->prepare($sql);
-        $stmt->bindValue(':limite', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':limite', max(0, min(4, $limit)), PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }

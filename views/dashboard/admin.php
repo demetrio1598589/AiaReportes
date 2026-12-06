@@ -17,7 +17,7 @@ $nombre = trim((string) ($usuario['nombres'] ?? 'Usuario'));
 
 $dashboard = new DashboardModel();
 $metricas = $dashboard->resumenOficina();
-$actividad = $dashboard->actividadReciente(5);
+$actividad = $dashboard->actividadReciente(4);
 
 ?>
 <!DOCTYPE html>

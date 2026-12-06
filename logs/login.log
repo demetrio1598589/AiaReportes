@@ -154,3 +154,21 @@ login called, method=POST, uri=/AiaReportes/index.php?uri=login
 POST={"dni":"44444401","password":"***"}
 login called, method=POST, uri=/AiaReportes/index.php?uri=login
 POST={"dni":"99999901","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"99999902","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"88888801","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"44444402","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"88888801","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"88888801","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"44444402","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"44444401","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"88888802","password":"***"}
+login called, method=POST, uri=/AiaReportes/index.php?uri=login
+POST={"dni":"99999902","password":"***"}

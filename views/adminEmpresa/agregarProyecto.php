@@ -154,12 +154,17 @@ $appPath = (defined('BASE_PATH') ? BASE_PATH : '');
                             <label for="fecha_inicio">Fecha de Inicio *</label>
                             <input type="date" id="fecha_inicio" name="fecha_inicio"
                                 value="<?= $edit_id === '' ? date('Y-m-d') : '' ?>"
-                                min="<?= $edit_id === '' ? date('Y-m-d') : '' ?>" required>
-                            <label for="permitir_fecha_inicio_anterior" class="checkbox-label">
-                                <input type="checkbox" id="permitir_fecha_inicio_anterior"
-                                    name="permitir_fecha_inicio_anterior" value="1">
-                                Quiero crear el proyecto con una fecha anterior
-                            </label>
+                                min="<?= $edit_id === '' ? date('Y-m-d') : '' ?>"
+                                <?= $edit_id !== '' ? 'readonly aria-readonly="true"' : '' ?> required>
+                            <?php if ($edit_id === ''): ?>
+                                <label for="permitir_fecha_inicio_anterior" class="checkbox-label">
+                                    <input type="checkbox" id="permitir_fecha_inicio_anterior"
+                                        name="permitir_fecha_inicio_anterior" value="1">
+                                    Quiero crear el proyecto con una fecha anterior
+                                </label>
+                            <?php else: ?>
+                                <small>La fecha de inicio no se puede modificar después de crear el proyecto.</small>
+                            <?php endif; ?>
                         </div>
 
                         <div class="form-group">

@@ -210,7 +210,10 @@ class RevisionController
             $this->redirigir(
                 'revisor',
                 $idInforme,
-                'Informe aprobado. Versión oficial v' . $resultado['numero'] . ' registrada.',
+                'Informe aprobado. Versión oficial v' . $resultado['numero'] . ' registrada.'
+                    . ((int) ($resultado['diarios_aprobados'] ?? 0) > 0
+                        ? ' También se aprobaron ' . (int) $resultado['diarios_aprobados'] . ' informe(s) diario(s) de la semana.'
+                        : ''),
                 false
             );
         } catch (\Throwable $e) {

@@ -1706,7 +1706,7 @@ class InformeController
         $page = max(1, (int) $page);
         $offset = ($page - 1) * $limit;
         $estados = ['Enviado', 'En Revision', 'Observado', 'En Correccion'];
-        $tipo = in_array($tipo, ['Diario', 'Semanal'], true) ? $tipo : null;
+        $tipo = 'Semanal';
         $rol = strtolower((string) $roles_usuario);
         $proyectoSolicitado = max(0, (int) $proyectoSolicitado);
         $usuarioSolicitado = max(0, (int) $usuarioSolicitado);

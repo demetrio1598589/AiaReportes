@@ -33,7 +33,7 @@ $descripcionPanel = $esJefatura
 $dashboard = new DashboardModel();
 $metricas = $dashboard->resumenPersonal($idUsuario);
 $proyectos = $dashboard->proyectosDeUsuario($idUsuario, 5);
-$informes = $dashboard->informesDeUsuario($idUsuario, 5);
+$informes = $dashboard->informesDeUsuario($idUsuario, 4);
 $equipo = $esJefatura ? $dashboard->resumenProyectos($idUsuario) : [];
 
 $asistenciaHoy = $metricas['asistencia_hoy'] ?? null;
@@ -216,7 +216,7 @@ $chipAsistencia = match ($estadoAsistencia) {
                             <div class="panel-card__head">
                                 <div>
                                     <h2>Informes recientes</h2>
-                                    <p>Tus últimos registros.</p>
+                                    <p>Informes semanales de los últimos 30 días.</p>
                                 </div>
                                 <a class="panel-link" href="<?= BASE_PATH ?>index.php?uri=informes/gestionInformes">Ver todos</a>
                             </div>

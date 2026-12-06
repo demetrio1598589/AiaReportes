@@ -107,10 +107,3 @@ Comprobar rendimiento y ausencia de errores.
 TODA ACTUALIZACIÓN FUTURA SE REALIZARÁ EXCLUSIVAMENTE SOBRE LA NUEVA VISTA.
 
 Emil Kowalski será la referencia principal para los criterios de calidad visual, diseño de interacción, microanimaciones y pulido de componentes. Sus principios deberán aplicarse con criterio, sin copiar literalmente un diseño específico ni sacrificar la identidad visual del sistema.
-
-9. Gestión integral de Sede Central y consistencia del perfil
-Completar Sede Central con accesos a la administración del equipo y responsables, trazabilidad y configuración, además de informes semanales y asistencias.
-Excluir el usuario Admin de recuperación de las listas y métricas de personal de Sede Central.
-Organizar al personal por roles, mostrar Gerencia General primero y destacarla como principal.
-Hacer que las tarjetas del perfil se estiren a la altura de la tarjeta más alta en cada fila.
-Asegurar que la trazabilidad de Sede Central excluya al Admin de recuperación, destaque Gerencia General y vuelva a la gestión de la sede.

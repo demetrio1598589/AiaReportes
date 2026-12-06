@@ -19,7 +19,7 @@ $rolEtiqueta = $rolActual === 'gerente_general' ? 'Gerente general' : 'Administr
 
 $dashboard = new DashboardModel();
 $metricas = $dashboard->resumenGlobal();
-$actividad = $dashboard->actividadReciente(6);
+$actividad = $dashboard->actividadReciente(4);
 $proyectos = $dashboard->proyectosActivos(4);
 
 $estadoChip = static function (string $estado): array {

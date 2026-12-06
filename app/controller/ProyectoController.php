@@ -329,14 +329,19 @@ class ProyectoController {
 
             $idProyecto = (int) ($_POST['id_proyecto'] ?? 0);
             $idJefe = (int) ($_POST['id_jefe_proyecto'] ?? 0);
-            $fechaInicio = trim((string) ($_POST['fecha_inicio'] ?? ''));
+            $proyectoActual = $idProyecto > 0 ? $this->proyectoModel->getById($idProyecto) : null;
+            $fechaInicio = $idProyecto > 0
+                ? (string) ($proyectoActual['fecha_inicio'] ?? '')
+                : trim((string) ($_POST['fecha_inicio'] ?? ''));
             $fechaFin = trim((string) ($_POST['fecha_fin_estimada'] ?? ''));
             $fechaFinIndeterminada = !empty($_POST['fecha_fin_indeterminada']);
             $fechaAnteriorAutorizada = !empty($_POST['permitir_fecha_inicio_anterior']);
             $fechaInicioValida = \DateTime::createFromFormat('Y-m-d', $fechaInicio);
 
             $error = '';
-            if ($estadoProyecto === 'Finalizado') {
+            if ($idProyecto > 0 && !$proyectoActual) {
+                $error = 'El proyecto que intenta editar no existe.';
+            } elseif ($estadoProyecto === 'Finalizado') {
                 $error = 'Use la opción de cierre del proyecto para finalizarlo.';
             } elseif (!\in_array($estadoProyecto, $estadosProyecto, true)) {
                 $error = 'Seleccione un estado válido para el proyecto.';
@@ -382,12 +387,12 @@ class ProyectoController {
                 ':radio_permitido_metros' => $_POST['radio_permitido_metros'],
                 ':tipo_lugar' => $tipoLugar,
                 ':estado_proyecto' => $estadoProyecto,
-                ':fecha_inicio' => $fechaInicio,
                 ':fecha_fin_estimada' => $fechaFinIndeterminada ? null : $fechaFin,
                 ':fecha_fin_indeterminada' => $fechaFinIndeterminada ? 1 : 0
             ];
             
             if ($idProyecto <= 0) {
+                $data[':fecha_inicio'] = $fechaInicio;
                 try {
                     $this->proyectoModel->crearConJefe($data, $idJefe);
                     $result = true;
