@@ -1,6 +1,7 @@
 -- Volcado de estructura actual de aiaingen_appusers (MariaDB 10.4).
 -- Instalacion limpia: importa este archivo en una base vacia; DROP TABLE
--- reemplaza las tablas existentes. Solo se conservan roles, cuenta Admin y sede central.
+-- reemplaza las tablas existentes. Incluye catalogos iniciales, roles, cuenta Admin y sede central.
+-- datos.sql contiene exclusivamente datos de demostracion para pruebas y no forma parte de este dump.
 -- Cambie la clave de la cuenta Admin inicial despues del primer acceso.
 -- Las contrasenas se almacenan con password_hash compatible con PHP.
 
@@ -471,18 +472,6 @@ CREATE TABLE `roles` (
   UNIQUE KEY `nombre_rol` (`nombre_rol`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-DROP TABLE IF EXISTS `schema_migrations`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `schema_migrations` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `migracion` varchar(255) NOT NULL,
-  `checksum` char(64) NOT NULL,
-  `fecha_aplicacion` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_schema_migrations_migracion` (`migracion`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `historial_asignaciones_personal`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 SET character_set_client = utf8;
@@ -629,6 +618,32 @@ INSERT INTO `roles` (`id_rol`, `nombre_rol`, `descripcion_rol`) VALUES
   (7, 'Empleado', 'Personal operativo y tecnico'),
   (8, 'Practicante', 'Personal en formacion profesional');
 
+INSERT INTO `areas_empresa` (`id_area`, `nombre_area`, `descripcion_area_empresa`) VALUES
+  (1, 'Gerencia General', 'Máxima autoridad ejecutiva, responsable de la toma de decisiones estratégicas y representación legal.'),
+  (2, 'Gerencia Administrativa', 'Supervisión de recursos humanos, asuntos legales y soporte administrativo general.'),
+  (3, 'Área Técnica', 'Núcleo operativo encargado de la elaboración de expedientes técnicos y ejecución física de obras.'),
+  (4, 'Área Comercial', 'Gestión de marketing, ventas, publicidad y atención directa al cliente.'),
+  (5, 'Área Sistemas TI', 'Soporte tecnológico, desarrollo de software interno e implementación de soluciones basadas en IA.'),
+  (6, 'Área Administrativa y Financiera', 'Control presupuestario, contabilidad, tesorería y gestión de la cadena de suministro (logística).'),
+  (7, 'Elaboración de Expedientes', 'Sub-área técnica enfocada en el diseño, planos y presupuestos de proyectos de ingeniería.');
+
+INSERT INTO `cargos` (`id_cargo`, `nombre_cargo`, `descripcion_cargo`) VALUES
+  (1, 'Asistente de Gerencia', 'Apoyo directo a la Gerencia General en gestión de agenda y coordinación institucional.'),
+  (2, 'Secretaria', 'Gestión documentaria, atención telefónica y recepción de la oficina central.'),
+  (3, 'Asesor Legal', 'Consultoría en contratos, normativa vigente y cumplimiento legal de la empresa.'),
+  (4, 'Líder de Personal', 'Gestión de planillas, control de asistencia y bienestar del trabajador.'),
+  (5, 'Soporte Técnico IA', 'Especialista en mantenimiento de sistemas inteligentes y optimización de procesos mediante tecnología.'),
+  (6, 'Desarrollo Web', 'Encargado del mantenimiento y actualización de las plataformas y ecosistema digital de la empresa.'),
+  (7, 'Administración de Servidores', 'Gestión de infraestructura en la nube, seguridad de datos y disponibilidad del sistema.');
+
+INSERT INTO `tipos_horario`
+  (`id_tipo_horario`, `nombre`, `descripcion`, `hora_entrada_esperada`, `hora_salida_esperada`, `tolerancia_minutos`)
+VALUES
+  (1, 'Mañana', 'Turno matutino', '08:00:00', '12:00:00', 15),
+  (2, 'Tarde', 'Turno vespertino', '14:00:00', '18:00:00', 15),
+  (3, 'Completo', 'Jornada integral', '08:00:00', '17:00:00', 15),
+  (4, 'Especial', 'Jornada especial', NULL, NULL, 15);
+
 INSERT INTO `usuarios`
   (`id_usuario`, `id_rol`, `nombres`, `apellidos`, `genero`, `dni`,
    `password_hash`, `profesion`, `foto_perfil`, `estado`, `fecha_registro`)
@@ -648,10 +663,6 @@ VALUES
 
 INSERT INTO `asignaciones_proyecto` (`id_proyecto`, `id_usuario`, `es_responsable`)
 VALUES (1, 1, 1);
-
-INSERT INTO `schema_migrations` (`migracion`, `checksum`, `fecha_aplicacion`) VALUES
-  ('000_baseline_informes.sql', 'b5f272d11a40aa335e347220d6e26bac2fddac9a6fb16a8131ff2d2c1c755691', '2026-12-01 00:00:00'),
-  ('001_create_historial_asignaciones_personal.sql', '5834453f6a165680b68aca1acc13b446f602e9d217e4fe5d7223cab4daaae985', '2026-12-01 00:00:00');
 
 COMMIT;
 

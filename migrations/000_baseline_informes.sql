@@ -1,4 +1,0 @@
--- Baseline 000
--- El esquema completo se instala desde informes.sql.
--- Este marcador inicia el historial de migraciones para nuevas instalaciones.
--- Fecha: 2026-12-01

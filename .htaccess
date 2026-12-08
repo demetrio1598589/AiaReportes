@@ -2,9 +2,6 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
     
-    # La carpeta de migraciones solo se usa desde PHP; no se sirve por web.
-    RewriteRule ^migrations/ - [F,L]
-
     # Allow access to existing files and directories
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
